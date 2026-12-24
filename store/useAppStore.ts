@@ -1104,13 +1104,9 @@ export const useAppStore = create<AppState>()(
       updateNoteContent: (id, newContent) => set((s) => ({
         notes: s.notes.map(n => {
           if (n.id !== id) return n;
-          // Push history snapshot for inline edits (checkbox toggles etc.)
-          let history = n.history || [];
-          if (n.content !== newContent) {
-            const snapshot: NoteSnapshot = { content: n.content, title: n.title, savedAt: Date.now() };
-            history = [snapshot, ...history].slice(0, 3);
-          }
-          return { ...n, content: newContent, updatedAt: Date.now(), history };
+          // Checkbox taps only. They make no History version: three taps would
+          // push out every older one.
+          return { ...n, content: newContent, updatedAt: Date.now() };
         }),
       })),
 

@@ -1,0 +1,106 @@
+/**
+ * Checks for the Notes and Diary rules that are plain functions: calendar, entry
+ * dates, toolbar edits, media references. Runs itself in three time zones.
+ *
+ * Run: node scripts/verify-notes.mjs   (Node with native TS imports)
+ * Exits 0 on PASS, 1 on FAIL.
+ */
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ZONES = ['Asia/Tehran', 'America/Los_Angeles', 'Pacific/Auckland'];
+if (!process.env.VERIFY_NOTES_ZONE) {
+  const failed = ZONES.filter((zone) =>
+    spawnSync(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, TZ: zone, VERIFY_NOTES_ZONE: zone } }).status !== 0);
+  console.log(failed.length ? `FAIL — notes rules (${failed.join(', ')})` : `PASS — notes rules in ${ZONES.join(', ')}.`);
+  process.exit(failed.length ? 1 : 0);
+}
+
+const load = (path) => import(new URL(`../${path}`, import.meta.url));
+const { g2j, j2g, shamsiMonthLength } = await load('lib/shamsi.ts');
+const { compareEntries, daysAgo, daysSince, entryDateOf, entryTime, pickEntryDate, toYmd } = await load('lib/diaryDate.ts');
+const { mediaUris, unusedMedia } = await load('lib/noteMedia.ts');
+const { toggleBlock, toggleInline } = await load('lib/markdownEdit.ts');
+
+const failures = [];
+const check = (label, got, expected) => {
+  if (JSON.stringify(got) === JSON.stringify(expected)) return;
+  failures.push(label);
+  console.log(`  ✗ ${process.env.TZ}: ${label}\n      expected ${JSON.stringify(expected)}\n      got      ${JSON.stringify(got)}`);
+};
+
+/** "a [b] c" → text "a b c" with b selected; "a | c" → cursor. ⟦ ⟧ and ¦ so note syntax stays readable. */
+const at = (marked) => {
+  const cursor = marked.indexOf('¦');
+  if (cursor >= 0) return [marked.replace('¦', ''), { start: cursor, end: cursor }];
+  const start = marked.indexOf('⟦');
+  return [marked.replace('⟦', '').replace('⟧', ''), { start, end: marked.indexOf('⟧') - 1 }];
+};
+const show = ({ text, selection: { start, end } }) =>
+  start === end ? `${text.slice(0, start)}¦${text.slice(start)}` : `${text.slice(0, start)}⟦${text.slice(start, end)}⟧${text.slice(end)}`;
+
+// ─── Calendar ───
+for (const [year, days] of [[1399, 30], [1403, 30], [1404, 29], [1405, 29], [1408, 30]]) check(`Esfand ${year}`, shamsiMonthLength(year, 12), days);
+check('30 Esfand 1403', j2g(1403, 12, 30), [2025, 3, 20]);
+for (let t = Date.UTC(2015, 0, 1); t < Date.UTC(2035, 0, 1); t += 86400000) {
+  const d = new Date(t);
+  const g = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+  const j = g2j(...g);
+  if (String(j2g(...j)) !== String(g) || j[2] > shamsiMonthLength(j[0], j[1])) { check(`round trip ${g}`, j2g(...j), g); break; }
+}
+
+// ─── Entry dates ───
+const now = new Date(2026, 11, 24, 21, 30).getTime();
+const written = { createdAt: now, entryDate: now };
+check('re-tapping a day gives no date', pickEntryDate('', now), null);
+check('nonsense gives no date', pickEntryDate('2026-1-1', now), null);
+check('picking today keeps the hour', pickEntryDate('2026-12-24', now), now);
+check('the future becomes today', pickEntryDate('2027-01-02', now), now);
+check('picked day stays that day', toYmd(pickEntryDate('2026-12-20', now)), '2026-12-20');
+check('every day of a year survives the picker', Array.from({ length: 365 }, (_, i) => toYmd(new Date(2025, 0, 1 + i, 12).getTime())).every((ymd) => toYmd(pickEntryDate(ymd, now)) === ymd), true);
+check('yesterday', toYmd(daysAgo(1, now)), '2026-12-23');
+check('daysSince', [0, 1, 40, 250].map((n) => daysSince(daysAgo(n, now), now)), [0, 1, 40, 250]);
+check('today has a time', entryTime(written), now);
+check('backdated has no time', entryTime({ createdAt: now, entryDate: pickEntryDate('2026-12-20', now) }), null);
+check('old midnight entry has no time', entryTime({ createdAt: now, entryDate: new Date(2026, 11, 20).getTime() }), null);
+check('broken date falls back', [entryDateOf({ createdAt: now, entryDate: null }), entryDateOf({ createdAt: now, entryDate: NaN }), entryDateOf({ createdAt: now })], [now, now, now]);
+const order = [
+  { id: 'old', createdAt: new Date(2026, 11, 20, 9).getTime() },
+  { id: 'late', createdAt: new Date(2026, 11, 22, 23).getTime() },
+  { id: 'backdated', createdAt: now, entryDate: new Date(2026, 11, 20).getTime() },
+  { id: 'today', ...written },
+];
+check('order', [...order].sort(compareEntries).map((n) => n.id), ['today', 'late', 'backdated', 'old']);
+
+// ─── Toolbar: lines ───
+const block = (label, input, kind, expected) => check(label, show(toggleBlock(...at(input), kind)), expected);
+block('bullet keeps the selected word', 'buy ⟦milk⟧ today', 'bullet', '- buy ⟦milk⟧ today');
+block('checkbox mid-line marks the line', 'buy milk¦ today', 'check', '[ ] buy milk¦ today');
+block('second tap unmarks', '- buy ⟦milk⟧ today', 'bullet', 'buy ⟦milk⟧ today');
+block('one marker replaces another', 'a\n- b¦\nc', 'check', 'a\n[ ] b¦\nc');
+block('ticked box unmarks', '[x] done¦', 'check', 'done¦');
+block('empty note', '¦', 'heading', '# ¦');
+block('empty line between', 'a\n¦\nb', 'bullet', 'a\n- ¦\nb');
+block('several lines, blank kept', '⟦a\n\nb⟧\nc', 'bullet', '- ⟦a\n\n- b⟧\nc');
+block('mixed lines all become bullets', '⟦- a\nb⟧', 'bullet', '- ⟦a\n- b⟧');
+block('selection ending at a line break', '⟦a\n⟧b', 'bullet', '- ⟦a\n⟧b');
+block('cursor inside the marker', '-¦ a', 'bullet', '¦a');
+block('persian', 'خرید ⟦شیر⟧', 'check', '[ ] خرید ⟦شیر⟧');
+
+// ─── Toolbar: words ───
+const inline = (label, input, open, close, expected) => check(label, show(toggleInline(...at(input), open, close)), expected);
+inline('bold selection', 'buy ⟦milk⟧ today', '**', '**', 'buy **⟦milk⟧** today');
+inline('bold again unwraps', 'buy **⟦milk⟧** today', '**', '**', 'buy ⟦milk⟧ today');
+inline('bold with markers selected', '⟦**milk**⟧', '**', '**', '⟦milk⟧');
+inline('cursor in a word', 'خرید شی¦ر، نان', '**', '**', 'خرید **⟦شیر⟧**، نان');
+inline('cursor on nothing', 'a ¦', '**', '**', 'a **¦**');
+inline('spaces stay outside', 'a⟦ b ⟧c', '==', '==', 'a ==⟦b⟧== c');
+inline('each line on its own', '⟦- a\nb⟧', '=={x}', '==', '- =={x}⟦a==\n=={x}b⟧==');
+
+// ─── Media files ───
+const note = (imageUris, audio = []) => ({ imageUris, audio: audio.map((uri) => ({ id: uri, uri, duration: '0:01', name: '' })) });
+check('files of a note', mediaUris(note(['/d/a.jpg'], ['/d/b.m4a'])), ['/d/a.jpg', '/d/b.m4a']);
+check('files of an old note', mediaUris({}), []);
+check('only unused files go', unusedMedia(['/d/a.jpg', '/d/b.m4a', '/d/c.jpg', '/d/c.jpg'], [note(['/d/a.jpg']), note([], ['/other/b.m4a'])]), ['/d/c.jpg']);
+
+process.exit(failures.length ? 1 : 0);

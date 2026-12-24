@@ -16,6 +16,7 @@ import * as Haptics from 'expo-haptics';
 import { num } from '../lib/i18n';
 import { GREGORIAN_MONTHS, SHAMSI_MONTHS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY } from '../lib/i18n/dates';
 import { dirIcon } from '../lib/rtl';
+import { g2j, j2g, shamsiMonthLength } from '../lib/shamsi';
 
 export type CalendarSystem = 'gregorian' | 'shamsi';
 
@@ -25,37 +26,6 @@ type MinimalTheme = {
   textMain: string;
   textSub: string;
 };
-
-
-// Gregorian → Jalali. Input year/month/day in Gregorian (month 1-12), returns [jy, jm, jd].
-export function g2j(gy: number, gm: number, gd: number): [number, number, number] {
-  const g_d_m = [0,31,28,31,30,31,30,31,31,30,31,30,31];
-  let jy, jm, jd;
-  const gy2 = (gm > 2) ? (gy + 1) : gy;
-  let days = 355666 + (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + g_d_m.slice(0, gm).reduce((a, b) => a + b, 0);
-  jy = -1595 + 33 * Math.floor(days / 12053); days %= 12053;
-  jy += 4 * Math.floor(days / 1461); days %= 1461;
-  if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
-  jm = (days < 186) ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
-  jd = 1 + ((days < 186) ? (days % 31) : ((days - 186) % 30));
-  return [jy, jm, jd];
-}
-
-// Jalali → Gregorian. Input year/month/day in Jalali (month 1-12), returns [gy, gm, gd].
-export function j2g(jy: number, jm: number, jd: number): [number, number, number] {
-  let gy = (jy <= 979) ? 621 : 1600;
-  jy -= (jy <= 979) ? 0 : 979;
-  let days = (365 * jy) + Math.floor(jy / 33) * 8 + Math.floor(((jy % 33) + 3) / 4) + 78 + jd + ((jm < 7) ? (jm - 1) * 31 : ((jm - 7) * 30) + 186);
-  gy += 400 * Math.floor(days / 146097); days %= 146097;
-  if (days > 36524) { gy += 100 * Math.floor(--days / 36524); days %= 36524; if (days >= 365) days++; }
-  gy += 4 * Math.floor(days / 1461); days %= 1461;
-  if (days > 365) { gy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
-  let gd = days + 1;
-  const sal_a = [0, 31, ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  let gm: number;
-  for (gm = 1; gm <= 12; gm++) { const v = sal_a[gm]; if (gd <= v) break; gd -= v; }
-  return [gy, gm, gd];
-}
 
 type Props = {
   value: string;
@@ -72,9 +42,12 @@ type Props = {
   // YYYY-MM-DD; dates after this are disabled. Pair with allowPast to make
   // a "past-only" picker (e.g. diary entries can't be in the future).
   maxDate?: string;
+  // Tapping the selected day clears it (onChange gets ''). Set `required` where a
+  // date must always be there: the tap then just confirms the same day.
+  required?: boolean;
 };
 
-export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSystem, minDate, allowPast, maxDate }) => {
+export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSystem, minDate, allowPast, maxDate, required }) => {
   const isShamsi = calSystem === 'shamsi';
   const today = new Date();
 
@@ -103,7 +76,7 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
 
   const buildGrid = () => {
     if (isShamsi) {
-      const dim = vm <= 6 ? 31 : vm <= 11 ? 30 : 29;
+      const dim = shamsiMonthLength(vy, vm);
       const [gy, gm, gd] = j2g(vy, vm, 1);
       const first = new Date(gy, gm - 1, gd).getDay();
       const offset = (first + 1) % 7;
@@ -154,7 +127,7 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
             <TouchableOpacity
               key={d}
               disabled={isDisabled}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onChange(sel ? '' : thisStr); }}
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onChange(sel && !required ? '' : thisStr); }}
               style={{ width: '14.28%', height: 32, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: sel ? theme.textMain : 'transparent', opacity: isDisabled ? 0.2 : 1 }}
             >
               <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel ? '900' : '600', fontSize: 13 }}>{num(d)}</Text>

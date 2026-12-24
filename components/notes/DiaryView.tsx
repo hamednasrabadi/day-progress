@@ -25,6 +25,8 @@ import { MarkdownContent } from './MarkdownContent';
 import { AudioPlayer } from './AudioPlayer';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
+import { compareEntries, daysSince, entryDateOf, entryTime } from '../../lib/diaryDate';
+import { g2j } from '../../lib/shamsi';
 import { IS_FA, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, WEEKDAYS, clockTime, dayMonth, withWeekday } from '../../lib/i18n/dates';
 
@@ -39,33 +41,9 @@ const MOOD_LOOKUP: Record<string, { label: string; icon: any; color: string }> =
 };
 
 
-// Same g2j the rest of notes.tsx uses — duplicated here so DiaryView is drop-in
-// without coupling to the parent file's helpers.
-function g2j(gy: number, gm: number, gd: number): [number, number, number] {
-  const g_d_m = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const gy2 = gm > 2 ? gy + 1 : gy;
-  let days = 355666 + 365 * gy + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + g_d_m.slice(0, gm).reduce((a, b) => a + b, 0);
-  let jy = -1595 + 33 * Math.floor(days / 12053);
-  days %= 12053;
-  jy += 4 * Math.floor(days / 1461);
-  days %= 1461;
-  if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
-  const jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
-  const jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
-  return [jy, jm, jd];
-}
-
-function startOfDay(ms: number): number {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
 // "Today", "Yesterday", a weekday for this week, or a formatted date for older.
 function formatHeaderDate(ms: number, cal: CalendarSystem): string {
-  const today = startOfDay(Date.now());
-  const target = startOfDay(ms);
-  const diffDays = Math.round((today - target) / 86400000);
+  const diffDays = daysSince(ms);
   const d = new Date(ms);
   if (diffDays === 0) return tr('Today');
   if (diffDays === 1) return tr('Yesterday');
@@ -125,13 +103,12 @@ export function DiaryView({
   // Theme shape MarkdownContent / AudioPlayer expect — mapped to the warm palette.
   const warmTheme = { bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub };
 
-  const dateOf = (n: Note) => n.entryDate ?? n.createdAt;
   const sorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const base = q
       ? notes.filter(n => (n.title ?? '').toLowerCase().includes(q) || (n.content ?? '').toLowerCase().includes(q))
       : notes;
-    return [...base].sort((a, b) => dateOf(b) - dateOf(a));
+    return [...base].sort(compareEntries);
   }, [notes, searchQuery]);
 
   // "On This Day" — entries on this calendar date in previous years. Computed
@@ -141,8 +118,8 @@ export function DiaryView({
     const now = new Date();
     const tm = now.getMonth(); const td = now.getDate(); const ty = now.getFullYear();
     return sorted
-      .filter(n => { const d = new Date(dateOf(n)); return d.getMonth() === tm && d.getDate() === td && d.getFullYear() < ty; })
-      .map(n => ({ note: n, yearsAgo: ty - new Date(dateOf(n)).getFullYear() }));
+      .filter(n => { const d = new Date(entryDateOf(n)); return d.getMonth() === tm && d.getDate() === td && d.getFullYear() < ty; })
+      .map(n => ({ note: n, yearsAgo: ty - new Date(entryDateOf(n)).getFullYear() }));
   }, [sorted, searchQuery]);
 
   if (sorted.length === 0) {
@@ -166,8 +143,7 @@ export function DiaryView({
     );
   }
 
-  const todayMs = startOfDay(Date.now());
-  const hasTodayEntry = sorted.some(n => startOfDay(dateOf(n)) === todayMs);
+  const hasTodayEntry = sorted.some(n => daysSince(entryDateOf(n)) === 0);
   const showHome = !searchQuery.trim();
 
   return (
@@ -229,10 +205,10 @@ export function DiaryView({
         {/* ── THE TIMELINE ── */}
         <View style={{ marginTop: showHome ? 26 : 4 }}>
           {sorted.map((note, idx) => {
-            const dateMs = dateOf(note);
+            const dateMs = entryDateOf(note);
             const headerLabel = formatHeaderDate(dateMs, calSystem);
-            const timeStr = formatTimeOfDay(dateMs);
-            const prevHeader = idx > 0 ? formatHeaderDate(dateOf(sorted[idx - 1]), calSystem) : null;
+            const time = entryTime(note);
+            const prevHeader = idx > 0 ? formatHeaderDate(entryDateOf(sorted[idx - 1]), calSystem) : null;
             const showHeader = headerLabel !== prevHeader;
             const hasImages = (note.imageUris?.length ?? 0) > 0;
             const hasAudio = (note.audio?.length ?? 0) > 0;
@@ -254,9 +230,9 @@ export function DiaryView({
                   style={{ borderLeftWidth: 2, borderLeftColor: m ? m.color : C.line, paddingLeft: 16 }}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: note.title ? 6 : (note.content ? 10 : 0) }}>
-                    <Text style={{ fontFamily: SERIF, color: C.sub, fontSize: 13 }}>{timeStr}</Text>
+                    {time !== null ? <Text style={{ fontFamily: SERIF, color: C.sub, fontSize: 13 }}>{formatTimeOfDay(time)}</Text> : null}
                     {note.isLocked && <Feather name="lock" size={11} color={C.faint} />}
-                    {m ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{IS_FA ? '' : '· '}{m.label}</Text> : null}
+                    {m ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{IS_FA || time === null ? '' : '· '}{m.label}</Text> : null}
                   </View>
                   {note.title ? (() => {
                     const titleRtl = isRtl(lineDirectionText(note.title || ''));

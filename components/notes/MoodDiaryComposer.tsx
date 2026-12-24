@@ -16,7 +16,7 @@
  * 44pt targets, vector icons, ease-out motion, success feedback, safe areas, and
  * 4.5:1 contrast on the warm surface (light + dark variants).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
 import { SERIF, Text, TextInput } from '../../lib/typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -57,10 +57,14 @@ export function MoodDiaryComposer({
   const [text, setText] = useState('');
   const [saved, setSaved] = useState(false);
   const [promptBump, setPromptBump] = useState(0);
+  // A ref, so a second tap in the same frame already sees it.
+  const kept = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Re-seed each time the sheet opens: new → doorway; edit → straight to the page.
   useEffect(() => {
     if (!visible) return;
+    kept.current = false;
     if (initial) { setPhase('write'); setMood(initial.mood ?? null); setText(initial.content); }
     else { setPhase('pick'); setMood(null); setText(''); }
     setSaved(false); setPromptBump(0);
@@ -75,17 +79,25 @@ export function MoodDiaryComposer({
   const promptList = PROMPTS[mood ?? '_none'] ?? PROMPTS._none;
   const prompt = promptList[promptBump % promptList.length];
 
+  const close = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+    onClose();
+  };
+
   // Done celebrates with "Kept."; Close exits quietly. Both keep the words.
   const commit = (celebrate: boolean) => {
     const body = text.trim();
-    if (!body) { onClose(); return; }
+    // Already kept: "Kept." is on screen, and saving again would make a second entry.
+    if (!body || kept.current) { close(); return; }
+    kept.current = true;
     onSubmit({ mood, content: body });
     if (celebrate) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSaved(true);
-      setTimeout(onClose, 780);
+      closeTimer.current = setTimeout(close, 780);
     } else {
-      onClose();
+      close();
     }
   };
 
@@ -103,7 +115,8 @@ export function MoodDiaryComposer({
             /* ── THE DOORWAY ── feeling first */
             <View style={{ flex: 1, paddingHorizontal: 26 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, minHeight: 44 }}>
-                <TouchableOpacity onPress={onClose} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
+                {/* Also reached from the mood pill mid-entry, so it keeps the words too. */}
+                <TouchableOpacity onPress={() => commit(false)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
                   <Text style={{ color: C.sub, fontSize: 12, fontWeight: '800', letterSpacing: 1 }}>{tr('CLOSE')}</Text>
                 </TouchableOpacity>
               </View>

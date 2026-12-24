@@ -9,7 +9,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "verify": "node scripts/verify-persist-migration.mjs && node scripts/verify-recurrence.mjs && node scripts/verify-habit-score.mjs && node scripts/verify-i18n.mjs"
+    "verify": "node scripts/verify-persist-migration.mjs && node scripts/verify-recurrence.mjs && node scripts/verify-habit-score.mjs && node scripts/verify-notes.mjs && node scripts/verify-i18n.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

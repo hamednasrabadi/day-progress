@@ -1,0 +1,111 @@
+/**
+ * Text edits behind the note toolbar. Every function takes the text and the
+ * selection and returns both, so the cursor never jumps and selected words are
+ * never lost. Pure, so scripts/verify-notes.mjs can load it from plain Node.
+ */
+export type Selection = { start: number; end: number };
+export type TextEdit = { text: string; selection: Selection };
+export type BlockKind = 'heading' | 'bullet' | 'check';
+
+const PREFIX: Record<BlockKind, string> = { heading: '# ', bullet: '- ', check: '[ ] ' };
+const BLOCK = /^(?:# |- |\[[ xX]\] )/;
+
+const prefixOf = (line: string): string => BLOCK.exec(line)?.[0] ?? '';
+const kindOf = (prefix: string): BlockKind | null =>
+  prefix === '# ' ? 'heading' : prefix === '- ' ? 'bullet' : prefix ? 'check' : null;
+
+/** Lines touched by the selection: [first line start, last line end). */
+function lineSpan(text: string, { start, end }: Selection): [number, number] {
+  const from = text.lastIndexOf('\n', start - 1) + 1;
+  // A selection that ends right after a line break does not include the next line.
+  const last = end > start && text[end - 1] === '\n' ? end - 1 : end;
+  const to = text.indexOf('\n', last);
+  return [from, to === -1 ? text.length : to];
+}
+
+/** Mark the selected lines as heading / bullet / checkbox, or unmark them when they all already are. */
+export function toggleBlock(text: string, selection: Selection, kind: BlockKind): TextEdit {
+  const [from, to] = lineSpan(text, selection);
+  const lines = text.slice(from, to).split('\n');
+  const filled = lines.filter((line) => line.trim());
+  const targets = filled.length ? filled : lines;
+  const remove = targets.every((line) => kindOf(prefixOf(line)) === kind);
+
+  let { start, end } = selection;
+  let at = from;
+  const next = lines.map((line) => {
+    if (filled.length && !line.trim()) { at += line.length + 1; return line; }
+    const old = prefixOf(line);
+    const fresh = remove ? '' : kindOf(old) === kind ? old : PREFIX[kind];
+    const contentAt = at + old.length;
+    const shift = (pos: number, original: number) =>
+      original >= contentAt ? pos + fresh.length - old.length
+        : original >= at ? pos - (original - at) + fresh.length : pos;
+    start = shift(start, selection.start);
+    end = shift(end, selection.end);
+    at += line.length + 1;
+    return fresh + line.slice(old.length);
+  });
+  return { text: text.slice(0, from) + next.join('\n') + text.slice(to), selection: { start, end } };
+}
+
+const WORD = /[^\s.,;:!?()[\]{}«»"'،؛؟*=]/;
+
+/** Without a selection, the word under the cursor. */
+function wordAt(text: string, pos: number): Selection {
+  let start = pos;
+  let end = pos;
+  while (start > 0 && WORD.test(text[start - 1])) start--;
+  while (end < text.length && WORD.test(text[end])) end++;
+  return { start, end };
+}
+
+/**
+ * Wrap the selection in markers such as ** or ==, or unwrap it when it already has
+ * them. Each line is wrapped on its own, after its list marker, because formatting
+ * does not run across lines. With nothing to wrap, the cursor lands between the markers.
+ */
+export function toggleInline(text: string, selection: Selection, open: string, close: string): TextEdit {
+  const picked = selection.start === selection.end ? wordAt(text, selection.start) : selection;
+  if (picked.start === picked.end) {
+    const at = picked.start + open.length;
+    return { text: text.slice(0, picked.start) + open + close + text.slice(picked.start), selection: { start: at, end: at } };
+  }
+
+  if (text.slice(0, picked.start).endsWith(open) && text.startsWith(close, picked.end)) {
+    const start = picked.start - open.length;
+    return {
+      text: text.slice(0, start) + text.slice(picked.start, picked.end) + text.slice(picked.end + close.length),
+      selection: { start, end: picked.end - open.length },
+    };
+  }
+
+  let out = '';
+  let start = -1;
+  let end = picked.end;
+  let at = picked.start;
+  text.slice(picked.start, picked.end).split('\n').forEach((part, i) => {
+    if (i > 0) out += '\n';
+    const atLineStart = at === 0 || text[at - 1] === '\n';
+    const skip = (atLineStart ? prefixOf(part) : '').length;
+    const body = part.slice(skip);
+    const core = body.trim();
+    if (core) {
+      const lead = skip + body.indexOf(core);
+      const wrapped = core.length >= open.length + close.length && core.startsWith(open) && core.endsWith(close);
+      const inner = wrapped ? core.slice(open.length, core.length - close.length) : core;
+      out += part.slice(0, lead) + (wrapped ? '' : open);
+      if (start < 0) start = picked.start + out.length;
+      out += inner;
+      end = picked.start + out.length;
+      out += (wrapped ? '' : close) + part.slice(lead + core.length);
+    } else {
+      out += part;
+    }
+    at += part.length + 1;
+  });
+  return {
+    text: text.slice(0, picked.start) + out + text.slice(picked.end),
+    selection: { start: start < 0 ? picked.start : start, end: start < 0 ? picked.end : end },
+  };
+}

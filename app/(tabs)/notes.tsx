@@ -1,7 +1,6 @@
 import { Feather } from "@expo/vector-icons";
-import { Audio } from "expo-av";
 import * as Clipboard from "expo-clipboard";
-import { copyAsync, deleteAsync, documentDirectory, writeAsStringAsync } from "expo-file-system/legacy";
+import { deleteAsync, documentDirectory, writeAsStringAsync } from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -15,11 +14,19 @@ import { useFocusEffect } from "expo-router";
 import { DiaryView } from "../../components/notes/DiaryView";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
 import { AudioPlayer } from "../../components/notes/AudioPlayer";
+import { NoteAttachments } from "../../components/notes/NoteAttachments";
+import { PinIcon } from "../../components/notes/PinIcon";
+import { useVoiceRecorder } from "../../components/notes/useVoiceRecorder";
 import { CalendarPicker } from "../../components/CalendarPicker";
 import { isRtl, rtlInputStyle, rtlTextStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
 import { getUnlockMoment } from "../../lib/capsule";
+import { entryDateOf, entryTime, pickEntryDate, toYmd } from "../../lib/diaryDate";
+import { Selection, TextEdit, toggleBlock, toggleInline } from "../../lib/markdownEdit";
+import { deleteNotesForever, deleteUnusedMedia, keepMediaFile } from "../../lib/noteFiles";
+import { mediaUris } from "../../lib/noteMedia";
+import { g2j, j2g, shamsiMonthLength } from "../../lib/shamsi";
 import {
   AppState,
   BackHandler,
@@ -82,53 +89,17 @@ function getTheme(mode: 'light' | 'dark' | 'blue' | 'sovereign'): Theme {
 }
 
 
-function g2j(gy: number, gm: number, gd: number) {
-  let g_d_m = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  let jy: any, jm: any, jd: any;
-  let gy2 = gm > 2 ? gy + 1 : gy;
-  let days = 355666 + 365 * gy + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + g_d_m.slice(0, gm).reduce((a, b) => a + b, 0);
-  jy = -1595 + 33 * Math.floor(days / 12053); days %= 12053; jy += 4 * Math.floor(days / 1461); days %= 1461;
-  if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
-  jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
-  jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
-  return [jy, jm, jd];
-}
-
 // Days-in-month for both calendars. Powers the seal-modal dial — without
 // this, the dial happily let users pick e.g. February 31, which then rolled
 // over into March on save. Now the dial day caps at the real month length
 // and an overflow press wraps to day 1 of the next month.
-const isJalaliLeap = (jy: number): boolean => {
-  // Round-trip Esfand 30 through j2g→g2j. If the algorithm preserves it, jy
-  // is a leap year; otherwise it normalised to Farvardin 1 of the next year.
-  const [gy, gm, gd] = j2g(jy, 12, 30);
-  const back = g2j(gy, gm, gd);
-  return back[0] === jy && back[1] === 12 && back[2] === 30;
-};
 const daysInMonth = (y: number, m: number, cal: 'gregorian' | 'jalali'): number => {
   if (cal === 'gregorian') {
     // `new Date(y, m+1, 0)` rolls into the last day of month m.
     return new Date(y, m + 1, 0).getDate();
   }
-  if (m < 6) return 31;     // Farvardin..Shahrivar — first 6 months
-  if (m < 11) return 30;    // Mehr..Bahman — next 5 months
-  return isJalaliLeap(y) ? 30 : 29; // Esfand
+  return shamsiMonthLength(y, m + 1);
 };
-
-function j2g(jy: number, jm: number, jd: number) {
-  let gy = (jy <= 979) ? 621 : 1600;
-  jy -= (jy <= 979) ? 0 : 979;
-  let days = (365 * jy) + (Math.floor(jy / 33) * 8) + Math.floor(((jy % 33) + 3) / 4) + 78 + jd + ((jm < 7) ? (jm - 1) * 31 : ((jm - 7) * 30) + 186);
-  gy += 400 * Math.floor(days / 146097); days %= 146097;
-  if (days > 36524) { gy += 100 * Math.floor(--days / 36524); days %= 36524; if (days >= 365) days++; }
-  gy += 4 * Math.floor(days / 1461); days %= 1461;
-  if (days > 365) { gy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
-  let gd = days + 1;
-  let sal_a = [0, 31, ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  let gm;
-  for (gm = 0; gm < 13; gm++) { let v = sal_a[gm]; if (gd <= v) break; gd -= v; }
-  return [gy, gm, gd];
-}
 
 const formatDisplayDate = (ms: number, cal: CalendarSystem) => {
   const d = new Date(ms);
@@ -513,7 +484,7 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 {note.imageUris && note.imageUris.length > 0 && <Feather name="image" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
                 {note.audio && note.audio.length > 0 && <Feather name="mic" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                {note.isPinned && <Feather name="map-pin" size={12} color={theme.textMain} />}
+                {note.isPinned && <PinIcon size={13} color={theme.textMain} filled />}
               </View>
             </View>
 
@@ -594,7 +565,6 @@ export default function NotesScreen() {
     calendarType,
     toggleCalendar,
     addOrUpdateNote,
-    deleteNote,
     updateNoteStatus,
     toggleNoteLock,
     toggleNotePin,
@@ -724,7 +694,10 @@ export default function NotesScreen() {
   // beneath the toolbar when the H button is tapped, lets the user pick
   // which of the 6 highlighter colors to apply to the current selection.
   const [showHighlightColors, setShowHighlightColors] = useState(false);
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
+  // Set only for the render that carries a toolbar edit, so the cursor lands where
+  // the edit put it. The input owns its selection the rest of the time.
+  const [forcedSelection, setForcedSelection] = useState<Selection | undefined>();
 
   const [editorImageUris, setEditorImageUris] = useState<string[]>([]);
   const [editorAudio, setEditorAudio] = useState<AudioMemo[]>([]);
@@ -756,10 +729,8 @@ export default function NotesScreen() {
   // a separate archived state.
   const [diaryActionTarget, setDiaryActionTarget] = useState<Note | null>(null);
 
-  const [recording, setRecording] = useState<Audio.Recording | undefined>();
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingTimer, setRecordingTimer] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recorder = useVoiceRecorder();
+  const cancelRecording = recorder.cancel;
 
   const renderBackdrop = useCallback((props: any) => <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.6} />, []);
 
@@ -777,28 +748,10 @@ export default function NotesScreen() {
     // session would be the worst kind of footgun (user opens a new note, taps
     // commit, gets an unexpected capsule).
     setPendingSealMs(null);
-    // Clean up media files copied to documentDirectory during this editor
-    // session that didn't make it into the persisted note — either because the
-    // user cancelled (no savedNoteId) or because they added then removed media
-    // mid-edit. Without this, every cancelled image/recording would leave a
-    // permanent file on disk.
-    const dirtyUris = Array.from(dirtyMediaUrisRef.current);
-    if (dirtyUris.length > 0) {
-      const savedUris = new Set<string>();
-      if (savedNoteId) {
-        const saved = useAppStore.getState().notes.find(n => n.id === savedNoteId);
-        if (saved) {
-          saved.imageUris?.forEach(u => savedUris.add(u));
-          saved.audio?.forEach(m => savedUris.add(m.uri));
-        }
-      }
-      for (const uri of dirtyUris) {
-        if (!savedUris.has(uri)) {
-          deleteAsync(uri, { idempotent: true }).catch(e => console.warn('[notes] failed to clean up orphan media', uri, e));
-        }
-      }
-      dirtyMediaUrisRef.current = new Set();
-    }
+    cancelRecording();
+    // Files added this session but not kept, and files the saved note let go of.
+    deleteUnusedMedia(dirtyMediaUrisRef.current);
+    dirtyMediaUrisRef.current = new Set();
     if (editorReturnToReader) {
       // Reader is still mounted underneath — just refresh its data
       const id = savedNoteId || editingId;
@@ -808,7 +761,7 @@ export default function NotesScreen() {
       }
       setEditorReturnToReader(false);
     }
-  }, [editorReturnToReader, editingId]);
+  }, [editorReturnToReader, editingId, cancelRecording]);
 
   // ── Capsule notification reconciliation ─────────────────────────────────
   // On every focus, re-anchor each sealed note's unlock notification to the
@@ -1047,31 +1000,20 @@ export default function NotesScreen() {
   const deleteForever = useCallback((id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setConfirmModal({ title: tr('Obliterate Note'), message: tr('This cannot be undone. Are you sure?'), label: tr('Obliterate'), onConfirm: () => {
-      // Clean up files from filesystem. Log failures rather than swallowing them
-      // silently so orphaned files become diagnosable in Sentry/dev console.
-      const note = useAppStore.getState().notes.find(n => n.id === id);
-      if (note) {
-        note.imageUris?.forEach(uri => deleteAsync(uri, { idempotent: true }).catch(e => console.warn('[notes] failed to delete image', uri, e)));
-        note.audio?.forEach(memo => deleteAsync(memo.uri, { idempotent: true }).catch(e => console.warn('[notes] failed to delete audio', memo.uri, e)));
-      }
-      deleteNote(id);
+      deleteNotesForever([id]);
       setConfirmModal(null);
     } });
-  }, [deleteNote]);
+  }, []);
 
   const emptyTrash = useCallback(() => {
     const current = useAppStore.getState().notes.filter((n) => n.status === "trash");
     if (current.length === 0) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setConfirmModal({ title: tr('Purge trash?'), message: tr("Permanently delete every note in the trash? This can't be undone."), label: tr('Purge all'), onConfirm: () => {
-      current.forEach((n) => {
-        n.imageUris?.forEach(uri => deleteAsync(uri, { idempotent: true }).catch(e => console.warn('[notes] failed to delete image (empty trash)', uri, e)));
-        n.audio?.forEach(memo => deleteAsync(memo.uri, { idempotent: true }).catch(e => console.warn('[notes] failed to delete audio (empty trash)', memo.uri, e)));
-        deleteNote(n.id);
-      });
+      deleteNotesForever(current.map((n) => n.id));
       setConfirmModal(null);
     } });
-  }, [deleteNote]);
+  }, []);
 
   const handleToggleCheckbox = useCallback((noteId: string, lineIndex: number) => {
     const note = useAppStore.getState().notes.find((n) => n.id === noteId);
@@ -1113,7 +1055,7 @@ export default function NotesScreen() {
   // payoff that makes picking a feeling worth it.
   const recentDiaryMoods = useMemo(() =>
     [...diaryNotes]
-      .sort((a, b) => (b.entryDate ?? b.createdAt) - (a.entryDate ?? a.createdAt))
+      .sort((a, b) => entryDateOf(b) - entryDateOf(a))
       .map(n => n.mood)
       .filter((m): m is string => !!m)
       .slice(0, 12),
@@ -1252,9 +1194,7 @@ export default function NotesScreen() {
       if (!result.canceled && result.assets) {
         const newUris: string[] = [];
         for (const asset of result.assets) {
-          const fileName = `img_${Date.now()}.jpg`;
-          const permUri = `${documentDirectory}${fileName}`;
-          await copyAsync({ from: asset.uri, to: permUri });
+          const permUri = await keepMediaFile(asset.uri, "img", "jpg");
           newUris.push(permUri);
           dirtyMediaUrisRef.current.add(permUri);
         }
@@ -1263,30 +1203,19 @@ export default function NotesScreen() {
     } catch (e) { console.warn(e); }
   };
 
+  // The memo of the recording that is running, if any. It is part of the note, so
+  // Commit waits for it.
+  const finishRecording = async (): Promise<AudioMemo | null> => {
+    const take = await recorder.stop();
+    if (!take) return null;
+    dirtyMediaUrisRef.current.add(take.uri);
+    return { id: `a_${Date.now()}`, uri: take.uri, duration: formatDuration(take.seconds * 1000), name: tr('Voice Memo {count}', { count: editorAudio.length + 1 }) };
+  };
+
   const toggleRecord = async () => {
-    try {
-      if (isRecording && recording) {
-        setIsRecording(false);
-        if (timerRef.current) clearInterval(timerRef.current);
-        try { const status = await recording.getStatusAsync(); if (status.canRecord) await recording.stopAndUnloadAsync(); } catch (err) {}
-        const uri = recording.getURI();
-        if (uri) {
-          const permUri = `${documentDirectory}audio_${Date.now()}.m4a`;
-          await copyAsync({ from: uri, to: permUri });
-          dirtyMediaUrisRef.current.add(permUri);
-          const newMemo: AudioMemo = { id: `a_${Date.now()}`, uri: permUri, duration: formatDuration(recordingTimer * 1000), name: tr('Voice Memo {count}', { count: editorAudio.length + 1 }) };
-          setEditorAudio((prev) => [...prev, newMemo]);
-        }
-        setRecording(undefined);
-      } else {
-        const { status } = await Audio.requestPermissionsAsync();
-        if (status !== "granted") return;
-        await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-        const { recording: newRec } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-        setRecording(newRec); setIsRecording(true); setRecordingTimer(0);
-        timerRef.current = setInterval(() => setRecordingTimer((p) => p + 1), 1000);
-      }
-    } catch (e) { console.warn(e); setIsRecording(false); }
+    if (!recorder.isRecording) { recorder.start(); return; }
+    const memo = await finishRecording();
+    if (memo) setEditorAudio((prev) => [...prev, memo]);
   };
 
   // newAsDiary: when opening a *new* entry from the diary toggle, the note is
@@ -1295,14 +1224,14 @@ export default function NotesScreen() {
   // its existing kind regardless of where the editor was opened from.
   const openNoteSheet = useCallback((note?: Note, newAsDiary?: boolean) => {
       Keyboard.dismiss(); setShowColors(false);
-      // Fresh editor session — reset the dirty-media tracker so we only delete
-      // files actually created in THIS session, not URIs the existing note
-      // already owns.
-      dirtyMediaUrisRef.current = new Set();
+      // Files to look at when the editor closes: what the note has now plus what
+      // this session adds. Those no saved note refers to by then are deleted.
+      dirtyMediaUrisRef.current = new Set(note ? mediaUris(note) : []);
+      setForcedSelection(undefined); setSelection({ start: 0, end: 0 });
       if (note) {
         setEditingId(note.id); setNoteTitle(note.title || ""); setNoteGroup(note.group || ""); setNoteText(note.content); setNoteColor(note.color); setEditorImageUris(note.imageUris || []); setEditorAudio(note.audio || []);
         editingDiaryRef.current = note.kind === 'diary';
-        setEditorEntryDate(note.kind === 'diary' ? (note.entryDate ?? note.createdAt) : null);
+        setEditorEntryDate(note.kind === 'diary' ? entryDateOf(note) : null);
         setEditorMood(note.kind === 'diary' ? (note.mood ?? null) : null);
       } else {
         setEditingId(null);
@@ -1331,8 +1260,9 @@ export default function NotesScreen() {
       setIsEditorVisible(true);
     }, [activeFilter, calendarType]);
 
-  const saveNote = useCallback((sealed = false, targetTime = 0): string | null => {
-      if (!noteText.trim() && !noteTitle.trim() && editorImageUris.length === 0 && editorAudio.length === 0) { closeEditor(); return null; }
+  const saveNote = useCallback((sealed = false, targetTime = 0, lastMemo: AudioMemo | null = null): string | null => {
+      const audio = lastMemo ? [...editorAudio, lastMemo] : editorAudio;
+      if (!noteText.trim() && !noteTitle.trim() && editorImageUris.length === 0 && audio.length === 0) { closeEditor(); return null; }
       const existing = editingId ? useAppStore.getState().notes.find((n) => n.id === editingId) : null;
 
       const noteId = editingId || Date.now().toString();
@@ -1365,7 +1295,7 @@ export default function NotesScreen() {
         order: existing?.order ?? -Date.now(),
         status: existing?.status ?? "active",
         imageUris: editorImageUris,
-        audio: editorAudio,
+        audio,
         isSealed: sealed === true,
         unlockDate: sealed === true ? targetTime : undefined,
         unlockDateStr,
@@ -1377,7 +1307,7 @@ export default function NotesScreen() {
         mood: isDiary ? (editorMood ?? undefined) : existing?.mood,
         // entryDate only applies to diary entries — preserves any backdating
         // the user did via the date chip in the editor.
-        entryDate: isDiary ? (editorEntryDate ?? existing?.entryDate ?? existing?.createdAt ?? Date.now()) : existing?.entryDate,
+        entryDate: isDiary ? (editorEntryDate ?? (existing ? entryDateOf(existing) : Date.now())) : existing?.entryDate,
       };
       addOrUpdateNote(newNote);
       // Unlock counters — only NEW notes tick (editing an existing note is not
@@ -1406,12 +1336,11 @@ export default function NotesScreen() {
     setNoteText(tmpl.content);
   };
 
-  const insertMarkdown = (prefix: string) => {
+  const applyEdit = (edit: TextEdit) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const before = noteText.substring(0, selection.start);
-    const after = noteText.substring(selection.end);
-    const needsNewline = before.length > 0 && !before.endsWith("\n");
-    setNoteText(before + (needsNewline ? "\n" : "") + prefix + after);
+    setNoteText(edit.text);
+    setSelection(edit.selection);
+    setForcedSelection(edit.selection);
   };
 
   const moveAudio = (idx: number, dir: "up" | "down") => {
@@ -1436,14 +1365,7 @@ export default function NotesScreen() {
   // explicit prefix is only added for non-default colors, keeping notes that
   // only ever use yellow free of `{yellow}` clutter.
   const applyHighlight = (colorName: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const before = noteText.substring(0, selection.start);
-    const selected = noteText.substring(selection.start, selection.end);
-    const after = noteText.substring(selection.end);
-    const prefix = colorName === DEFAULT_HIGHLIGHT_COLOR ? '==' : `=={${colorName}}`;
-    const suffix = '==';
-    const inner = selected || 'text';
-    setNoteText(before + prefix + inner + suffix + after);
+    applyEdit(toggleInline(noteText, selection, colorName === DEFAULT_HIGHLIGHT_COLOR ? '==' : `=={${colorName}}`, '=='));
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setShowHighlightColors(false);
   };
@@ -1685,9 +1607,10 @@ export default function NotesScreen() {
               // (when it was typed). Falls back to createdAt for legacy
               // entries written before backdating support landed.
               const rnIsDiary = rn.kind === 'diary';
-              const rnAnchorMs = rnIsDiary ? (rn.entryDate ?? rn.createdAt) : rn.createdAt;
+              const rnAnchorMs = rnIsDiary ? entryDateOf(rn) : rn.createdAt;
+              const rnTimeMs = rnIsDiary ? entryTime(rn) : rn.createdAt;
               const rnDateStr = formatDisplayDate(rnAnchorMs, calendarType);
-              const rnTimeStr = clockTime(new Date(rnAnchorMs), undefined, { hour: "2-digit", minute: "2-digit" });
+              const rnTimeStr = rnTimeMs === null ? null : clockTime(new Date(rnTimeMs), undefined, { hour: "2-digit", minute: "2-digit" });
               const rnEditedStr = rn.updatedAt ? formatDisplayDate(rn.updatedAt, calendarType) : null;
               const rnWords = rn.content.trim().split(/\s+/).filter(Boolean).length;
 
@@ -1710,7 +1633,7 @@ export default function NotesScreen() {
                       {/* Meta */}
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
                         <Text style={{ fontSize: 11, fontWeight: "800", color: theme.textSub, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                          {rnDateStr} • {rnTimeStr}
+                          {rnTimeStr ? `${rnDateStr} • ${rnTimeStr}` : rnDateStr}
                         </Text>
                         {rnEditedStr && <Text style={{ fontSize: 11, fontWeight: "800", color: theme.textSub, opacity: 0.6 }}>{tr('• Edited {rnEditedStr}', { rnEditedStr })}</Text>}
                         <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.4 }}>{tr('{rnWords} words', { rnWords })}</Text>
@@ -1744,33 +1667,7 @@ export default function NotesScreen() {
                         }, 50);
                       }} />
 
-                      {/* Audio memos */}
-                      {rn.audio && rn.audio.length > 0 && (
-                        <View style={{ marginTop: 24, gap: 10 }}>
-                          {rn.audio.map((memo: AudioMemo) => {
-                            const memoIsRtl = isRtl(memo.name);
-                            return (
-                              <View key={memo.id} style={{ gap: 6, backgroundColor: theme.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.border }}>
-                                {memo.name && <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: "700", textAlign: textAlignFor(memoIsRtl), marginBottom: 4 }}>{memo.name}</Text>}
-                                <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
-                              </View>
-                            );
-                          })}
-                        </View>
-                      )}
-
-                      {/* Images */}
-                      {rn.imageUris && rn.imageUris.length > 0 && (
-                        <View style={{ marginTop: 24 }}>
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                            {rn.imageUris.map((uri: string, idx: number) => (
-                              <TouchableOpacity key={idx} onPress={() => setViewingImages({ uris: rn.imageUris!, index: idx })} activeOpacity={0.8}>
-                                <Image source={{ uri }} contentFit="cover" style={{ width: 160, height: 160, borderRadius: 14, backgroundColor: theme.border }} />
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      )}
+                      <NoteAttachments note={rn} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} onOpenPhoto={(uris, index) => setViewingImages({ uris, index })} />
                     </ScrollView>
 
                     {/* Bottom toolbar */}
@@ -1806,7 +1703,7 @@ export default function NotesScreen() {
                               <Feather name={rn.isLocked ? "unlock" : "lock"} size={20} color={theme.textSub} />
                             </TouchableOpacity>
                             <TouchableOpacity onPress={() => { toggleNotePin(rn.id); const updated = { ...rn, isPinned: !rn.isPinned }; setReadingNote(updated); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} hitSlop={15}>
-                              <Feather name="map-pin" size={20} color={rn.isPinned ? theme.textMain : theme.textSub} />
+                              <PinIcon size={20} color={rn.isPinned ? theme.textMain : theme.textSub} filled={rn.isPinned} />
                             </TouchableOpacity>
                           </>
                         )}
@@ -1944,7 +1841,7 @@ export default function NotesScreen() {
                             // reconciliation uses to re-anchor it across
                             // timezone changes). Without one, regular save.
                             const seal = pendingSealMs && pendingSealMs > Date.now();
-                            const noteId = saveNote(!!seal, seal ? pendingSealMs! : 0);
+                            const noteId = saveNote(!!seal, seal ? pendingSealMs! : 0, await finishRecording());
                             if (seal && noteId) {
                               try {
                                 await Notifications.scheduleNotificationAsync({
@@ -1965,19 +1862,12 @@ export default function NotesScreen() {
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 20, paddingRight: 48, gap: 10, alignItems: "center" }}>
                       <TouchableOpacity onPress={() => pickImage(false)} style={s.toolBtn}><Feather name="image" size={18} color={theme.textMain} /></TouchableOpacity>
                       <TouchableOpacity onPress={() => pickImage(true)} style={s.toolBtn}><Feather name="camera" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={toggleRecord} style={[s.toolBtn, isRecording && { backgroundColor: hexToRgba(theme.danger, 0.1) }]}><Feather name="mic" size={18} color={isRecording ? theme.danger : theme.textMain} />{isRecording && (<Text style={{ color: theme.danger, fontWeight: "800", fontSize: 12, marginLeft: 6 }}>{num(formatDuration(recordingTimer * 1000))}</Text>)}</TouchableOpacity>
+                      <TouchableOpacity onPress={toggleRecord} style={[s.toolBtn, recorder.isRecording && { backgroundColor: hexToRgba(theme.danger, 0.1) }]}><Feather name="mic" size={18} color={recorder.isRecording ? theme.danger : theme.textMain} />{recorder.isRecording && (<Text style={{ color: theme.danger, fontWeight: "800", fontSize: 12, marginLeft: 6 }}>{num(formatDuration(recorder.seconds * 1000))}</Text>)}</TouchableOpacity>
                       <View style={s.divider} />
-                      <TouchableOpacity onPress={() => insertMarkdown("- ")} style={s.toolBtn}><Feather name="list" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => insertMarkdown("[ ] ")} style={s.toolBtn}><Feather name="check-square" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => insertMarkdown("# ")} style={s.toolBtn}><Feather name="type" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        const before = noteText.substring(0, selection.start);
-                        const selected = noteText.substring(selection.start, selection.end);
-                        const after = noteText.substring(selection.end);
-                        if (selected) { setNoteText(before + "**" + selected + "**" + after); }
-                        else { const ins = "**text**"; setNoteText(before + ins + after); }
-                      }} style={s.toolBtn}><Text style={{ fontWeight: "900", fontSize: 16, color: theme.textMain }}>B</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={() => applyEdit(toggleBlock(noteText, selection, "bullet"))} style={s.toolBtn}><Feather name="list" size={18} color={theme.textMain} /></TouchableOpacity>
+                      <TouchableOpacity onPress={() => applyEdit(toggleBlock(noteText, selection, "check"))} style={s.toolBtn}><Feather name="check-square" size={18} color={theme.textMain} /></TouchableOpacity>
+                      <TouchableOpacity onPress={() => applyEdit(toggleBlock(noteText, selection, "heading"))} style={s.toolBtn}><Feather name="type" size={18} color={theme.textMain} /></TouchableOpacity>
+                      <TouchableOpacity onPress={() => applyEdit(toggleInline(noteText, selection, "**", "**"))} style={s.toolBtn}><Text style={{ fontWeight: "900", fontSize: 16, color: theme.textMain }}>B</Text></TouchableOpacity>
                       {/* Highlight — opens a small palette of 6 highlighter
                           colors. Tapping a color wraps the current selection
                           (or inserts a placeholder) with =={color}...== so the
@@ -2131,7 +2021,8 @@ export default function NotesScreen() {
                     style={[s.bodyInput, { color: theme.textMain, minHeight: 320 }, persianSafeInputStyle]}
                     multiline value={noteText} onChangeText={setNoteText}
                     placeholder={tr('Start typing...')} placeholderTextColor={theme.textSub}
-                    onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
+                    selection={forcedSelection}
+                    onSelectionChange={(e) => { setSelection(e.nativeEvent.selection); setForcedSelection(undefined); }}
                     onFocus={() => { if (editorImageUris.length > 0 || editorAudio.length > 0) setMediaCollapsed(true); }}
                     scrollEnabled={false}
                   />
@@ -2191,10 +2082,7 @@ export default function NotesScreen() {
                         message: tr('The text, photos, and voice memos in this diary entry will be permanently removed.'),
                         label: tr('Delete'),
                         onConfirm: () => {
-                          // Clean up disk-backed media (same path deleteForever takes)
-                          target.imageUris?.forEach(uri => deleteAsync(uri, { idempotent: true }).catch(() => {}));
-                          target.audio?.forEach(memo => deleteAsync(memo.uri, { idempotent: true }).catch(() => {}));
-                          deleteNote(target.id);
+                          deleteNotesForever([target.id]);
                           setConfirmModal(null);
                         },
                       });
@@ -2222,7 +2110,7 @@ export default function NotesScreen() {
             isDark={isDarkMode}
             moods={MOOD_OPTIONS}
             recentMoods={recentDiaryMoods}
-            dateLabel={formatDiaryDate(moodComposer?.initial?.entryDate ?? moodComposer?.initial?.createdAt ?? Date.now())}
+            dateLabel={formatDiaryDate(moodComposer?.initial ? entryDateOf(moodComposer.initial) : Date.now())}
             onClose={() => setMoodComposer(null)}
             onSubmit={persistDiaryEntry}
           />
@@ -2405,20 +2293,11 @@ export default function NotesScreen() {
                   {tr('Backdate a memory to the day it actually happened.')}
                 </Text>
                 <CalendarPicker
-                  value={(() => {
-                    const d = new Date(editorEntryDate ?? Date.now());
-                    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  })()}
+                  value={toYmd(editorEntryDate ?? Date.now())}
+                  required
                   onChange={(next) => {
-                    const [y, m, d] = next.split('-').map(Number);
-                    // Local-midnight timestamp of the selected date — keeps the
-                    // entry "about" date aligned with the user's calendar day
-                    // regardless of when they actually committed the entry.
-                    // Clamp to today's local-midnight as a final safety net in
-                    // case CalendarPicker's maxDate gate is ever bypassed.
-                    const picked = new Date(y, m - 1, d).getTime();
-                    const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
-                    const finalMs = Math.min(picked, todayMid.getTime());
+                    const finalMs = pickEntryDate(next);
+                    if (finalMs === null) return;
                     setEditorEntryDate(finalMs);
                     // If the title is still the auto-generated date string
                     // (i.e. the user hasn't typed anything custom), update
@@ -2442,10 +2321,7 @@ export default function NotesScreen() {
                   theme={theme}
                   calSystem={calendarType}
                   allowPast
-                  maxDate={(() => {
-                    const t = new Date();
-                    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-                  })()}
+                  maxDate={toYmd(Date.now())}
                 />
               </View>
             </View>
@@ -2584,7 +2460,7 @@ export default function NotesScreen() {
           </Modal>
 
           {/* READER VIEW (When unsealed) */}
-          <Modal visible={!!readingCapsule} animationType="fade" presentationStyle="fullScreen">
+          <Modal visible={!!readingCapsule} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setReadingCapsule(null)}>
            <View style={{ flex: 1, backgroundColor: theme.surface }}>
               <SafeAreaView style={{ flex: 1 }}>
                 <TouchableOpacity style={s.closeReader} onPress={() => setReadingCapsule(null)}>
@@ -2604,6 +2480,7 @@ export default function NotesScreen() {
                         <View style={{ flexDirection: 'row', gap: 20 }}>
                             <View style={{ flex: 1 }}>
                                 <RichTextContent text={readingCapsule.content} color={theme.textMain} isExpanded={true} theme={theme} />
+                                <NoteAttachments note={readingCapsule} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} onOpenPhoto={(uris, index) => setViewingImages({ uris, index })} />
                             </View>
                         </View>
                     </View>
@@ -2819,7 +2696,7 @@ export default function NotesScreen() {
                           title: tr('Obliterate Memory'), 
                           message: tr('Permanently delete this consumed Time Capsule? This action cannot be undone.'), 
                           label: tr('Obliterate'), 
-                          onConfirm: () => { deleteNote(n.id); setConfirmModal(null); } 
+                          onConfirm: () => { deleteNotesForever([n.id]); setConfirmModal(null); } 
                       });
                   }}
                   delayLongPress={2000}

@@ -28,6 +28,7 @@ import * as Sharing from 'expo-sharing';
 import JSZip from 'jszip';
 import type { Note } from '../store/useAppStore';
 import { isStillSealed } from './capsule';
+import { entryDateOf, entryTime } from './diaryDate';
 import { errorText, tr } from './i18n';
 
 function pad(n: number): string {
@@ -63,12 +64,13 @@ function slugify(s: string, fallbackId: string): string {
 
 function renderNoteMarkdown(note: Note): string {
   const isDiary = note.kind === 'diary';
-  const dateMs = isDiary ? (note.entryDate ?? note.createdAt) : note.createdAt;
+  const dateMs = isDiary ? entryDateOf(note) : note.createdAt;
+  const timeMs = isDiary ? entryTime(note) : note.createdAt;
   const lines: string[] = [];
 
   lines.push('---');
   lines.push(`date: ${isoDate(dateMs)}`);
-  lines.push(`time: ${isoDateTime(dateMs)}`);
+  if (timeMs !== null) lines.push(`time: ${isoDateTime(timeMs)}`);
   lines.push(`type: ${isDiary ? 'diary' : 'note'}`);
   if (note.title) lines.push(`title: ${escapeYaml(note.title)}`);
   if (note.group) lines.push(`group: ${escapeYaml(note.group)}`);
@@ -156,7 +158,7 @@ export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'a
     // the bundle README states how many were held back.
     const sealedHidden = inScope.filter(n => isStillSealed(n)).length;
     const filtered = inScope.filter(n => !isStillSealed(n));
-    const dateOf = (n: Note) => (n.kind === 'diary' ? (n.entryDate ?? n.createdAt) : n.createdAt);
+    const dateOf = (n: Note) => (n.kind === 'diary' ? entryDateOf(n) : n.createdAt);
     filtered.sort((a, b) => dateOf(b) - dateOf(a));
 
     const zip = new JSZip();

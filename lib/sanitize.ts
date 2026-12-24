@@ -47,6 +47,8 @@ export function sanitizeNote(n: any): any {
   if (typeof out.content !== 'string') out.content = '';
   if (out.status !== 'active' && out.status !== 'archived' && out.status !== 'trash') out.status = 'active';
   if (typeof out.order !== 'number') out.order = typeof out.createdAt === 'number' ? out.createdAt : 0;
+  // A broken date picker once saved NaN here, which storage turns into null.
+  if ('entryDate' in out && !Number.isFinite(out.entryDate)) delete out.entryDate;
   return out;
 }
 
