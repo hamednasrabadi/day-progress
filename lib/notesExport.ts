@@ -28,6 +28,7 @@ import * as Sharing from 'expo-sharing';
 import JSZip from 'jszip';
 import type { Note } from '../store/useAppStore';
 import { isStillSealed } from './capsule';
+import { tr } from './i18n';
 
 function pad(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -141,7 +142,7 @@ export type ExportScope = 'all' | 'diary' | 'notes';
 export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'all'): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
     const canShare = await Sharing.isAvailableAsync();
-    if (!canShare) return { ok: false, reason: 'Sharing is not available on this device.' };
+    if (!canShare) return { ok: false, reason: tr('Sharing is not available on this device.') };
 
     const inScope = notes.filter(n => {
       if (n.status === 'trash') return false;
@@ -212,12 +213,12 @@ export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'a
     await writeAsStringAsync(path, zipBase64, { encoding: EncodingType.Base64 });
     await Sharing.shareAsync(path, {
       mimeType: 'application/zip',
-      dialogTitle: scope === 'diary' ? 'Export diary' : scope === 'notes' ? 'Export notes' : 'Export notes + diary',
+      dialogTitle: scope === 'diary' ? tr('Export diary') : scope === 'notes' ? tr('Export notes') : tr('Export notes + diary'),
       UTI: 'public.zip-archive',
     });
     return { ok: true };
   } catch (e: any) {
-    return { ok: false, reason: e?.message ?? 'Export failed.' };
+    return { ok: false, reason: e?.message ?? tr('Export failed.') };
   }
 }
 

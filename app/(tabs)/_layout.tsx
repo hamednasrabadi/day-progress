@@ -17,6 +17,7 @@ import { Tabs } from 'expo-router';
 import AnimatedTabBar from '../../components/AnimatedTabBar';
 import { useAppStore } from '../../store/useAppStore';
 import { getTheme } from '../../lib/timelineTheme';
+import { tr } from '../../lib/i18n';
 
 // Habits is the calm entry and the anchor route — the app lands here on cold
 // start / back-to-root. (The Timeline `index` route was removed in the calm-pivot.)
@@ -40,10 +41,10 @@ export default function TabLayout() {
       <Tabs.Screen name="index" options={{ href: null }} />
 
       {/* Order: Habits (hero/anchor) → Tasks → Challenges → Notes (right end) */}
-      <Tabs.Screen name="habits" options={{ title: 'Habits' }} />
-      <Tabs.Screen name="todo" options={{ title: 'Tasks' }} />
-      <Tabs.Screen name="challenges" options={{ title: 'Challenges' }} />
-      <Tabs.Screen name="notes" options={{ title: 'Notes' }} />
+      <Tabs.Screen name="habits" options={{ title: tr('Habits') }} />
+      <Tabs.Screen name="todo" options={{ title: tr('Tasks') }} />
+      <Tabs.Screen name="challenges" options={{ title: tr('Challenges') }} />
+      <Tabs.Screen name="notes" options={{ title: tr('Notes') }} />
     </Tabs>
   );
 }

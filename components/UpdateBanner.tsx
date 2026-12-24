@@ -10,6 +10,7 @@ import { Modal, View, Text, TouchableOpacity, Linking } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { type Theme, hexToRgba } from '../lib/timelineTheme';
 import { checkForUpdate, getDismissedVersion, setDismissedVersion, type UpdateStatus } from '../lib/updateCheck';
+import { num, tr } from '../lib/i18n';
 
 export function UpdateBanner({ theme }: { theme: Theme }) {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
@@ -47,19 +48,19 @@ export function UpdateBanner({ theme }: { theme: Theme }) {
             <Feather name="arrow-up-circle" size={22} color={accent} />
           </View>
           <Text style={{ color: theme.textMain, fontSize: 19, fontWeight: '800', letterSpacing: -0.3, marginBottom: 8 }}>
-            {blocking ? 'Update required' : 'Update available'}
+            {blocking ? tr('Update required') : tr('Update available')}
           </Text>
           <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '500', lineHeight: 21, marginBottom: 22 }}>
-            A new version ({status.latest}) is out.{status.notes ? ` ${status.notes}` : ''}{blocking ? '\n\nThis update is required to keep going.' : ''}
+            {tr('A new version ({latest}) is out.', { latest: num(status.latest) })}{status.notes ? ` ${status.notes}` : ''}{blocking ? `\n\n${tr('This update is required to keep going.')}` : ''}
           </Text>
           {status.url ? (
             <TouchableOpacity onPress={openUrl} activeOpacity={0.9} style={{ paddingVertical: 15, borderRadius: 14, backgroundColor: accent, alignItems: 'center', marginBottom: blocking ? 0 : 10 }}>
-              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900', letterSpacing: 1 }}>UPDATE</Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900', letterSpacing: 1 }}>{tr('UPDATE')}</Text>
             </TouchableOpacity>
           ) : null}
           {!blocking ? (
             <TouchableOpacity onPress={dismiss} hitSlop={10} style={{ paddingVertical: 12, alignItems: 'center' }}>
-              <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Later</Text>
+              <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Later')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>

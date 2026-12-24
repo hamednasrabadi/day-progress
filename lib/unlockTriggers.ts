@@ -22,6 +22,7 @@
 import { useEffect } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { AppStateForUnlocks, FEATURE_IDS } from './unlocks';
+import { tr } from './i18n';
 
 // ── Trigger definitions ───────────────────────────────────────────────────
 // Each entry: a feature ID (or array of IDs that unlock together), the
@@ -53,7 +54,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // Sub-tasks: enough activity to want to break things down.
   {
     featureIds: [FEATURE_IDS.SUBTASKS],
-    whisper: 'Break things down — sub-tasks are now available.',
+    whisper: tr('Break things down — sub-tasks are now available.'),
     when: (s) => s.totalTasksCreated >= 3,
   },
   // Promise + Deep Work — both gate at "you have a real workload now."
@@ -61,13 +62,13 @@ const TRIGGERS: UnlockTrigger[] = [
   // featureIds.
   {
     featureIds: [FEATURE_IDS.PROMISE, FEATURE_IDS.DEEP_WORK],
-    whisper: 'Two new tools — make commitments, track the work.',
+    whisper: tr('Two new tools — make commitments, track the work.'),
     when: (s) => s.activeTaskCount >= 4,
   },
   // Recurring: by 5 tasks, patterns start to repeat.
   {
     featureIds: [FEATURE_IDS.RECURRING],
-    whisper: 'Some things keep coming back. You can automate them.',
+    whisper: tr('Some things keep coming back. You can automate them.'),
     when: (s) => s.totalTasksCreated >= 5,
   },
   // Projects: organisational pressure. Deliberately no whisper —
@@ -79,7 +80,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // ADHD Mode: list overflow → offer the one-at-a-time relief view.
   {
     featureIds: [FEATURE_IDS.ADHD_MODE],
-    whisper: "Your list is full. There's another way to see this.",
+    whisper: tr("Your list is full. There's another way to see this."),
     when: (s) => s.activeTaskCount >= 10,
   },
 
@@ -90,14 +91,14 @@ const TRIGGERS: UnlockTrigger[] = [
   // lands. (Runner UI is not built yet — the flag just pre-authorises it.)
   {
     featureIds: [FEATURE_IDS.SMART_SUGGESTIONS, FEATURE_IDS.FOCUS_BLOCK_RUNNER],
-    whisper: 'Your day has shape — gaps can be filled smarter.',
+    whisper: tr('Your day has shape — gaps can be filled smarter.'),
     when: (s) => s.totalBlocksCreated >= 3,
   },
   // Now Playing: once the schedule has been live across several days, turn on
   // the pinned ongoing notification. No visible in-app change — behaviour only.
   {
     featureIds: [FEATURE_IDS.NOW_PLAYING],
-    whisper: 'Your schedule runs in the background now.',
+    whisper: tr('Your schedule runs in the background now.'),
     when: (s) => s.activeDaysWithBlock >= 5,
   },
 
@@ -112,7 +113,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // actually writing. One whisper covers both.
   {
     featureIds: [FEATURE_IDS.DIARY, FEATURE_IDS.HIGHLIGHT_COLORS],
-    whisper: "You've been writing. There's more here now.",
+    whisper: tr("You've been writing. There's more here now."),
     when: (s) => s.totalNotesCreated >= 3,
   },
   // Mood tagging: appears the moment the user writes their first diary entry.
@@ -127,7 +128,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // sealingUnlocked=true, which lets the Challenges CAPSULE_LOCK trigger fire.
   {
     featureIds: [FEATURE_IDS.SEALING],
-    whisper: 'Something that was locked is now available.',
+    whisper: tr('Something that was locked is now available.'),
     when: (s) => s.daysSinceInstall >= 10,
   },
 
@@ -137,7 +138,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // and just shows the tab silently.)
   {
     featureIds: [FEATURE_IDS.CHALLENGES_TAB],
-    whisper: 'A new tab is available.',
+    whisper: tr('A new tab is available.'),
     when: (s) => s.daysSinceInstall >= 3,
   },
   // Milestones: the moment the first challenge exists. No whisper — the
@@ -164,7 +165,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // available from day one — so this trigger announces Pact alone.)
   {
     featureIds: [FEATURE_IDS.PACT],
-    whisper: 'You have habits now. You can make them mean something.',
+    whisper: tr('You have habits now. You can make them mean something.'),
     when: (s) => s.totalHabitsCreated >= 3,
   },
   // Completion notes: once any single habit has been completed 5+ times. No
@@ -177,7 +178,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // in one day). Whisper marks the moment.
   {
     featureIds: [FEATURE_IDS.STRENGTH_SCORE],
-    whisper: 'You conquered a day. Your strength is being tracked.',
+    whisper: tr('You conquered a day. Your strength is being tracked.'),
     when: (s) => s.dayConqueredEver === true,
   },
   // Weekly Review: the end-of-week reflection (saved into Notes) unlocks once
@@ -186,7 +187,7 @@ const TRIGGERS: UnlockTrigger[] = [
   // distinct days rated (monotonic), so this is three separate days.
   {
     featureIds: [FEATURE_IDS.WEEKLY_REVIEW],
-    whisper: 'You can close out your weeks now.',
+    whisper: tr('You can close out your weeks now.'),
     when: (s) => s.dayRatingsCount >= 3,
   },
 ];

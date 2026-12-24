@@ -21,7 +21,7 @@ import React from 'react';
 import { Linking, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { HIGHLIGHT_ALPHA, resolveHighlightColor, lineDirectionText } from '../../lib/notesRichText';
-import { isRtl } from '../../lib/rtl';
+import { isRtl, rowFor, textAlignFor } from '../../lib/rtl';
 
 type Theme = {
   textMain: string;
@@ -151,7 +151,7 @@ export function MarkdownContent({
           fontWeight: (isHeading ? '900' : '500') as '500' | '900',
           color: isHeading ? theme.textMain : baseColor,
           lineHeight: isHeading ? lineHeight + 6 : lineHeight,
-          textAlign: (isLineRtl ? 'right' : 'left') as 'left' | 'right',
+          textAlign: textAlignFor(isLineRtl),
           writingDirection: (isLineRtl ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
         };
 
@@ -160,7 +160,7 @@ export function MarkdownContent({
         }
         if (isCheckbox || isChecked) {
           return (
-            <View key={i} style={{ flexDirection: isLineRtl ? 'row-reverse' : 'row', alignItems: 'flex-start', marginTop: 4 }}>
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: 4 }}>
               <Feather name={isChecked ? 'check-square' : 'square'} size={fontSize} color={isChecked ? accent : theme.textSub} style={{ marginTop: 3, marginHorizontal: 6, opacity: isChecked ? 1 : 0.6 }} />
               <Text style={[baseStyle, { flex: 1, color: isChecked ? theme.textSub : baseColor, textDecorationLine: isChecked ? 'line-through' : 'none' }]}>{parsed}</Text>
             </View>
@@ -168,7 +168,7 @@ export function MarkdownContent({
         }
         if (isBullet) {
           return (
-            <View key={i} style={{ flexDirection: isLineRtl ? 'row-reverse' : 'row', alignItems: 'flex-start', marginTop: 2 }}>
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: 2 }}>
               <Text style={[baseStyle, { marginHorizontal: 6, fontWeight: '900' }]}>•</Text>
               <Text style={[baseStyle, { flex: 1 }]}>{parsed}</Text>
             </View>

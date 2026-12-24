@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { Theme } from '../lib/timelineTheme';
+import { tr } from '../lib/i18n';
 
 export function GrowthIntro({
   visible, onBegin, theme,
@@ -37,10 +38,10 @@ export function GrowthIntro({
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 32 }}>
           <Feather name="feather" size={28} color={theme.textMain} style={{ marginBottom: 28, opacity: 0.9 }} />
           <Text style={{ color: theme.textMain, fontSize: 30, fontWeight: '900', letterSpacing: -0.8, lineHeight: 36, marginBottom: 16 }}>
-            This app grows{'\n'}with you.
+            {tr('This app grows\nwith you.')}
           </Text>
           <Text style={{ color: theme.textSub, fontSize: 16, fontWeight: '500', lineHeight: 24, maxWidth: 330 }}>
-            It starts simple on purpose. New tools surface as you use what&apos;s already here — nothing to dig for, nothing to set up.
+            {tr("It starts simple on purpose. New tools surface as you use what's already here — nothing to dig for, nothing to set up.")}
           </Text>
         </View>
 
@@ -50,7 +51,7 @@ export function GrowthIntro({
             activeOpacity={0.85}
             style={{ backgroundColor: theme.textMain, borderRadius: 16, paddingVertical: 18, alignItems: 'center' }}
           >
-            <Text style={{ color: theme.bg, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 }}>Begin</Text>
+            <Text style={{ color: theme.bg, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Begin')}</Text>
           </TouchableOpacity>
         </View>
       </View>

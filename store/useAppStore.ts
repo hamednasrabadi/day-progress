@@ -11,6 +11,7 @@ import { ALL_FEATURE_IDS } from '../lib/unlocks';
 // is erased at compile time — no circular dependency at runtime).
 import { isDayConquered } from '../lib/habitScore';
 import { sanitizeStateSlice } from '../lib/sanitize';
+import { tr } from '../lib/i18n';
 
 // ─── STORAGE ───
 export const storage = createMMKV({ id: 'titan-storage' });
@@ -280,7 +281,8 @@ export function makeStake(kind: StakeKind, text: string, sourceId?: string): Sta
 // editor exposes an explicit picker. Day-unit challenges read as daily;
 // single-target ones as one-shot; everything else accrues cumulatively.
 export function inferChallengeCadence(target?: number, unit?: string): ChallengeCadence {
-  if ((unit || '').toLowerCase().includes('day')) return 'daily';
+  const u = (unit || '').toLowerCase();
+  if (u.includes('day') || u.includes('روز')) return 'daily';
   if (target === 1) return 'oneshot';
   return 'cumulative';
 }
@@ -1235,7 +1237,7 @@ export const useAppStore = create<AppState>()(
         if (next.length >= 3) {
           const allIds = Array.from(new Set(next.flatMap(w => w.featureIds)));
           return {
-            whisperQueue: [{ featureIds: allIds, message: 'Several new things are available.' }],
+            whisperQueue: [{ featureIds: allIds, message: tr('Several new things are available.') }],
           };
         }
         return { whisperQueue: next };

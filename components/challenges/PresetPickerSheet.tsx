@@ -36,6 +36,7 @@ import {
   PresetCategory,
   ChallengePreset,
 } from '../../lib/challengePresets';
+import { num, tr } from '../../lib/i18n';
 
 type Theme = {
   bg: string;
@@ -54,7 +55,7 @@ function hexToRgba(hex: string, a: number) {
 }
 
 function difficultyLabel(d: ChallengePreset['difficulty']): string {
-  return d === 'light' ? 'LIGHT' : d === 'moderate' ? 'MODERATE' : 'BRUTAL';
+  return d === 'light' ? tr('LIGHT') : d === 'moderate' ? tr('MODERATE') : tr('BRUTAL');
 }
 
 function difficultyColor(d: ChallengePreset['difficulty'], theme: Theme): string {
@@ -119,7 +120,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
           letterSpacing -1, period suffix). */}
       <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16 }}>
         <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>
-          Presets.
+          {tr('Presets.')}
         </Text>
       </View>
 
@@ -128,9 +129,9 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
         // catalogue is supposed to thin out — this is the win state.
         <View style={{ paddingHorizontal: 32, paddingTop: 60, alignItems: 'center' }}>
           <Feather name="check-circle" size={36} color={theme.textSub} style={{ opacity: 0.2, marginBottom: 16 }} />
-          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', textAlign: 'center', marginBottom: 8 }}>Catalogue cleared.</Text>
+          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', textAlign: 'center', marginBottom: 8 }}>{tr('Catalogue cleared.')}</Text>
           <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '500', textAlign: 'center', lineHeight: 19 }}>
-            Every preset is either active or already won. Build a custom challenge from the + button.
+            {tr('Every preset is either active or already won. Build a custom challenge from the + button.')}
           </Text>
         </View>
       ) : (
@@ -182,7 +183,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
               {(activeCategories.find(c => c.id === effectiveCat)?.label || '').toUpperCase()}
             </Text>
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700', letterSpacing: 0.5 }}>
-              {visiblePresets.length} {visiblePresets.length === 1 ? 'PRESET' : 'PRESETS'}
+              {tr(visiblePresets.length === 1 ? '{count} PRESET' : '{count} PRESETS', { count: visiblePresets.length })}
             </Text>
           </View>
 
@@ -266,14 +267,14 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <Feather name="target" size={11} color={theme.textSub} />
                         <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>
-                          {preset.target} {preset.unit}
+                          {num(preset.target)} {preset.unit}
                         </Text>
                       </View>
                       <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: theme.border }} />
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <Feather name="calendar" size={11} color={theme.textSub} />
                         <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>
-                          {preset.durationDays === 1 ? '1 day' : `${preset.durationDays} days`}
+                          {preset.durationDays === 1 ? tr('1 day') : tr('{durationDays} days', { durationDays: preset.durationDays })}
                         </Text>
                       </View>
                       <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: theme.border }} />
@@ -296,7 +297,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
                       {preset.milestones && preset.milestones.length > 0 ? (
                         <View>
                           <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>
-                            MILESTONES
+                            {tr('MILESTONES')}
                           </Text>
                           {preset.milestones.map(m => (
                             <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -322,7 +323,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
                         }}
                       >
                         <Text style={{ color: preset.color, fontSize: 13, fontWeight: '900', letterSpacing: 3 }}>
-                          ADD CHALLENGE
+                          {tr('ADD CHALLENGE')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -343,7 +344,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
                 lineHeight: 17,
               }}
             >
-              Won presets disappear from this list. Failed and removed ones return.
+              {tr('Won presets disappear from this list. Failed and removed ones return.')}
             </Text>
           </BottomSheetScrollView>
         </>

@@ -19,6 +19,7 @@ import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, FadeIn, FadeInUp, FadeInDown } from 'react-native-reanimated';
 import { playSfx } from '../lib/sounds';
+import { tr } from '../lib/i18n';
 
 export type AdhdItem = { kind: 'task' | 'habit'; id: string; title: string; color: string };
 
@@ -84,30 +85,30 @@ export function AdhdMode({ visible, pool, onComplete, onClose }: {
         <AdhdSendoff items={cleared} full={!current && !leaving} onClose={onClose} />
       ) : nothingToDo ? (
         <View style={[VOID, CENTER, { gap: 14, padding: 48 }]}>
-          <Text style={{ color: '#FFF', fontSize: 32, fontWeight: '900', letterSpacing: -1 }}>Nothing here.</Text>
-          <Text style={{ color: '#888', fontSize: 15, fontWeight: '600' }}>You&apos;re clear. Take a breath.</Text>
+          <Text style={{ color: '#FFF', fontSize: 32, fontWeight: '900', letterSpacing: -1 }}>{tr('Nothing here.')}</Text>
+          <Text style={{ color: '#888', fontSize: 15, fontWeight: '600' }}>{tr("You're clear. Take a breath.")}</Text>
           <TouchableOpacity onPress={onClose} style={{ marginTop: 24, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 14, borderWidth: 1, borderColor: '#333' }}>
-            <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '900', letterSpacing: 1.5 }}>EXIT</Text>
+            <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '900', letterSpacing: 1.5 }}>{tr('EXIT')}</Text>
           </TouchableOpacity>
         </View>
       ) : (
         <View style={VOID}><SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 32, paddingTop: 24, marginBottom: 24 }}>
             <TouchableOpacity onPress={handleExit} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-              <Text style={{ color: '#555', fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>EXIT</Text>
+              <Text style={{ color: '#555', fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{tr('EXIT')}</Text>
             </TouchableOpacity>
-            <Text style={{ color: '#555', fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{remaining > 0 ? `${remaining} LEFT` : 'CLEAR'}</Text>
+            <Text style={{ color: '#555', fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{remaining > 0 ? tr('{remaining} LEFT', { remaining }) : tr('CLEAR')}</Text>
           </View>
 
           <View style={CENTER}>
             {current && !done ? (
               <Animated.View key={keyOf(current)} entering={FadeInUp.duration(380)} style={{ alignItems: 'center', gap: 18, width: '100%', paddingHorizontal: 28 }}>
                 <View style={{ width: '100%', borderRadius: 22, borderWidth: 1, borderColor: '#1C1C1C', backgroundColor: '#0C0C0C', paddingVertical: 30, paddingHorizontal: 22, alignItems: 'center', gap: 14, borderLeftWidth: 4, borderLeftColor: current.color }}>
-                  <Text style={{ color: '#666', fontSize: 11, fontWeight: '900', letterSpacing: 3 }}>{current.kind === 'task' ? 'TASK' : 'HABIT'}</Text>
+                  <Text style={{ color: '#666', fontSize: 11, fontWeight: '900', letterSpacing: 3 }}>{current.kind === 'task' ? tr('TASK') : tr('HABIT')}</Text>
                   <Text style={{ color: '#FFF', fontSize: 26, fontWeight: '900', letterSpacing: -0.5, textAlign: 'center', lineHeight: 32, alignSelf: 'stretch' }} numberOfLines={4}>{current.title}</Text>
                 </View>
                 <TouchableOpacity onPress={onDone} activeOpacity={0.85} style={{ marginTop: 4, paddingVertical: 22, paddingHorizontal: 50, borderRadius: 26, backgroundColor: current.color, minWidth: 200, alignItems: 'center' }}>
-                  <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '900', letterSpacing: 2 }}>DONE</Text>
+                  <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '900', letterSpacing: 2 }}>{tr('DONE')}</Text>
                 </TouchableOpacity>
               </Animated.View>
             ) : null}
@@ -124,7 +125,7 @@ export function AdhdMode({ visible, pool, onComplete, onClose }: {
               <Animated.View key={keyOf(it)} entering={FadeIn.duration(220)} style={{ height: 7, borderRadius: 4, backgroundColor: it.color, opacity: 0.45 + Math.min(0.55, i * 0.09) }} />
             ))}
             {cleared.length > 0 ? (
-              <Text style={{ color: '#777', fontSize: 11, fontWeight: '900', letterSpacing: 2, marginTop: 8 }}>{cleared.length} CLEARED</Text>
+              <Text style={{ color: '#777', fontSize: 11, fontWeight: '900', letterSpacing: 2, marginTop: 8 }}>{tr('{count} CLEARED', { count: cleared.length })}</Text>
             ) : null}
           </View>
         </SafeAreaView></View>
@@ -142,10 +143,10 @@ function AdhdSendoff({ items, full, onClose }: { items: AdhdItem[]; full: boolea
     <View style={VOID}><SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 36, paddingVertical: 48 }}>
         <Animated.Text entering={FadeIn.duration(500)} style={{ color: '#FFF', fontSize: 40, fontWeight: '900', letterSpacing: -1.5, textAlign: 'center' }}>
-          {full ? 'All clear.' : `${n} cleared.`}
+          {full ? tr('All clear.') : tr('{n} cleared.', { n })}
         </Animated.Text>
         <Animated.Text entering={FadeIn.duration(500).delay(140)} style={{ color: '#888', fontSize: 15, fontWeight: '600', textAlign: 'center', marginTop: 10 }}>
-          {full ? 'Nothing left. Take a breath.' : `That's ${n} you won't carry into tomorrow.`}
+          {full ? tr('Nothing left. Take a breath.') : tr("That's {n} you won't carry into tomorrow.", { n })}
         </Animated.Text>
         <View style={{ marginTop: 36, gap: 12 }}>
           {items.map((it, i) => (
@@ -157,7 +158,7 @@ function AdhdSendoff({ items, full, onClose }: { items: AdhdItem[]; full: boolea
           ))}
         </View>
         <TouchableOpacity onPress={onClose} activeOpacity={0.85} style={{ marginTop: 44, alignSelf: 'center', paddingVertical: 16, paddingHorizontal: 48, borderRadius: 16, backgroundColor: '#FFF' }}>
-          <Text style={{ color: '#000', fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>DONE</Text>
+          <Text style={{ color: '#000', fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('DONE')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView></View>

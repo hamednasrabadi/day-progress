@@ -12,6 +12,9 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { num } from '../lib/i18n';
+import { GREGORIAN_MONTHS, SHAMSI_MONTHS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY } from '../lib/i18n/dates';
+import { dirIcon } from '../lib/rtl';
 
 export type CalendarSystem = 'gregorian' | 'shamsi';
 
@@ -22,8 +25,6 @@ type MinimalTheme = {
   textSub: string;
 };
 
-const SHAMSI_MONTHS = ['Farvardin','Ordibehesht','Khordad','Tir','Mordad','Shahrivar','Mehr','Aban','Azar','Dey','Bahman','Esfand'];
-const GREGORIAN_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 // Gregorian → Jalali. Input year/month/day in Gregorian (month 1-12), returns [jy, jm, jd].
 export function g2j(gy: number, gm: number, gd: number): [number, number, number] {
@@ -111,8 +112,8 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
   };
 
   const { dim, offset } = buildGrid();
-  const monthLabel = isShamsi ? `${SHAMSI_MONTHS[vm - 1]} ${vy}` : `${GREGORIAN_MONTHS[vm - 1]} ${vy}`;
-  const wdays = isShamsi ? ['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'] : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  const monthLabel = isShamsi ? `${SHAMSI_MONTHS[vm - 1]} ${num(vy)}` : `${GREGORIAN_MONTHS[vm - 1]} ${num(vy)}`;
+  const wdays = isShamsi ? WEEKDAYS_MIN_FROM_SATURDAY : WEEKDAYS_MIN;
 
   const isSelected = (d: number): boolean => {
     let gy = vy, gm = vm, gd = d;
@@ -127,11 +128,11 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
     <View style={{ backgroundColor: theme.bg, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: theme.border }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <TouchableOpacity onPress={() => changeMonth(-1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Feather name="chevron-left" size={18} color={theme.textMain} />
+          <Feather name={dirIcon('chevron-left')} size={18} color={theme.textMain} />
         </TouchableOpacity>
         <Text style={{ color: theme.textMain, fontWeight: '900', fontSize: 13 }}>{monthLabel}</Text>
         <TouchableOpacity onPress={() => changeMonth(1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Feather name="chevron-right" size={18} color={theme.textMain} />
+          <Feather name={dirIcon('chevron-right')} size={18} color={theme.textMain} />
         </TouchableOpacity>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -155,7 +156,7 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onChange(sel ? '' : thisStr); }}
               style={{ width: '14.28%', height: 32, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: sel ? theme.textMain : 'transparent', opacity: isDisabled ? 0.2 : 1 }}
             >
-              <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel ? '900' : '600', fontSize: 13 }}>{d}</Text>
+              <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel ? '900' : '600', fontSize: 13 }}>{num(d)}</Text>
             </TouchableOpacity>
           );
         })}

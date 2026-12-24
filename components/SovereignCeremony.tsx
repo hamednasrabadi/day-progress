@@ -12,6 +12,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Text, View, Modal, StatusBar } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { tr } from '../lib/i18n';
 
 const OBSIDIAN = '#0A0712';
 const AMETHYST = '#A855F7';
@@ -26,10 +27,10 @@ const S_SUB = '#988BBC';
 
 // edit freely
 const DURATION = 9000;
-const LINE_1 = 'You did not stop.';
-const LINE_2 = 'The System acknowledges its Sovereign.';
-const THEME_LABEL = 'SOVEREIGN THEME UNLOCKED';
-const THEME_HINT = 'Equip it in Settings → Appearance';
+const LINE_1 = tr('You did not stop.');
+const LINE_2 = tr('The System acknowledges its Sovereign.');
+const THEME_LABEL = tr('SOVEREIGN THEME UNLOCKED');
+const THEME_HINT = tr('Equip it in Settings → Appearance');
 
 const fillCenter = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center' as const, justifyContent: 'center' as const };
 const lineStyle = { color: AMETHYST_BRIGHT, fontSize: 16, fontWeight: '600' as const, letterSpacing: 1, textAlign: 'center' as const, paddingHorizontal: 44 };

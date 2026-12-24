@@ -23,6 +23,7 @@ import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { persianSafeInputStyle } from '../../lib/rtl';
+import { tr } from '../../lib/i18n';
 
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }) as string;
 
@@ -32,12 +33,12 @@ export type MoodComposerSubmit = { mood: string | null; content: string };
 // 2–3 prompts per mood — rotated (tap the prompt / "ask me something else") so the
 // daily ritual never goes stale. `_none` covers the "just write" path.
 const PROMPTS: Record<string, string[]> = {
-  sun:          ['A bright day. What made it good?', 'What lifted you today?', 'What do you want to remember about this one?'],
-  heart:        ['Loved. Who or what brought that?', 'What felt warm today?', 'Who are you grateful for tonight?'],
-  cloud:        ['Calm. What settled you today?', 'What gave you a moment of quiet?', 'What felt steady today?'],
-  'cloud-rain': ['A rough one. What happened?', 'What weighed on today?', 'What do you want to set down?'],
-  moon:         ['Heavy. What’s sitting on you tonight?', 'What’s taking up space?', 'What might help, even a little?'],
-  _none:        ['What’s on your mind?', 'How was today?', 'Anything you want to keep from today?'],
+  sun:          [tr('A bright day. What made it good?'), tr('What lifted you today?'), tr('What do you want to remember about this one?')],
+  heart:        [tr('Loved. Who or what brought that?'), tr('What felt warm today?'), tr('Who are you grateful for tonight?')],
+  cloud:        [tr('Calm. What settled you today?'), tr('What gave you a moment of quiet?'), tr('What felt steady today?')],
+  'cloud-rain': [tr('A rough one. What happened?'), tr('What weighed on today?'), tr('What do you want to set down?')],
+  moon:         [tr('Heavy. What’s sitting on you tonight?'), tr('What’s taking up space?'), tr('What might help, even a little?')],
+  _none:        [tr('What’s on your mind?'), tr('How was today?'), tr('Anything you want to keep from today?')],
 };
 
 export function MoodDiaryComposer({
@@ -104,12 +105,12 @@ export function MoodDiaryComposer({
             <View style={{ flex: 1, paddingHorizontal: 26 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, minHeight: 44 }}>
                 <TouchableOpacity onPress={onClose} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-                  <Text style={{ color: C.sub, fontSize: 12, fontWeight: '800', letterSpacing: 1 }}>CLOSE</Text>
+                  <Text style={{ color: C.sub, fontSize: 12, fontWeight: '800', letterSpacing: 1 }}>{tr('CLOSE')}</Text>
                 </TouchableOpacity>
               </View>
               <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 24 }}>
-                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34 }}>How are you,</Text>
-                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34, marginBottom: 22 }}>right now?</Text>
+                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34 }}>{tr('How are you,')}</Text>
+                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34, marginBottom: 22 }}>{tr('right now?')}</Text>
                 {moods.map((m, i) => (
                   <Animated.View key={m.id} entering={FadeInUp.delay(i * 45).duration(300)}>
                     <TouchableOpacity onPress={() => pickMood(m.id)} activeOpacity={0.85}
@@ -123,12 +124,12 @@ export function MoodDiaryComposer({
                 ))}
                 {/* escape hatch — never force a label */}
                 <TouchableOpacity onPress={justWrite} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={{ alignSelf: 'flex-start', marginTop: 6, paddingVertical: 8 }}>
-                  <Text style={{ color: C.sub, fontSize: 15, fontWeight: '600' }}>or just write  →</Text>
+                  <Text style={{ color: C.sub, fontSize: 15, fontWeight: '600' }}>{tr('or just write  →')}</Text>
                 </TouchableOpacity>
                 {/* mood pays off — your recent weather */}
                 {recentMoods.length > 0 ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 26 }}>
-                    <Text style={{ color: C.faint, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginRight: 4 }}>Lately</Text>
+                    <Text style={{ color: C.faint, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginRight: 4 }}>{tr('Lately')}</Text>
                     {recentMoods.slice(0, 12).map((id, i) => {
                       const mm = moods.find(x => x.id === id);
                       return <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: mm ? mm.color : C.line }} />;
@@ -142,11 +143,11 @@ export function MoodDiaryComposer({
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 12, minHeight: 44 }}>
                 <TouchableOpacity onPress={() => commit(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                  <Text style={{ color: C.sub, fontSize: 14, fontWeight: '600' }}>Close</Text>
+                  <Text style={{ color: C.sub, fontSize: 14, fontWeight: '600' }}>{tr('Close')}</Text>
                 </TouchableOpacity>
                 {saved
-                  ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Feather name="check" size={16} color={accent} /><Text style={{ color: accent, fontSize: 15, fontWeight: '800' }}>Kept</Text></View>
-                  : <TouchableOpacity onPress={() => commit(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}><Text style={{ color: accent, fontSize: 15, fontWeight: '800' }}>Done</Text></TouchableOpacity>}
+                  ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Feather name="check" size={16} color={accent} /><Text style={{ color: accent, fontSize: 15, fontWeight: '800' }}>{tr('Kept')}</Text></View>
+                  : <TouchableOpacity onPress={() => commit(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}><Text style={{ color: accent, fontSize: 15, fontWeight: '800' }}>{tr('Done')}</Text></TouchableOpacity>}
               </View>
               <Animated.View key={mood ?? 'none'} entering={FadeIn.duration(300)} style={{ flex: 1 }}>
                 <ScrollView contentContainerStyle={{ paddingHorizontal: 30, paddingTop: 18, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
@@ -157,7 +158,7 @@ export function MoodDiaryComposer({
                         <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>{moodObj.label}</Text>
                       </TouchableOpacity>
                     ) : (
-                      <TouchableOpacity onPress={() => setPhase('pick')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}><Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>add a feeling</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={() => setPhase('pick')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}><Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{tr('add a feeling')}</Text></TouchableOpacity>
                     )}
                     <Text style={{ color: C.faint, fontSize: 12, fontWeight: '600' }}>{dateLabel}</Text>
                   </View>
@@ -172,19 +173,19 @@ export function MoodDiaryComposer({
                       characters correctly. Per-paragraph ALIGNMENT happens on
                       the reading surfaces (the DiaryView timeline + search's
                       MarkdownContent) the moment the entry is kept. */}
-                  <TextInput value={text} onChangeText={setText} placeholder="Start where you are…" placeholderTextColor={C.faint}
+                  <TextInput value={text} onChangeText={setText} placeholder={tr('Start where you are…')} placeholderTextColor={C.faint}
                     multiline autoFocus selectionColor={accent}
                     style={[{ fontFamily: SERIF, color: C.ink, fontSize: 19, lineHeight: 31, minHeight: 240, textAlignVertical: 'top' }, persianSafeInputStyle]} />
                   <TouchableOpacity onPress={() => setPromptBump(b => b + 1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ alignSelf: 'flex-start', marginTop: 10 }}>
-                    <Text style={{ color: C.sub, fontSize: 13, fontWeight: '600' }}>ask me something else</Text>
+                    <Text style={{ color: C.sub, fontSize: 13, fontWeight: '600' }}>{tr('ask me something else')}</Text>
                   </TouchableOpacity>
                 </ScrollView>
               </Animated.View>
               {saved ? (
                 <Animated.View entering={FadeIn.duration(220)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
                   <Feather name="check" size={26} color={accent} />
-                  <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 24, marginTop: 12 }}>Kept.</Text>
-                  <Text style={{ color: C.sub, fontSize: 14, marginTop: 6 }}>That’s today.</Text>
+                  <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 24, marginTop: 12 }}>{tr('Kept.')}</Text>
+                  <Text style={{ color: C.sub, fontSize: 14, marginTop: 6 }}>{tr('That’s today.')}</Text>
                 </Animated.View>
               ) : null}
             </KeyboardAvoidingView>

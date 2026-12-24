@@ -30,6 +30,7 @@ import { UpdateBanner } from '../components/UpdateBanner';
 import { getTheme } from '../lib/timelineTheme';
 import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlocked, FEATURE_IDS } from '../lib/unlocks';
 import { useUnlockTriggers } from '../lib/unlockTriggers';
+import { syncLayoutDirection, tr } from '../lib/i18n';
 
 // ── Notification foreground behaviour ──────────────────────────────────────
 // Registered once at the module level so it applies for the lifetime of the app.
@@ -57,6 +58,11 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
 
 export default function RootLayout() {
   const [activeAlarm, setActiveAlarm] = useState<any>(null);
+
+  // ── Layout direction ── bring RTL/LTR in line with the chosen language. In an
+  // effect, not at module scope: this file also loads headless for background
+  // notification events, where a reload would be wrong.
+  useEffect(() => { syncLayoutDirection(); }, []);
 
   // ── First-launch growth intro ───────────────────────────────────────────
   // Gated on hydration so a returning user (introSeen restored from backup)
@@ -259,7 +265,7 @@ export default function RootLayout() {
       {/* Full-screen alarm overlay — rendered above the entire navigator */}
       <Modal visible={!!activeAlarm} animationType="slide" transparent={false}>
         <View style={styles.container}>
-          <Text style={styles.title}>ALARM</Text>
+          <Text style={styles.title}>{tr('ALARM')}</Text>
           <Text style={styles.alarmName}>
             {activeAlarm?.title?.replace('🚨 ALARM: ', '') ?? ''}
           </Text>
@@ -267,10 +273,10 @@ export default function RootLayout() {
 
           <View style={styles.buttonRow}>
             <TouchableOpacity style={[styles.btn, styles.snoozeBtn]} onPress={stopAlarm}>
-              <Text style={styles.btnText}>SNOOZE</Text>
+              <Text style={styles.btnText}>{tr('SNOOZE')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.btn, styles.stopBtn]} onPress={stopAlarm}>
-              <Text style={styles.btnText}>STOP</Text>
+              <Text style={styles.btnText}>{tr('STOP')}</Text>
             </TouchableOpacity>
           </View>
         </View>

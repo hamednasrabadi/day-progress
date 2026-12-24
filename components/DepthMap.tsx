@@ -27,6 +27,7 @@ import { Feather } from '@expo/vector-icons';
 import { useAppStore } from '../store/useAppStore';
 import { DEPTH_MAP_ORDER, FEATURE_META } from '../lib/unlocks';
 import type { Theme } from '../lib/timelineTheme';
+import { tr } from '../lib/i18n';
 
 export function DepthMap({
   visible, onClose, theme, isDarkMode,
@@ -57,8 +58,8 @@ export function DepthMap({
         {/* Header */}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 8 }}>
           <View style={{ flex: 1, paddingRight: 16 }}>
-            <Text style={{ color: theme.textMain, fontSize: 24, fontWeight: '900', letterSpacing: -0.5 }}>The app grows with you.</Text>
-            <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '500', marginTop: 6, lineHeight: 20 }}>Some things appear when you&apos;re ready.</Text>
+            <Text style={{ color: theme.textMain, fontSize: 24, fontWeight: '900', letterSpacing: -0.5 }}>{tr('The app grows with you.')}</Text>
+            <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '500', marginTop: 6, lineHeight: 20 }}>{tr("Some things appear when you're ready.")}</Text>
           </View>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ paddingTop: 4 }}>
             <Feather name="x" size={24} color={theme.textSub} />
@@ -68,14 +69,14 @@ export function DepthMap({
         {allFound ? (
           // Everything unlocked — no lists, just the quiet acknowledgement.
           <View style={{ flex: 1, alignItems: 'center', paddingTop: 80 }}>
-            <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '500' }}>You found everything.</Text>
+            <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '500' }}>{tr('You found everything.')}</Text>
           </View>
         ) : (
           <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 24) + 24 }} showsVerticalScrollIndicator={false}>
             {/* DISCOVERED — full opacity, name + one-line description. */}
             {discovered.length > 0 ? (
               <>
-                {sectionHeader('Discovered')}
+                {sectionHeader(tr('Discovered'))}
                 {discovered.map(id => {
                   const meta = FEATURE_META[id];
                   if (!meta) return null;
@@ -92,7 +93,7 @@ export function DepthMap({
             {/* NOT YET — barely-there names, no description, no hints. */}
             {notYet.length > 0 ? (
               <View style={{ marginTop: discovered.length > 0 ? 20 : 0 }}>
-                {sectionHeader('Not Yet')}
+                {sectionHeader(tr('Not Yet'))}
                 {notYet.map(id => {
                   const meta = FEATURE_META[id];
                   if (!meta) return null;

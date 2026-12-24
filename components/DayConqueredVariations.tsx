@@ -15,6 +15,7 @@ import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay,
   Easing, runOnJS, cancelAnimation,
 } from 'react-native-reanimated';
+import { tr } from '../lib/i18n';
 
 type Theme = { bg: string; textMain: string; textSub: string };
 type Props = { theme: Theme; onDone?: () => void };
@@ -51,8 +52,8 @@ export function Eclipse_Horizon({ theme, onDone }: Props) {
       </View>
       <View style={{ flex: 1, backgroundColor: groundColor, alignItems: 'center', paddingTop: 80, paddingHorizontal: 32 }}>
         <Animated.View style={textStyle}>
-          <Text style={{ color: '#FFF', fontSize: 32, fontWeight: '900', letterSpacing: -1, textAlign: 'center' }}>Day Conquered.</Text>
-          <Text style={{ color: isDark ? '#888' : '#999', fontSize: 13, fontWeight: '500', textAlign: 'center', marginTop: 12, fontStyle: 'italic' }}>the sun has set on this one.</Text>
+          <Text style={{ color: '#FFF', fontSize: 32, fontWeight: '900', letterSpacing: -1, textAlign: 'center' }}>{tr('Day Conquered.')}</Text>
+          <Text style={{ color: isDark ? '#888' : '#999', fontSize: 13, fontWeight: '500', textAlign: 'center', marginTop: 12, fontStyle: 'italic' }}>{tr('the sun has set on this one.')}</Text>
         </Animated.View>
       </View>
     </Animated.View>

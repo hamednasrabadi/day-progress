@@ -31,6 +31,7 @@ import { FEATURE_IDS, useIsUnlocked, useIsNew, useDaysSinceInstall } from '../li
 import { useAppStore } from '../store/useAppStore';
 import { useTabBarMetrics } from '../lib/tabBarMetrics';
 import { getTheme } from '../lib/timelineTheme';
+import { tr } from '../lib/i18n';
 
 const ACCENT = '#3B82F6';     // active icon + label — a blue that reads on every theme
 const SOFT = { damping: 20, stiffness: 150, mass: 1 };
@@ -39,10 +40,10 @@ const SOFT = { damping: 20, stiffness: 150, mass: 1 };
 
 type FeatherName = React.ComponentProps<typeof Feather>['name'];
 const META: Record<string, { icon: FeatherName; label: string }> = {
-  habits: { icon: 'repeat', label: 'Habits' },
-  todo: { icon: 'check-square', label: 'Tasks' },
-  notes: { icon: 'file-text', label: 'Notes' },
-  challenges: { icon: 'award', label: 'Challenges' },
+  habits: { icon: 'repeat', label: tr('Habits') },
+  todo: { icon: 'check-square', label: tr('Tasks') },
+  notes: { icon: 'file-text', label: tr('Notes') },
+  challenges: { icon: 'award', label: tr('Challenges') },
 };
 
 const TabButton = React.memo(function TabButton({ index, active, name, showLabel, isNew, focused, onPress, inactive, bg, accent }: { index: number; active: SharedValue<number>; name: string; showLabel: boolean; isNew: boolean; focused: boolean; onPress: () => void; inactive: string; bg: string; accent: string }) {

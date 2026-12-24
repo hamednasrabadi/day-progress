@@ -106,11 +106,12 @@ Under the hood it's a small data-driven engine (`lib/unlocks.ts` + `lib/unlockTr
 
 A few things worth pointing out for anyone reviewing the code:
 
-- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap).
+- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap), plus the translation check.
 - **One theme system, three palettes.** `lib/timelineTheme.ts`'s `getTheme(themeMode)` is the single palette source; the React Navigation theme, the native window background, and every tab read from it, so a theme switch is coherent everywhere - and tab switches never flash the default white background.
 - **Single-source-of-truth scoring.** `lib/habitScore.ts` exists because the Challenges tab needs habit strength without importing the Habits tab - pulled out specifically to keep heavy UI imports off other tabs.
 - **Data-driven progressive unlock.** Feature gating is computed from store counters (`lib/unlocks.ts`), not branched per-screen, so adding a gate is a config change.
 - **Comments document non-obvious choices.** Why `KeyboardAvoidingView` from `react-native-keyboard-controller` instead of the built-in? There's a comment explaining the double-lift bug that decision avoids.
+- **English and Persian UI, switchable in Settings.** `lib/i18n` is a small dependency-free module: the English text is the key (`tr('Close the week')`), Persian lives in `lib/i18n/fa.ts`, and `npm run verify` fails on a missing or unused string. Switching language flips the native layout direction and restarts the JS bundle, so every screen mirrors; a running Deep Work timer carries on. Digits, dates and progress bars follow the language.
 - **Persian / RTL is first-class**, not bolted on. `lib/rtl.ts` provides direction detection and styling helpers used across every tab. Lines auto-detect their direction so mixed-language notes work correctly.
 - **Calendar abstraction** - the entire app stores dates as ISO strings but UI accepts both Gregorian and Shamsi (Persian) calendar systems via a `CalendarSystem` type used throughout the store.
 
@@ -170,6 +171,7 @@ day-progress/
 │   ├── backup.ts                    # full export / import
 │   ├── notesExport.ts               # markdown export
 │   ├── notesRichText.ts             # markdown stripping, line-direction
+│   ├── i18n/                        # tr(), Persian strings, dates, language switch
 │   ├── rtl.ts                       # RTL detection + style helpers
 │   ├── sanitize.ts                  # input sanitation
 │   ├── notifChannels.ts             # Android notification channel IDs

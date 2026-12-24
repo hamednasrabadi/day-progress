@@ -16,7 +16,7 @@ import { DiaryView } from "../../components/notes/DiaryView";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
 import { AudioPlayer } from "../../components/notes/AudioPlayer";
 import { CalendarPicker } from "../../components/CalendarPicker";
-import { isRtl, rtlInputStyle, rtlTextStyle, persianSafeInputStyle } from "../../lib/rtl";
+import { isRtl, rtlInputStyle, rtlTextStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
 import { getUnlockMoment } from "../../lib/capsule";
@@ -50,6 +50,8 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
 import { AudioMemo, CalendarSystem, Note, NoteSnapshot, NoteStatus, useAppStore } from "../../store/useAppStore";
+import { num, tr } from '../../lib/i18n';
+import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, clockTime, dayMonth, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
@@ -80,9 +82,6 @@ function getTheme(mode: 'light' | 'dark' | 'blue' | 'sovereign'): Theme {
   }
 }
 
-const JS_DAY_MAP: Record<number, string> = { 0: "Sunday", 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday" };
-const GREGORIAN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const SHAMSI_MONTHS = ["Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad", "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand"];
 
 function g2j(gy: number, gm: number, gd: number) {
   let g_d_m = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -136,10 +135,14 @@ const formatDisplayDate = (ms: number, cal: CalendarSystem) => {
   const d = new Date(ms);
   if (cal === "shamsi") {
     const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    return `${jd} ${SHAMSI_MONTHS[jm - 1]} ${jy}`;
+    return dayMonth(jd, SHAMSI_MONTHS[jm - 1], jy);
   }
-  return `${d.getDate()} ${GREGORIAN_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()], d.getFullYear());
 };
+
+// A diary title that is still the auto-generated date ("24 Dec", "3 دی"), in
+// either calendar of the current UI language.
+const AUTO_DATE_TITLE = new RegExp(`^[\\d۰-۹]{1,2}\\s+(?:${[...GREGORIAN_MONTHS_SHORT, ...SHAMSI_MONTHS].join('|')})$`);
 
 const formatDuration = (millis: number) => {
   const totalSeconds = Math.floor(millis / 1000);
@@ -147,6 +150,10 @@ const formatDuration = (millis: number) => {
   const seconds = totalSeconds % 60;
   return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
 };
+
+// The weekly-review group is saved by the Habits tab under a fixed key; every
+// other group name is the user's own text and is shown untouched.
+const groupLabel = (group: string) => (group === 'weekly review' ? tr(group) : group);
 
 const getDaysUntil = (ms: number) => Math.ceil((ms - Date.now()) / 86400000);
 
@@ -160,7 +167,7 @@ const makeLeftActions = (theme: Theme, status: NoteStatus) => (p: any, d: RNAnim
   const action = status === "active" ? "archive" : "corner-up-left";
   const scale = d.interpolate({ inputRange: [0, 100], outputRange: [0.5, 1], extrapolate: "clamp" });
   return (
-    <View style={{ justifyContent: "center", width: "100%", borderRadius: 16, backgroundColor: theme.textMain, paddingLeft: 24, alignItems: "flex-start", marginBottom: 12 }}>
+    <View style={{ justifyContent: "center", width: "100%", borderRadius: 16, backgroundColor: theme.textMain, paddingHorizontal: 24, alignItems: PHYSICAL_LEFT, marginBottom: 12 }}>
       <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name={action} size={24} color={theme.bg} /></RNAnimated.View>
     </View>
   );
@@ -171,13 +178,13 @@ const makeRightActions = (theme: Theme, status: NoteStatus) => (p: any, d: RNAni
   const isTrash = status === "trash";
   const scale = d.interpolate({ inputRange: [-100, 0], outputRange: [1, 0.5], extrapolate: "clamp" });
   return (
-    <View style={{ justifyContent: "center", width: "100%", borderRadius: 16, backgroundColor: theme.danger, paddingRight: 24, alignItems: "flex-end", marginBottom: 12 }}>
+    <View style={{ justifyContent: "center", width: "100%", borderRadius: 16, backgroundColor: theme.danger, paddingHorizontal: 24, alignItems: PHYSICAL_RIGHT, marginBottom: 12 }}>
       <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name={isTrash ? "x-circle" : "trash-2"} size={24} color="#FFF" /></RNAnimated.View>
     </View>
   );
 };
 
-const CustomConfirmModal = ({ visible, title, message, destructiveLabel = "Delete", onCancel, onConfirm, theme, isSuccess = false }: any) => (
+const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('Delete'), onCancel, onConfirm, theme, isSuccess = false }: any) => (
   <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
     <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", padding: 24 }}>
       <View style={{ backgroundColor: theme.surface, width: "100%", maxWidth: 340, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
@@ -188,7 +195,7 @@ const CustomConfirmModal = ({ visible, title, message, destructiveLabel = "Delet
         <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, marginBottom: 24 }}>{message}</Text>
         <View style={{ flexDirection: "row", gap: 12 }}>
           <TouchableOpacity onPress={onCancel} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
-            <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 14 }}>Cancel</Text>
+            <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 14 }}>{tr('Cancel')}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={onConfirm} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: isSuccess ? artAccent : theme.danger }}>
             <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 14 }}>{destructiveLabel}</Text>
@@ -336,12 +343,12 @@ const RichTextContent = React.memo(function RichTextContent({ text, color, isExp
         // Text alone is enough and is what worked in the prior version. The
         // bullet/checkbox cases still use a View because they need
         // flexDirection for the icon-then-text layout.
-        const baseStyle = { fontWeight: "500" as const, lineHeight: isExpanded ? 30 : 26, color: isExpanded ? theme.focusText : theme.textSub, fontSize: isExpanded ? 18 : 16, textAlign: (isLineRtl ? "right" : "left") as "right" | "left", writingDirection: (isLineRtl ? "rtl" : "ltr") as "rtl" | "ltr" };
+        const baseStyle = { fontWeight: "500" as const, lineHeight: isExpanded ? 30 : 26, color: isExpanded ? theme.focusText : theme.textSub, fontSize: isExpanded ? 18 : 16, textAlign: textAlignFor(isLineRtl), writingDirection: (isLineRtl ? "rtl" : "ltr") as "rtl" | "ltr" };
 
         if (isHeading) return <Text key={i} style={[baseStyle, { fontWeight: "900", fontSize: isExpanded ? 24 : 18, color: isExpanded ? theme.textMain : theme.textSub, marginTop: 8, marginBottom: 4 }]}>{textElements}</Text>;
         if (isCheckbox || isChecked) {
           return (
-            <View key={i} style={{ flexDirection: isLineRtl ? "row-reverse" : "row", alignItems: "flex-start", marginTop: 6 }}>
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: "flex-start", marginTop: 6 }}>
               {onToggleCheckbox ? (
                 <TouchableOpacity onPress={() => onToggleCheckbox(i)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                   <Feather name={isChecked ? "check-square" : "square"} size={isExpanded ? 18 : 16} color={isChecked ? (color || artAccent) : theme.textSub} style={{ marginTop: isExpanded ? 6 : 3, marginHorizontal: 8, opacity: isChecked ? 1 : 0.6 }} />
@@ -355,7 +362,7 @@ const RichTextContent = React.memo(function RichTextContent({ text, color, isExp
         }
         if (isBullet) {
           return (
-            <View key={i} style={{ flexDirection: isLineRtl ? "row-reverse" : "row", alignItems: "flex-start", marginTop: 4 }}>
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: "flex-start", marginTop: 4 }}>
               <Text style={[baseStyle, { marginHorizontal: 8, fontWeight: "900" }]}>•</Text>
               <Text style={[baseStyle, { flex: 1 }]}>{textElements}</Text>
             </View>
@@ -363,7 +370,7 @@ const RichTextContent = React.memo(function RichTextContent({ text, color, isExp
         }
         return <Text key={i} style={baseStyle}>{textElements}</Text>;
       })}
-      {hasMore && <Text style={{ color: theme.textSub, marginTop: 4, fontWeight: "800", textAlign: isRtl(text) ? "right" : "left" }}>...</Text>}
+      {hasMore && <Text style={{ color: theme.textSub, marginTop: 4, fontWeight: "800", textAlign: textAlignFor(isRtl(text)) }}>...</Text>}
     </View>
   );
 });
@@ -392,7 +399,7 @@ const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule
   const bgColor = isReady ? artAccent : isLocked ? theme.surface : theme.bg;
   const titleColor = isReady ? '#FFFFFF' : theme.textMain;
   const subColor = isReady ? 'rgba(255,255,255,0.7)' : theme.textSub;
-  const displayTitle = "Anonymous Memory";
+  const displayTitle = tr('Anonymous Memory');
   // Event-locked capsules show a dedicated subtitle instead of a date countdown
   // since there's no clock to count toward — only the challenge. Date-locked:
   // when daysLeft hits 0 we're past the calendar boundary but possibly still
@@ -402,14 +409,14 @@ const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule
   // when the card is still locked reads as a bug; "Unlocks today" tells the
   // user the lock is hours-from-now, not days.
   const subtitleText = isReady
-    ? "Ready for extraction"
+    ? tr('Ready for extraction')
     : eventLocked
-      ? "Awaiting completion"
+      ? tr('Awaiting completion')
       : daysLeft <= 0
-        ? "Unlocks today"
+        ? tr('Unlocks today')
         : daysLeft === 1
-          ? "1 day remaining"
-          : `${daysLeft} days remaining`;
+          ? tr('1 day remaining')
+          : tr('{daysLeft} days remaining', { daysLeft });
 
   return (
     <View style={{ marginBottom: 12 }}>
@@ -425,7 +432,7 @@ const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View style={{ flex: 1, paddingRight: 16 }}>
               <Text style={{ color: titleColor, fontSize: 20, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }} numberOfLines={1}>
-                {isLocked ? "Sealed Object" : displayTitle}
+                {isLocked ? tr('Sealed Object') : displayTitle}
               </Text>
               <Text style={{ color: subColor, fontSize: 14, fontWeight: '700' }}>
                   {subtitleText}
@@ -500,9 +507,9 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: note.title ? 8 : 4 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", flex: 1, paddingRight: 8 }}>
                 <Text style={{ fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, color: theme.textSub }}>
-                  {dateStr}{editedStr ? ` • Edited` : ""}
+                  {dateStr}{editedStr ? ` ${tr('• Edited')}` : ""}
                 </Text>
-                {note.group && <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "capitalize" }}>{note.group}</Text></View>}
+                {note.group && <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "capitalize" }}>{groupLabel(note.group)}</Text></View>}
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 {note.imageUris && note.imageUris.length > 0 && <Feather name="image" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
@@ -516,9 +523,9 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
                 feeding the text to HighlightText. */}
             {note.title ? (
               searchQuery ? (
-                <HighlightText text={titleClean} highlight={searchQuery} theme={theme} style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 6, letterSpacing: -0.5, textAlign: titleIsRtl ? "right" : "left", writingDirection: titleIsRtl ? "rtl" : "ltr" }} />
+                <HighlightText text={titleClean} highlight={searchQuery} theme={theme} style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 6, letterSpacing: -0.5, textAlign: textAlignFor(titleIsRtl), writingDirection: titleIsRtl ? "rtl" : "ltr" }} />
               ) : (
-                <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 6, letterSpacing: -0.5, textAlign: titleIsRtl ? "right" : "left", writingDirection: titleIsRtl ? "rtl" : "ltr" }} numberOfLines={1}>{titleClean}</Text>
+                <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 6, letterSpacing: -0.5, textAlign: textAlignFor(titleIsRtl), writingDirection: titleIsRtl ? "rtl" : "ltr" }} numberOfLines={1}>{titleClean}</Text>
               )
             ) : null}
 
@@ -545,7 +552,7 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
                       fontSize: 14,
                       fontWeight: "500",
                       lineHeight: 22,
-                      textAlign: lineRtl ? "right" : "left",
+                      textAlign: textAlignFor(lineRtl),
                       writingDirection: lineRtl ? "rtl" : "ltr",
                     }}
                   >
@@ -861,7 +868,7 @@ export default function NotesScreen() {
             try {
               await Notifications.scheduleNotificationAsync({
                 identifier: notifId,
-                content: { title: "A message from your past self is ready.", body: "A Time Capsule you sealed has been unlocked.", sound: true },
+                content: { title: tr('A message from your past self is ready.'), body: tr('A Time Capsule you sealed has been unlocked.'), sound: true },
                 trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(targetMs), channelId: CAPSULE_CHANNEL_ID },
               });
             } catch (e) { console.warn('[notes] failed to reschedule capsule unlock', note.id, e); }
@@ -922,11 +929,11 @@ export default function NotesScreen() {
   };
 
   const CAPSULE_TOASTS = [
-    "You kept your promise to wait.",
-    "Time moved. So did you.",
-    "The past version of you left this behind.",
-    "Some things are worth the patience.",
-    "Memory retrieved. Handle with care.",
+    tr('You kept your promise to wait.'),
+    tr('Time moved. So did you.'),
+    tr('The past version of you left this behind.'),
+    tr('Some things are worth the patience.'),
+    tr('Memory retrieved. Handle with care.'),
   ];
 
   const handleOpenCapsule = useCallback((note: Note) => {
@@ -983,7 +990,7 @@ export default function NotesScreen() {
       if (n.kind === 'diary') return false;
       // SEARCH PATCH: Do not allow searching inside sealed capsules
       const matchesSearch = n.isSealed
-        ? ("sealed object".includes(searchQuery.toLowerCase()))
+        ? (tr('sealed object').includes(searchQuery.toLowerCase()))
         : (n.content.toLowerCase().includes(searchQuery.toLowerCase()) || (n.title && n.title.toLowerCase().includes(searchQuery.toLowerCase())));
 
       if (!matchesSearch) return false;
@@ -1014,9 +1021,9 @@ export default function NotesScreen() {
     const d = new Date();
     if (calendarType === "shamsi") {
       const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-      return `${JS_DAY_MAP[d.getDay()]}, ${SHAMSI_MONTHS[jm - 1].slice(0, 3)} ${jd}`;
+      return withWeekday(WEEKDAYS[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[jm - 1], jd));
     }
-    return `${JS_DAY_MAP[d.getDay()]}, ${GREGORIAN_MONTHS[d.getMonth()]} ${d.getDate()}`;
+    return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
   }, [calendarType]);
 
   const handleFilterPress = async (id: string) => {
@@ -1025,11 +1032,11 @@ export default function NotesScreen() {
       const hasHardware = await LocalAuthentication.hasHardwareAsync();
       const isEnrolled = await LocalAuthentication.isEnrolledAsync();
       if (hasHardware && isEnrolled) {
-        const auth = await LocalAuthentication.authenticateAsync({ promptMessage: "Unlock Biometric Storage" });
+        const auth = await LocalAuthentication.authenticateAsync({ promptMessage: tr('Unlock Biometric Storage') });
         if (auth.success) { setActiveFilter(id); } 
         else { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); }
       } else {
-        setConfirmModal({ title: "Storage Unavailable", message: "No biometric security is configured on this device.", label: "OK", onConfirm: () => setConfirmModal(null) });
+        setConfirmModal({ title: tr('Storage Unavailable'), message: tr('No biometric security is configured on this device.'), label: tr('OK'), onConfirm: () => setConfirmModal(null) });
       }
     } else {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1040,7 +1047,7 @@ export default function NotesScreen() {
 
   const deleteForever = useCallback((id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    setConfirmModal({ title: "Obliterate Note", message: "This cannot be undone. Are you sure?", label: "Obliterate", onConfirm: () => {
+    setConfirmModal({ title: tr('Obliterate Note'), message: tr('This cannot be undone. Are you sure?'), label: tr('Obliterate'), onConfirm: () => {
       // Clean up files from filesystem. Log failures rather than swallowing them
       // silently so orphaned files become diagnosable in Sentry/dev console.
       const note = useAppStore.getState().notes.find(n => n.id === id);
@@ -1057,7 +1064,7 @@ export default function NotesScreen() {
     const current = useAppStore.getState().notes.filter((n) => n.status === "trash");
     if (current.length === 0) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    setConfirmModal({ title: "Purge trash?", message: "Permanently delete every note in the trash? This can't be undone.", label: "Purge all", onConfirm: () => {
+    setConfirmModal({ title: tr('Purge trash?'), message: tr("Permanently delete every note in the trash? This can't be undone."), label: tr('Purge all'), onConfirm: () => {
       current.forEach((n) => {
         n.imageUris?.forEach(uri => deleteAsync(uri, { idempotent: true }).catch(e => console.warn('[notes] failed to delete image (empty trash)', uri, e)));
         n.audio?.forEach(memo => deleteAsync(memo.uri, { idempotent: true }).catch(e => console.warn('[notes] failed to delete audio (empty trash)', memo.uri, e)));
@@ -1118,9 +1125,9 @@ export default function NotesScreen() {
     const d = new Date(ms);
     if (calendarType === 'shamsi') {
       const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-      return `${jd} ${SHAMSI_MONTHS[jm - 1]}`;
+      return dayMonth(jd, SHAMSI_MONTHS[jm - 1]);
     }
-    return `${d.getDate()} ${GREGORIAN_MONTHS[d.getMonth()]}`;
+    return dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()]);
   }, [calendarType]);
 
   // Persist a mood-door entry. New → fresh diary Note + unlock ticks; edit →
@@ -1181,9 +1188,9 @@ export default function NotesScreen() {
       const movingCount = allNotes.filter(n => n.group === oldGroup).length;
       setGroupModal(null);
       setConfirmModal({
-        title: 'Merge into existing group?',
-        message: `"${newGroup}" already exists. ${movingCount} ${movingCount === 1 ? 'note' : 'notes'} from "${oldGroup}" will be merged into it.`,
-        label: 'Merge',
+        title: tr('Merge into existing group?'),
+        message: tr(movingCount === 1 ? '"{newGroup}" already exists. {movingCount} note from "{oldGroup}" will be merged into it.' : '"{newGroup}" already exists. {movingCount} notes from "{oldGroup}" will be merged into it.', { newGroup, movingCount, oldGroup }),
+        label: tr('Merge'),
         onConfirm: () => { setConfirmModal(null); performRename(); },
       });
       return;
@@ -1211,7 +1218,7 @@ export default function NotesScreen() {
         const filename = `${(note.title || "note").replace(/[^a-zA-Z0-9\u0600-\u06FF ]/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "note"}.md`;
         const filePath = `${documentDirectory}${filename}`;
         await writeAsStringAsync(filePath, md);
-        await Sharing.shareAsync(filePath, { mimeType: "text/markdown", dialogTitle: "Share Note" });
+        await Sharing.shareAsync(filePath, { mimeType: "text/markdown", dialogTitle: tr('Share Note') });
         deleteAsync(filePath, { idempotent: true }).catch(() => {});
       } else {
         await Share.share({ message: md });
@@ -1268,7 +1275,7 @@ export default function NotesScreen() {
           const permUri = `${documentDirectory}audio_${Date.now()}.m4a`;
           await copyAsync({ from: uri, to: permUri });
           dirtyMediaUrisRef.current.add(permUri);
-          const newMemo: AudioMemo = { id: `a_${Date.now()}`, uri: permUri, duration: formatDuration(recordingTimer * 1000), name: `Voice Memo ${editorAudio.length + 1}` };
+          const newMemo: AudioMemo = { id: `a_${Date.now()}`, uri: permUri, duration: formatDuration(recordingTimer * 1000), name: tr('Voice Memo {count}', { count: editorAudio.length + 1 }) };
           setEditorAudio((prev) => [...prev, newMemo]);
         }
         setRecording(undefined);
@@ -1308,8 +1315,8 @@ export default function NotesScreen() {
           // obvious in the editor too, not just in the chronological view.
           const today = new Date();
           const titleStr = calendarType === 'shamsi'
-            ? `${g2j(today.getFullYear(), today.getMonth() + 1, today.getDate())[2]} ${SHAMSI_MONTHS[g2j(today.getFullYear(), today.getMonth() + 1, today.getDate())[1] - 1]}`
-            : `${today.getDate()} ${GREGORIAN_MONTHS[today.getMonth()]}`;
+            ? dayMonth(g2j(today.getFullYear(), today.getMonth() + 1, today.getDate())[2], SHAMSI_MONTHS[g2j(today.getFullYear(), today.getMonth() + 1, today.getDate())[1] - 1])
+            : dayMonth(today.getDate(), GREGORIAN_MONTHS_SHORT[today.getMonth()]);
           setNoteTitle(titleStr);
         } else {
           setNoteTitle("");
@@ -1387,11 +1394,11 @@ export default function NotesScreen() {
     }, [noteText, noteTitle, editorImageUris, editorAudio, editingId, noteGroup, noteColor, activeFilter, addOrUpdateNote, closeEditor, editorEntryDate, editorMood]);
 
   const TEMPLATES: { name: string; icon: string; title: string; content: string }[] = [
-    { name: "Daily Log", icon: "sun", title: "Daily Log", content: "# Morning\n- \n\n# Afternoon\n- \n\n# Evening\n- " },
-    { name: "Meeting", icon: "users", title: "Meeting Notes", content: "# Attendees\n- \n\n# Agenda\n- \n\n# Action Items\n[ ] \n[ ] " },
-    { name: "Book Notes", icon: "book", title: "", content: "# Core Argument\n\n\n# Key Ideas\n- \n- \n\n# My Takeaways\n[ ] \n\n# Best Quote\n" },
-    { name: "Ideas", icon: "zap", title: "Ideas", content: "# Problem\n\n\n# Possible Solutions\n- \n- \n\n# Next Steps\n[ ] " },
-    { name: "Review", icon: "bar-chart-2", title: "Weekly Review", content: "# Wins\n- \n\n# Struggles\n- \n\n# Next Week\n[ ] \n[ ] \n\n# One thing to stop doing\n" },
+    { name: tr('Daily Log'), icon: "sun", title: tr('Daily Log'), content: tr('# Morning\n- \n\n# Afternoon\n- \n\n# Evening\n- ') },
+    { name: tr('Meeting'), icon: "users", title: tr('Meeting Notes'), content: tr('# Attendees\n- \n\n# Agenda\n- \n\n# Action Items\n[ ] \n[ ] ') },
+    { name: tr('Book Notes'), icon: "book", title: "", content: tr('# Core Argument\n\n\n# Key Ideas\n- \n- \n\n# My Takeaways\n[ ] \n\n# Best Quote\n') },
+    { name: tr('Ideas'), icon: "zap", title: tr('Ideas'), content: tr('# Problem\n\n\n# Possible Solutions\n- \n- \n\n# Next Steps\n[ ] ') },
+    { name: tr('Review'), icon: "bar-chart-2", title: tr('Weekly Review'), content: tr('# Wins\n- \n\n# Struggles\n- \n\n# Next Week\n[ ] \n[ ] \n\n# One thing to stop doing\n') },
   ];
 
   const applyTemplate = (tmpl: typeof TEMPLATES[0]) => {
@@ -1470,10 +1477,10 @@ export default function NotesScreen() {
           
           <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
-              <Text style={{ fontSize: 36, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>{diaryMode ? 'Diary.' : 'Notes.'}</Text>
+              <Text style={{ fontSize: 36, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>{diaryMode ? tr('Diary.') : tr('Notes.')}</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: "700" }}>{todayLabel}</Text>
-                <TouchableOpacity onPress={toggleCalendar} hitSlop={15}><Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: "900", letterSpacing: 0.5 }}>• {calendarType.toUpperCase()}</Text></TouchableOpacity>
+                <TouchableOpacity onPress={toggleCalendar} hitSlop={15}><Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: "900", letterSpacing: 0.5 }}>• {calendarType === 'shamsi' ? tr('SHAMSI') : tr('GREGORIAN')}</Text></TouchableOpacity>
               </View>
             </View>
             <View style={{ flexDirection: "row", gap: 16, alignItems: "center" }}>
@@ -1526,7 +1533,7 @@ export default function NotesScreen() {
                     const enrolled = await LocalAuthentication.isEnrolledAsync();
                     if (hasHardware && enrolled) {
                       const result = await LocalAuthentication.authenticateAsync({
-                        promptMessage: 'Unlock diary',
+                        promptMessage: tr('Unlock diary'),
                         // Allow device-PIN as fallback so users without
                         // Face/Touch ID can still get in.
                         disableDeviceFallback: false,
@@ -1559,7 +1566,7 @@ export default function NotesScreen() {
             <View style={{ paddingHorizontal: 20, marginBottom: 15 }}>
               <View style={{ backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <Feather name="search" size={16} color={theme.textSub} />
-                <TextInput placeholder="Search thoughts..." placeholderTextColor={theme.textSub} style={[{ flex: 1, fontSize: 16, fontWeight: "600", color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(searchQuery)]} value={searchQuery} onChangeText={setSearchQuery} autoFocus />
+                <TextInput placeholder={tr('Search thoughts...')} placeholderTextColor={theme.textSub} style={[{ flex: 1, fontSize: 16, fontWeight: "600", color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(searchQuery)]} value={searchQuery} onChangeText={setSearchQuery} autoFocus />
               </View>
             </View>
           )}
@@ -1572,12 +1579,12 @@ export default function NotesScreen() {
                 const isSystem = id.startsWith("$");
                 return (
                   <TouchableOpacity key={id} onPress={() => handleFilterPress(id)} onLongPress={isSystem ? undefined : () => handleGroupLongPress(id)} delayLongPress={500} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: isSelected ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border }}>
-                    <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 12, textTransform: isSystem ? "uppercase" : "capitalize" }}>{id === "$SYS_ALL" ? "All" : id}</Text>
+                    <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 12, textTransform: isSystem ? "uppercase" : "capitalize" }}>{id === "$SYS_ALL" ? tr('All') : groupLabel(id)}</Text>
                   </TouchableOpacity>
                 );
               })}
               <View style={{ width: 1, height: 20, backgroundColor: theme.border, marginHorizontal: 2 }} />
-              {[ { id: "$SYS_CAPSULES", label: "Capsules", icon: "clock" as const }, { id: "$SYS_LOCKED", label: "Locked", icon: "lock" as const } ].map(({ id, label, icon }) => {
+              {[ { id: "$SYS_CAPSULES", label: tr('Capsules'), icon: "clock" as const }, { id: "$SYS_LOCKED", label: tr('Locked'), icon: "lock" as const } ].map(({ id, label, icon }) => {
                 const isSelected = activeFilter === id;
                 // Purple dot when a capsule has unlocked but isn't opened yet —
                 // the user's only quiet signal that "a message from the past is
@@ -1615,14 +1622,14 @@ export default function NotesScreen() {
             ) : searchQuery.trim().toLowerCase() === "help" ? (
               <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 120 }}>
                 <View style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                  <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 16, letterSpacing: -0.3 }}>You&apos;re not alone.</Text>
+                  <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 16, letterSpacing: -0.3 }}>{tr("You're not alone.")}</Text>
                   <View style={{ gap: 16 }}>
                     {[
-                      { label: "Crisis Text Line", detail: "Text HOME to 741741", region: "US" },
-                      { label: "National Suicide Prevention", detail: "988 (call or text)", region: "US" },
-                      { label: "Samaritans", detail: "116 123", region: "UK" },
-                      { label: "Befrienders Worldwide", detail: "befrienders.org", region: "Global" },
-                      { label: "AASRA", detail: "9820466726", region: "India" },
+                      { label: tr('Crisis Text Line'), detail: tr('Text HOME to 741741'), region: tr('US') },
+                      { label: tr('National Suicide Prevention'), detail: tr('988 (call or text)'), region: tr('US') },
+                      { label: "Samaritans", detail: "116 123", region: tr('UK') },
+                      { label: "Befrienders Worldwide", detail: "befrienders.org", region: tr('Global') },
+                      { label: "AASRA", detail: "9820466726", region: tr('India') },
                     ].map((r, i) => (
                       <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                         <View style={{ flex: 1 }}>
@@ -1639,10 +1646,10 @@ export default function NotesScreen() {
               <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingBottom: 80 }}>
                 <Feather name={activeFilter === "$SYS_CAPSULES" ? "clock" : activeFilter === "$SYS_LOCKED" ? "lock" : "file-text"} size={64} color={theme.textSub} style={{ opacity: 0.1, marginBottom: 20 }} />
                 <Text style={{ color: theme.textSub, fontSize: 16, fontWeight: "700", marginBottom: 6 }}>
-                  {activeFilter === "$SYS_CAPSULES" ? "No sealed capsules." : activeFilter === "$SYS_LOCKED" ? "No locked notes." : searchQuery ? "No results." : "Nothing here yet."}
+                  {activeFilter === "$SYS_CAPSULES" ? tr('No sealed capsules.') : activeFilter === "$SYS_LOCKED" ? tr('No locked notes.') : searchQuery ? tr('No results.') : tr('Nothing here yet.')}
                 </Text>
                 <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "500", opacity: 0.6 }}>
-                  {searchQuery ? "Try a different search." : "Tap + to start writing."}
+                  {searchQuery ? tr('Try a different search.') : tr('Tap + to start writing.')}
                 </Text>
               </View>
             ) : (
@@ -1677,7 +1684,7 @@ export default function NotesScreen() {
               const rnIsDiary = rn.kind === 'diary';
               const rnAnchorMs = rnIsDiary ? (rn.entryDate ?? rn.createdAt) : rn.createdAt;
               const rnDateStr = formatDisplayDate(rnAnchorMs, calendarType);
-              const rnTimeStr = new Date(rnAnchorMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              const rnTimeStr = clockTime(new Date(rnAnchorMs), undefined, { hour: "2-digit", minute: "2-digit" });
               const rnEditedStr = rn.updatedAt ? formatDisplayDate(rn.updatedAt, calendarType) : null;
               const rnWords = rn.content.trim().split(/\s+/).filter(Boolean).length;
 
@@ -1687,11 +1694,11 @@ export default function NotesScreen() {
                     {/* Header */}
                     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: theme.border }}>
                       <TouchableOpacity onPress={() => setReadingNote(null)} hitSlop={15} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Feather name="chevron-left" size={22} color={theme.textMain} />
-                        <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "700" }}>{rnIsDiary ? 'Diary' : 'Notes'}</Text>
+                        <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
+                        <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "700" }}>{rnIsDiary ? tr('Diary') : tr('Notes')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => { setEditorReturnToReader(true); openNoteSheet(rn); }} style={{ backgroundColor: theme.surface, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
-                        <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 13 }}>Edit</Text>
+                        <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 13 }}>{tr('Edit')}</Text>
                       </TouchableOpacity>
                     </View>
 
@@ -1702,9 +1709,9 @@ export default function NotesScreen() {
                         <Text style={{ fontSize: 11, fontWeight: "800", color: theme.textSub, textTransform: "uppercase", letterSpacing: 0.5 }}>
                           {rnDateStr} • {rnTimeStr}
                         </Text>
-                        {rnEditedStr && <Text style={{ fontSize: 11, fontWeight: "800", color: theme.textSub, opacity: 0.6 }}>• Edited {rnEditedStr}</Text>}
-                        <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.4 }}>{rnWords} words</Text>
-                        {rn.group && <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "capitalize" }}>{rn.group}</Text></View>}
+                        {rnEditedStr && <Text style={{ fontSize: 11, fontWeight: "800", color: theme.textSub, opacity: 0.6 }}>{tr('• Edited {rnEditedStr}', { rnEditedStr })}</Text>}
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.4 }}>{tr('{rnWords} words', { rnWords })}</Text>
+                        {rn.group && <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "capitalize" }}>{groupLabel(rn.group)}</Text></View>}
                       </View>
 
                       {/* Title */}
@@ -1716,7 +1723,7 @@ export default function NotesScreen() {
                           letterSpacing: -1,
                           lineHeight: 38,
                           marginBottom: 20,
-                          textAlign: rnTitleIsRtl ? "right" : "left",
+                          textAlign: textAlignFor(rnTitleIsRtl),
                           writingDirection: rnTitleIsRtl ? "rtl" : "ltr",
                         }}>{rn.title}</Text>
                       ) : null}
@@ -1741,7 +1748,7 @@ export default function NotesScreen() {
                             const memoIsRtl = isRtl(memo.name);
                             return (
                               <View key={memo.id} style={{ gap: 6, backgroundColor: theme.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.border }}>
-                                {memo.name && <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: "700", textAlign: memoIsRtl ? "right" : "left", marginBottom: 4 }}>{memo.name}</Text>}
+                                {memo.name && <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: "700", textAlign: textAlignFor(memoIsRtl), marginBottom: 4 }}>{memo.name}</Text>}
                                 <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
                               </View>
                             );
@@ -1823,10 +1830,10 @@ export default function NotesScreen() {
                 <View style={{ backgroundColor: theme.bg, borderBottomWidth: 1, borderBottomColor: theme.border }}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 }}>
                     <TouchableOpacity hitSlop={15} onPress={() => closeEditor()}>
-                        <Text style={{ color: theme.textSub, fontWeight: "800", fontSize: 16 }}>Cancel</Text>
+                        <Text style={{ color: theme.textSub, fontWeight: "800", fontSize: 16 }}>{tr('Cancel')}</Text>
                     </TouchableOpacity>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                        {noteText.trim().length > 0 && <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.4, fontVariant: ["tabular-nums"] }}>{noteText.trim().split(/\s+/).filter(Boolean).length}w</Text>}
+                        {noteText.trim().length > 0 && <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.4, fontVariant: ["tabular-nums"] }}>{tr('{count}w', { count: noteText.trim().split(/\s+/).filter(Boolean).length })}</Text>}
                         {/* Diary backdate chip — replaces the Seal slot for
                             diary entries. Tapping opens a calendar picker so
                             the user can write today about yesterday (or any
@@ -1840,13 +1847,13 @@ export default function NotesScreen() {
                                 const today = new Date(); today.setHours(0,0,0,0);
                                 const target = new Date(editorEntryDate); target.setHours(0,0,0,0);
                                 const diffDays = Math.round((today.getTime() - target.getTime()) / 86400000);
-                                if (diffDays === 0) return 'Today';
-                                if (diffDays === 1) return 'Yesterday';
+                                if (diffDays === 0) return tr('Today');
+                                if (diffDays === 1) return tr('Yesterday');
                                 if (calendarType === 'shamsi') {
                                   const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-                                  return `${jd} ${SHAMSI_MONTHS[jm - 1].slice(0, 3)}`;
+                                  return dayMonth(jd, SHAMSI_MONTHS_SHORT[jm - 1]);
                                 }
-                                return `${d.getDate()} ${GREGORIAN_MONTHS[d.getMonth()]}`;
+                                return dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()]);
                               })()}
                             </Text>
                           </TouchableOpacity>
@@ -1866,7 +1873,7 @@ export default function NotesScreen() {
                               >
                                 <Feather name={(m?.icon ?? 'smile') as any} size={12} color={chipColor} />
                                 <Text style={{ color: chipColor, fontWeight: "900", fontSize: 13 }}>
-                                  {m?.label ?? 'Mood'}
+                                  {m?.label ?? tr('Mood')}
                                 </Text>
                               </TouchableOpacity>
                               </Animated.View>
@@ -1900,11 +1907,11 @@ export default function NotesScreen() {
                                 <>
                                   <Feather name="lock" size={11} color="#FFF" />
                                   <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 13 }}>
-                                    Sealing · {formatDisplayDate(pendingSealMs, calendarType).split(' ').slice(0, 2).join(' ')}
+                                    {tr('Sealing · {date}', { date: formatDisplayDate(pendingSealMs, calendarType).split(' ').slice(0, 2).join(' ') })}
                                   </Text>
                                 </>
                               ) : (
-                                <Text style={{ color: artAccent, fontWeight: "900", fontSize: 13 }}>Seal</Text>
+                                <Text style={{ color: artAccent, fontWeight: "900", fontSize: 13 }}>{tr('Seal')}</Text>
                               )}
                             </TouchableOpacity>
                             </Animated.View>
@@ -1913,14 +1920,14 @@ export default function NotesScreen() {
                               {/* Countdown to the reveal, in the feature's accent. */}
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                                 <Feather name="clock" size={9} color={hexToRgba(artAccent, 0.9)} />
-                                <Text style={{ color: hexToRgba(artAccent, 0.9), fontSize: 10, fontWeight: '900', letterSpacing: 0.3 }}>{sealingDaysLeft}d</Text>
+                                <Text style={{ color: hexToRgba(artAccent, 0.9), fontSize: 10, fontWeight: '900', letterSpacing: 0.3 }}>{tr('{sealingDaysLeft}d', { sealingDaysLeft })}</Text>
                               </View>
                               {/* The locked capability itself reads as sealed: a lock
                                   glyph + accent-tinted, bordered pill (vs. the plain
                                   "Seal" text once it actually unlocks). */}
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: hexToRgba(artAccent, 0.12), borderWidth: 1, borderColor: hexToRgba(artAccent, 0.35), paddingHorizontal: 12, paddingVertical: 5, borderRadius: 100 }}>
                                 <Feather name="lock" size={10} color={hexToRgba(artAccent, 0.85)} />
-                                <Text style={{ color: hexToRgba(artAccent, 0.85), fontWeight: '900', fontSize: 12, letterSpacing: 0.2 }}>Seal</Text>
+                                <Text style={{ color: hexToRgba(artAccent, 0.85), fontWeight: '900', fontSize: 12, letterSpacing: 0.2 }}>{tr('Seal')}</Text>
                               </View>
                             </View>
                           )
@@ -1939,7 +1946,7 @@ export default function NotesScreen() {
                               try {
                                 await Notifications.scheduleNotificationAsync({
                                   identifier: `${CAPSULE_NOTIF_PREFIX}${noteId}`,
-                                  content: { title: "A message from your past self is ready.", body: "A Time Capsule you sealed has been unlocked.", sound: true },
+                                  content: { title: tr('A message from your past self is ready.'), body: tr('A Time Capsule you sealed has been unlocked.'), sound: true },
                                   trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(pendingSealMs!), channelId: CAPSULE_CHANNEL_ID },
                                 });
                               } catch (e) { console.warn("Failed to schedule capsule notification:", e); }
@@ -1947,7 +1954,7 @@ export default function NotesScreen() {
                           }}
                           style={{ backgroundColor: theme.textMain, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 100 }}
                         >
-                          <Text style={{ color: theme.bg, fontWeight: "900", fontSize: 13 }}>Commit</Text>
+                          <Text style={{ color: theme.bg, fontWeight: "900", fontSize: 13 }}>{tr('Commit')}</Text>
                         </TouchableOpacity>
                     </View>
                   </View>
@@ -1955,7 +1962,7 @@ export default function NotesScreen() {
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 20, paddingRight: 48, gap: 10, alignItems: "center" }}>
                       <TouchableOpacity onPress={() => pickImage(false)} style={s.toolBtn}><Feather name="image" size={18} color={theme.textMain} /></TouchableOpacity>
                       <TouchableOpacity onPress={() => pickImage(true)} style={s.toolBtn}><Feather name="camera" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={toggleRecord} style={[s.toolBtn, isRecording && { backgroundColor: hexToRgba(theme.danger, 0.1) }]}><Feather name="mic" size={18} color={isRecording ? theme.danger : theme.textMain} />{isRecording && (<Text style={{ color: theme.danger, fontWeight: "800", fontSize: 12, marginLeft: 6 }}>{formatDuration(recordingTimer * 1000)}</Text>)}</TouchableOpacity>
+                      <TouchableOpacity onPress={toggleRecord} style={[s.toolBtn, isRecording && { backgroundColor: hexToRgba(theme.danger, 0.1) }]}><Feather name="mic" size={18} color={isRecording ? theme.danger : theme.textMain} />{isRecording && (<Text style={{ color: theme.danger, fontWeight: "800", fontSize: 12, marginLeft: 6 }}>{num(formatDuration(recordingTimer * 1000))}</Text>)}</TouchableOpacity>
                       <View style={s.divider} />
                       <TouchableOpacity onPress={() => insertMarkdown("- ")} style={s.toolBtn}><Feather name="list" size={18} color={theme.textMain} /></TouchableOpacity>
                       <TouchableOpacity onPress={() => insertMarkdown("[ ] ")} style={s.toolBtn}><Feather name="check-square" size={18} color={theme.textMain} /></TouchableOpacity>
@@ -1997,7 +2004,7 @@ export default function NotesScreen() {
                     )}
                     {showHighlightColors && (
                       <View style={{ flexDirection: "row", gap: 10, marginTop: 12, paddingTop: 12, marginHorizontal: 24, borderTopWidth: 1, borderTopColor: theme.border, alignItems: 'center' }}>
-                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.6, marginRight: 4 }}>HIGHLIGHT</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.6, marginRight: 4 }}>{tr('HIGHLIGHT')}</Text>
                         {HIGHLIGHT_NAMES.map((name) => (
                           <TouchableOpacity
                             key={name}
@@ -2018,8 +2025,8 @@ export default function NotesScreen() {
                   style={{ flex: 1 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
                   {/* Title + Category */}
                   <View style={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 8 }}>
-                    <TextInput style={[s.titleInput, { color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(noteTitle))]} placeholder="Untitled Thought" placeholderTextColor={theme.textSub} value={noteTitle} onChangeText={setNoteTitle} onFocus={() => { if (editorImageUris.length > 0 || editorAudio.length > 0) setMediaCollapsed(true); }} />
-                    <TextInput style={[s.catInput, { color: theme.textSub }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(noteGroup))]} placeholder="Add to a category..." placeholderTextColor={theme.textSub} value={noteGroup} onChangeText={setNoteGroup} />
+                    <TextInput style={[s.titleInput, { color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(noteTitle))]} placeholder={tr('Untitled Thought')} placeholderTextColor={theme.textSub} value={noteTitle} onChangeText={setNoteTitle} onFocus={() => { if (editorImageUris.length > 0 || editorAudio.length > 0) setMediaCollapsed(true); }} />
+                    <TextInput style={[s.catInput, { color: theme.textSub }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(noteGroup))]} placeholder={tr('Add to a category...')} placeholderTextColor={theme.textSub} value={noteGroup} onChangeText={setNoteGroup} />
                   </View>
 
                   {/* Media section (collapsible) */}
@@ -2027,9 +2034,9 @@ export default function NotesScreen() {
                     <View style={{ marginHorizontal: 24, marginBottom: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 14, overflow: "hidden" }}>
                       <TouchableOpacity onPress={() => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setMediaCollapsed(!mediaCollapsed); }} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: theme.bg }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                          {editorAudio.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Feather name="mic" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: "800", color: theme.textSub }}>{editorAudio.length}</Text></View>}
-                          {editorImageUris.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Feather name="image" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: "800", color: theme.textSub }}>{editorImageUris.length}</Text></View>}
-                          <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.5 }}>attached</Text>
+                          {editorAudio.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Feather name="mic" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: "800", color: theme.textSub }}>{num(editorAudio.length)}</Text></View>}
+                          {editorImageUris.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Feather name="image" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: "800", color: theme.textSub }}>{num(editorImageUris.length)}</Text></View>}
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.5 }}>{tr('attached')}</Text>
                         </View>
                         <Feather name={mediaCollapsed ? "chevron-down" : "chevron-up"} size={16} color={theme.textSub} />
                       </TouchableOpacity>
@@ -2041,7 +2048,7 @@ export default function NotesScreen() {
                                 const memoIsRtl = isRtl(memo.name);
                                 return (
                                   <View key={memo.id} style={{ backgroundColor: theme.surface, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, gap: 10 }}>
-                                    <TextInput value={memo.name} onChangeText={(txt) => { const newArr = [...editorAudio]; newArr[idx].name = txt; setEditorAudio(newArr); }} style={[{ color: theme.textMain, fontSize: 15, fontWeight: "700", textAlign: memoIsRtl ? "right" : "left", writingDirection: memoIsRtl ? "rtl" : "ltr", paddingVertical: 2 }, persianSafeInputStyle]} placeholder="Name this voice memo..." placeholderTextColor={theme.textSub} />
+                                    <TextInput value={memo.name} onChangeText={(txt) => { const newArr = [...editorAudio]; newArr[idx].name = txt; setEditorAudio(newArr); }} style={[{ color: theme.textMain, fontSize: 15, fontWeight: "700", textAlign: inputAlignFor(inputIsRtl(memo.name)), writingDirection: memoIsRtl ? "rtl" : "ltr", paddingVertical: 2 }, persianSafeInputStyle]} placeholder={tr('Name this voice memo...')} placeholderTextColor={theme.textSub} />
                                     <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
                                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, borderTopWidth: 1, borderTopColor: theme.border }}>
                                       <View style={{ flexDirection: "row", gap: 16 }}>
@@ -2050,7 +2057,7 @@ export default function NotesScreen() {
                                       </View>
                                       <TouchableOpacity onPress={() => {
                                         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                                        setConfirmModal({ title: "Delete Voice Memo", message: `Permanently delete "${memo.name || "Voice Memo"}"? This cannot be undone.`, label: "Delete", onConfirm: () => { setEditorAudio((p) => p.filter((m) => m.id !== memo.id)); setConfirmModal(null); } });
+                                        setConfirmModal({ title: tr('Delete Voice Memo'), message: tr('Permanently delete "{name}"? This cannot be undone.', { name: memo.name || tr('Voice Memo') }), label: tr('Delete'), onConfirm: () => { setEditorAudio((p) => p.filter((m) => m.id !== memo.id)); setConfirmModal(null); } });
                                       }} hitSlop={10}><Feather name="trash-2" size={16} color={theme.danger} /></TouchableOpacity>
                                     </View>
                                   </View>
@@ -2067,13 +2074,13 @@ export default function NotesScreen() {
                                   </TouchableOpacity>
                                   {editorImageUris.length > 1 && (
                                     <View style={{ flexDirection: "row", justifyContent: "center", gap: 4, marginTop: 6 }}>
-                                      <TouchableOpacity disabled={idx === 0} onPress={() => { const arr = [...editorImageUris]; [arr[idx], arr[idx - 1]] = [arr[idx - 1], arr[idx]]; setEditorImageUris(arr); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === 0 ? 0.2 : 1 }}><Feather name="chevron-left" size={12} color={theme.textSub} /></TouchableOpacity>
-                                      <TouchableOpacity disabled={idx === editorImageUris.length - 1} onPress={() => { const arr = [...editorImageUris]; [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]]; setEditorImageUris(arr); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === editorImageUris.length - 1 ? 0.2 : 1 }}><Feather name="chevron-right" size={12} color={theme.textSub} /></TouchableOpacity>
+                                      <TouchableOpacity disabled={idx === 0} onPress={() => { const arr = [...editorImageUris]; [arr[idx], arr[idx - 1]] = [arr[idx - 1], arr[idx]]; setEditorImageUris(arr); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === 0 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-left')} size={12} color={theme.textSub} /></TouchableOpacity>
+                                      <TouchableOpacity disabled={idx === editorImageUris.length - 1} onPress={() => { const arr = [...editorImageUris]; [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]]; setEditorImageUris(arr); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === editorImageUris.length - 1 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-right')} size={12} color={theme.textSub} /></TouchableOpacity>
                                     </View>
                                   )}
                                   <TouchableOpacity onPress={() => {
                                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                                    setConfirmModal({ title: "Remove Image", message: "Remove this image from the note?", label: "Remove", onConfirm: () => { setEditorImageUris((p) => p.filter((_, i) => i !== idx)); setConfirmModal(null); } });
+                                    setConfirmModal({ title: tr('Remove Image'), message: tr('Remove this image from the note?'), label: tr('Remove'), onConfirm: () => { setEditorImageUris((p) => p.filter((_, i) => i !== idx)); setConfirmModal(null); } });
                                   }} style={{ position: "absolute", top: -6, right: -6, backgroundColor: theme.surface, borderRadius: 12, padding: 4, borderWidth: 1, borderColor: theme.border }}><Feather name="x" size={12} color={theme.textMain} /></TouchableOpacity>
                                 </View>
                               ))}
@@ -2087,7 +2094,7 @@ export default function NotesScreen() {
                   {/* Template picker for new empty notes */}
                   {!editingId && !noteText.trim() && !noteTitle.trim() && (
                     <View style={{ paddingTop: 8, paddingBottom: 8 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12, paddingHorizontal: 24 }}>Start with a template</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12, paddingHorizontal: 24 }}>{tr('Start with a template')}</Text>
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 8 }}>
                         {TEMPLATES.map((t) => (
                           <TouchableOpacity key={t.name} onPress={() => applyTemplate(t)} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: theme.bg, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
@@ -2120,7 +2127,7 @@ export default function NotesScreen() {
                     // editor the note shows up as expected.
                     style={[s.bodyInput, { color: theme.textMain, minHeight: 320 }, persianSafeInputStyle]}
                     multiline value={noteText} onChangeText={setNoteText}
-                    placeholder="Start typing..." placeholderTextColor={theme.textSub}
+                    placeholder={tr('Start typing...')} placeholderTextColor={theme.textSub}
                     onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
                     onFocus={() => { if (editorImageUris.length > 0 || editorAudio.length > 0) setMediaCollapsed(true); }}
                     scrollEnabled={false}
@@ -2144,7 +2151,7 @@ export default function NotesScreen() {
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: Math.max(insets.bottom, 16) + 12 }}>
                 <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
                 <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>
-                  DIARY ENTRY
+                  {tr('DIARY ENTRY')}
                 </Text>
                 <TouchableOpacity
                   onPress={() => {
@@ -2155,7 +2162,7 @@ export default function NotesScreen() {
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
                 >
                   <Feather name="edit-3" size={18} color={theme.textMain} />
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>Edit</Text>
+                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Edit')}</Text>
                 </TouchableOpacity>
                 {/* Full editor — the path to add/replace photos & voice memos, which
                     the Mood-door composer (text + feeling) intentionally leaves out. */}
@@ -2168,7 +2175,7 @@ export default function NotesScreen() {
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
                 >
                   <Feather name="image" size={18} color={theme.textMain} />
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>Photos &amp; voice</Text>
+                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Photos & voice')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => {
@@ -2177,9 +2184,9 @@ export default function NotesScreen() {
                     if (target) {
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
                       setConfirmModal({
-                        title: 'Delete this entry?',
-                        message: 'The text, photos, and voice memos in this diary entry will be permanently removed.',
-                        label: 'Delete',
+                        title: tr('Delete this entry?'),
+                        message: tr('The text, photos, and voice memos in this diary entry will be permanently removed.'),
+                        label: tr('Delete'),
                         onConfirm: () => {
                           // Clean up disk-backed media (same path deleteForever takes)
                           target.imageUris?.forEach(uri => deleteAsync(uri, { idempotent: true }).catch(() => {}));
@@ -2193,13 +2200,13 @@ export default function NotesScreen() {
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 18 }}
                 >
                   <Feather name="trash-2" size={18} color={theme.danger} />
-                  <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 15 }}>Delete</Text>
+                  <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 15 }}>{tr('Delete')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setDiaryActionTarget(null)}
                   style={{ paddingVertical: 14, alignItems: 'center', borderRadius: 14, backgroundColor: theme.textMain }}
                 >
-                  <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 14 }}>Cancel</Text>
+                  <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 14 }}>{tr('Cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -2230,18 +2237,18 @@ export default function NotesScreen() {
               <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={() => setDiarySettingsVisible(false)} />
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 32 }}>
                 <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>Diary settings</Text>
+                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>{tr('Diary settings')}</Text>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 20 }}>
-                  Tied to this device. Defers all auth to your phone&apos;s lock system.
+                  {tr("Tied to this device. Defers all auth to your phone's lock system.")}
                 </Text>
                 <View style={{ backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
                     <Feather name={diaryLocked ? 'lock' : 'unlock'} size={16} color={theme.textMain} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>Lock diary</Text>
+                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Lock diary')}</Text>
                     <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
-                      Biometric or device PIN required to enter diary mode.
+                      {tr('Biometric or device PIN required to enter diary mode.')}
                     </Text>
                   </View>
                   <Switch
@@ -2259,9 +2266,9 @@ export default function NotesScreen() {
                           if (!hasHardware || !enrolled) {
                             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
                             setConfirmModal({
-                              title: 'No biometric set up',
-                              message: 'Set up Face ID, Touch ID, or a device PIN in your phone settings first, then come back to enable this.',
-                              label: 'OK',
+                              title: tr('No biometric set up'),
+                              message: tr('Set up Face ID, Touch ID, or a device PIN in your phone settings first, then come back to enable this.'),
+                              label: tr('OK'),
                               onConfirm: () => setConfirmModal(null),
                             });
                             return;
@@ -2291,9 +2298,9 @@ export default function NotesScreen() {
                     if (!res.ok) {
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
                       setConfirmModal({
-                        title: 'Export failed',
+                        title: tr('Export failed'),
                         message: res.reason,
-                        label: 'OK',
+                        label: tr('OK'),
                         onConfirm: () => setConfirmModal(null),
                       });
                     }
@@ -2304,15 +2311,15 @@ export default function NotesScreen() {
                     <Feather name="download" size={16} color={theme.textMain} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>Export diary</Text>
+                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Export diary')}</Text>
                     <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
-                      ZIP with all entries + photos + voice memos.
+                      {tr('ZIP with all entries + photos + voice memos.')}
                     </Text>
                   </View>
-                  <Feather name="chevron-right" size={16} color={theme.textSub} />
+                  <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => setDiarySettingsVisible(false)} style={{ alignItems: 'center', paddingVertical: 14, marginTop: 12 }}>
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Done</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Done')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -2329,9 +2336,9 @@ export default function NotesScreen() {
               <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={() => setMoodPickerVisible(false)} />
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 32 }}>
                 <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>How was today?</Text>
+                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>{tr('How was today?')}</Text>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 24 }}>
-                  Optional. A vibe to skim past entries by later.
+                  {tr('Optional. A vibe to skim past entries by later.')}
                 </Text>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
                   {MOOD_OPTIONS.map(opt => {
@@ -2373,7 +2380,7 @@ export default function NotesScreen() {
                     onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditorMood(null); setMoodPickerVisible(false); }}
                     style={{ alignItems: 'center', paddingVertical: 12 }}
                   >
-                    <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Clear mood</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Clear mood')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -2389,10 +2396,10 @@ export default function NotesScreen() {
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 20, paddingBottom: Math.max(insets.bottom, 16) + 24 }}>
                 <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 16 }} />
                 <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>
-                  Date for this entry
+                  {tr('Date for this entry')}
                 </Text>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 16 }}>
-                  Backdate a memory to the day it actually happened.
+                  {tr('Backdate a memory to the day it actually happened.')}
                 </Text>
                 <CalendarPicker
                   value={(() => {
@@ -2417,15 +2424,15 @@ export default function NotesScreen() {
                     // else is the user's own writing and stays untouched.
                     const dt = new Date(finalMs);
                     const autoLabel = calendarType === 'shamsi'
-                      ? (() => { const j = g2j(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()); return `${j[2]} ${SHAMSI_MONTHS[j[1] - 1]}`; })()
-                      : `${dt.getDate()} ${GREGORIAN_MONTHS[dt.getMonth()]}`;
+                      ? (() => { const j = g2j(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()); return dayMonth(j[2], SHAMSI_MONTHS[j[1] - 1]); })()
+                      : dayMonth(dt.getDate(), GREGORIAN_MONTHS_SHORT[dt.getMonth()]);
                     const trimmed = noteTitle.trim();
                     const looksAuto =
                       trimmed === '' ||
                       // Heuristic: any "<num> <month-name>" pattern in either
                       // calendar — covers titles auto-generated from the date
                       // chip across calendar toggles within the session.
-                      /^\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand)$/.test(trimmed);
+                      AUTO_DATE_TITLE.test(trimmed);
                     if (looksAuto) setNoteTitle(autoLabel);
                     setDatePickerVisible(false);
                   }}
@@ -2457,17 +2464,17 @@ export default function NotesScreen() {
                     <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: hexToRgba(artAccent, 0.1), borderWidth: 1, borderColor: hexToRgba(artAccent, 0.25), justifyContent: "center", alignItems: "center", marginBottom: 20 }}>
                       <Feather name="clock" size={30} color={artAccent} />
                     </View>
-                    <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: "900", letterSpacing: -0.5, marginBottom: 8 }}>When shall we meet?</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "500", textAlign: "center", lineHeight: 22 }}>Select the specific date this note will resurface.</Text>
+                    <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: "900", letterSpacing: -0.5, marginBottom: 8 }}>{tr('When shall we meet?')}</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "500", textAlign: "center", lineHeight: 22 }}>{tr('Select the specific date this note will resurface.')}</Text>
                   </View>
 
                   <View style={{ flexDirection: 'row', justifyContent: 'center', marginBottom: 24 }}>
                     <View style={{ flexDirection: 'row', backgroundColor: theme.bg, borderRadius: 100, padding: 4, borderWidth: 1, borderColor: theme.border }}>
                       <TouchableOpacity onPress={toggleCalendarDial} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: calType === 'gregorian' ? theme.surface : 'transparent', shadowColor: calType === 'gregorian' ? '#000' : 'transparent', shadowOpacity: 0.1, shadowRadius: 4 }}>
-                         <Text style={{ fontWeight: '800', fontSize: 13, color: calType === 'gregorian' ? theme.textMain : theme.textSub }}>Gregorian</Text>
+                         <Text style={{ fontWeight: '800', fontSize: 13, color: calType === 'gregorian' ? theme.textMain : theme.textSub }}>{tr('Gregorian')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={toggleCalendarDial} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: calType === 'jalali' ? theme.surface : 'transparent', shadowColor: calType === 'jalali' ? '#000' : 'transparent', shadowOpacity: 0.1, shadowRadius: 4 }}>
-                         <Text style={{ fontWeight: '800', fontSize: 13, color: calType === 'jalali' ? theme.textMain : theme.textSub }}>Shamsi</Text>
+                         <Text style={{ fontWeight: '800', fontSize: 13, color: calType === 'jalali' ? theme.textMain : theme.textSub }}>{tr('Shamsi')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -2488,13 +2495,13 @@ export default function NotesScreen() {
                         if (d.m < 11) return { ...d, d: 1, m: d.m + 1 };
                         return { d: 1, m: 0, y: d.y + 1 };
                       }); }} hitSlop={15}><Feather name="chevron-up" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{dial.d}</Text>
+                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{num(dial.d)}</Text>
                       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
                         if (d.d > 1) return { ...d, d: d.d - 1 };
                         if (d.m > 0) return { ...d, m: d.m - 1, d: daysInMonth(d.y, d.m - 1, calType) };
                         return { y: d.y - 1, m: 11, d: daysInMonth(d.y - 1, 11, calType) };
                       }); }} hitSlop={15}><Feather name="chevron-down" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={s.dialLabel}>Day</Text>
+                      <Text style={s.dialLabel}>{tr('Day')}</Text>
                     </View>
 
                     <View style={[s.dialColumn, { backgroundColor: theme.bg, borderColor: theme.border, width: 110 }]}>
@@ -2503,13 +2510,13 @@ export default function NotesScreen() {
                         const newM = d.m === 11 ? 0 : d.m + 1;
                         return { y: newY, m: newM, d: Math.min(d.d, daysInMonth(newY, newM, calType)) };
                       }); }} hitSlop={15}><Feather name="chevron-up" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{calType === 'gregorian' ? GREGORIAN_MONTHS[dial.m] : SHAMSI_MONTHS[dial.m]}</Text>
+                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{calType === 'gregorian' ? GREGORIAN_MONTHS_SHORT[dial.m] : SHAMSI_MONTHS[dial.m]}</Text>
                       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
                         const newY = d.m === 0 ? d.y - 1 : d.y;
                         const newM = d.m === 0 ? 11 : d.m - 1;
                         return { y: newY, m: newM, d: Math.min(d.d, daysInMonth(newY, newM, calType)) };
                       }); }} hitSlop={15}><Feather name="chevron-down" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={s.dialLabel}>Month</Text>
+                      <Text style={s.dialLabel}>{tr('Month')}</Text>
                     </View>
 
                     <View style={[s.dialColumn, { backgroundColor: theme.bg, borderColor: theme.border }]}>
@@ -2517,21 +2524,21 @@ export default function NotesScreen() {
                         const newY = d.y + 1;
                         return { ...d, y: newY, d: Math.min(d.d, daysInMonth(newY, d.m, calType)) };
                       }); }} hitSlop={15}><Feather name="chevron-up" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{dial.y}</Text>
+                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{num(dial.y)}</Text>
                       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
                         const newY = d.y - 1;
                         return { ...d, y: newY, d: Math.min(d.d, daysInMonth(newY, d.m, calType)) };
                       }); }} hitSlop={15}><Feather name="chevron-down" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={s.dialLabel}>Year</Text>
+                      <Text style={s.dialLabel}>{tr('Year')}</Text>
                     </View>
                   </View>
 
                   <View style={s.daysCounter}>
                     <Text style={[s.daysCounterValue, isPast && { color: theme.textSub, fontSize: 32 }]}>
-                      {isPast ? 'Invalid Date' : daysLeft}
+                      {isPast ? tr('Invalid Date') : num(daysLeft)}
                     </Text>
                     <Text style={s.daysCounterLabel}>
-                      {isPast ? 'Cannot seal a note in the past' : (daysLeft === 1 ? 'Day of patience' : 'Days of patience')}
+                      {isPast ? tr('Cannot seal a note in the past') : (daysLeft === 1 ? tr('Day of patience') : tr('Days of patience'))}
                     </Text>
                   </View>
 
@@ -2544,7 +2551,7 @@ export default function NotesScreen() {
                       having to close the editor. */}
                   <View style={{ flexDirection: "row", gap: 12 }}>
                     <TouchableOpacity onPress={() => setIsSealing(false)} style={{ flex: 1, paddingVertical: 16, borderRadius: 100, backgroundColor: theme.bg, alignItems: "center", borderWidth: 1, borderColor: theme.border }}>
-                      <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 16 }}>Cancel</Text>
+                      <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 16 }}>{tr('Cancel')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       disabled={isPast}
@@ -2555,7 +2562,7 @@ export default function NotesScreen() {
                       }}
                       style={{ flex: 2, paddingVertical: 16, borderRadius: 100, backgroundColor: isPast ? theme.border : artAccent, alignItems: "center" }}
                     >
-                      <Text style={{ color: isPast ? theme.textSub : "#FFF", fontWeight: "900", fontSize: 16 }}>{pendingSealMs ? 'Update seal date' : 'Set seal date'}</Text>
+                      <Text style={{ color: isPast ? theme.textSub : "#FFF", fontWeight: "900", fontSize: 16 }}>{pendingSealMs ? tr('Update seal date') : tr('Set seal date')}</Text>
                     </TouchableOpacity>
                   </View>
                   {pendingSealMs ? (
@@ -2563,7 +2570,7 @@ export default function NotesScreen() {
                       onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPendingSealMs(null); setIsSealing(false); }}
                       style={{ marginTop: 12, paddingVertical: 12, alignItems: 'center' }}
                     >
-                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>Don&apos;t seal</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr("Don't seal")}</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -2586,7 +2593,7 @@ export default function NotesScreen() {
                         <View style={{ marginBottom: 30 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
                                 <View style={{ width: 12, height: 2, backgroundColor: artAccent }} />
-                                <Text style={s.minimalMeta}>ARCHIVE ENTRY: {formatDisplayDate(readingCapsule.createdAt, calendarType)}</Text>
+                                <Text style={s.minimalMeta}>{tr('ARCHIVE ENTRY: {date}', { date: formatDisplayDate(readingCapsule.createdAt, calendarType) })}</Text>
                             </View>
                             <Text style={[s.minimalTitle, { color: theme.textMain }]}>{readingCapsule.title}</Text>
                         </View>
@@ -2610,13 +2617,13 @@ export default function NotesScreen() {
                 <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: theme.border }}>
                     <TouchableOpacity onPress={() => setViewingSnapshot(null)} hitSlop={15} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Feather name="chevron-left" size={22} color={theme.textMain} />
-                      <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "700" }}>History</Text>
+                      <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
+                      <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "700" }}>{tr('History')}</Text>
                     </TouchableOpacity>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <Feather name="clock" size={14} color={theme.textSub} />
                       <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: "700" }}>
-                        {formatDisplayDate(viewingSnapshot.savedAt, calendarType)} • {new Date(viewingSnapshot.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        {formatDisplayDate(viewingSnapshot.savedAt, calendarType)} • {clockTime(new Date(viewingSnapshot.savedAt), undefined, { hour: "2-digit", minute: "2-digit" })}
                       </Text>
                     </View>
                   </View>
@@ -2632,12 +2639,12 @@ export default function NotesScreen() {
                       <TouchableOpacity onPress={() => {
                         setViewingSnapshot(null);
                         setConfirmModal({
-                          title: "Restore Version", message: "Replace current content with this version? Your current content will be saved in history.",
-                          label: "Restore", isSuccess: true,
+                          title: tr('Restore Version'), message: tr('Replace current content with this version? Your current content will be saved in history.'),
+                          label: tr('Restore'), isSuccess: true,
                           onConfirm: () => { if (historyNote) handleRestoreSnapshot(historyNote.id, viewingSnapshot); setConfirmModal(null); },
                         });
                       }} style={{ backgroundColor: artAccent, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 100 }}>
-                        <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 14 }}>Restore this version</Text>
+                        <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 14 }}>{tr('Restore this version')}</Text>
                       </TouchableOpacity>
                     </View>
                   </SafeAreaView>
@@ -2650,25 +2657,25 @@ export default function NotesScreen() {
           <Modal visible={!!groupModal} transparent animationType="fade" onRequestClose={() => setGroupModal(null)}>
             <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", padding: 24 }}>
               <View style={{ backgroundColor: theme.surface, width: "100%", maxWidth: 340, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: "900", marginBottom: 4 }}>Manage Group</Text>
+                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: "900", marginBottom: 4 }}>{tr('Manage Group')}</Text>
                 <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "600", marginBottom: 20 }}>&quot;{groupModal?.group}&quot;</Text>
                 <TextInput
                   value={renameText}
                   onChangeText={setRenameText}
-                  placeholder="New name..."
+                  placeholder={tr('New name...')}
                   placeholderTextColor={theme.textSub}
                   style={[{ backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, fontWeight: "700", color: theme.textMain, marginBottom: 16 }, persianSafeInputStyle, rtlInputStyle(renameText)]}
                   autoFocus
                 />
                 <View style={{ gap: 8 }}>
                   <TouchableOpacity onPress={handleRenameGroup} style={{ paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: theme.textMain }}>
-                    <Text style={{ color: theme.bg, fontWeight: "900", fontSize: 14 }}>Rename</Text>
+                    <Text style={{ color: theme.bg, fontWeight: "900", fontSize: 14 }}>{tr('Rename')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={handleDeleteGroup} style={{ paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: hexToRgba(theme.danger, 0.1) }}>
-                    <Text style={{ color: theme.danger, fontWeight: "800", fontSize: 14 }}>Remove Group (keep notes)</Text>
+                    <Text style={{ color: theme.danger, fontWeight: "800", fontSize: 14 }}>{tr('Remove Group (keep notes)')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => setGroupModal(null)} style={{ paddingVertical: 14, borderRadius: 12, alignItems: "center" }}>
-                    <Text style={{ color: theme.textSub, fontWeight: "800", fontSize: 14 }}>Cancel</Text>
+                    <Text style={{ color: theme.textSub, fontWeight: "800", fontSize: 14 }}>{tr('Cancel')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2688,39 +2695,39 @@ export default function NotesScreen() {
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, maxHeight: "80%", borderWidth: 1, borderColor: theme.border }}>
                 <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: 1, borderBottomColor: theme.border }}>
                   <View>
-                    <Text style={{ fontSize: 22, fontWeight: "900", color: theme.textMain, letterSpacing: -0.5 }}>History</Text>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: theme.textSub, marginTop: 2 }}>{historyNote?.history?.length || 0} previous version{(historyNote?.history?.length || 0) !== 1 ? "s" : ""}</Text>
+                    <Text style={{ fontSize: 22, fontWeight: "900", color: theme.textMain, letterSpacing: -0.5 }}>{tr('History')}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: theme.textSub, marginTop: 2 }}>{tr((historyNote?.history?.length || 0) !== 1 ? '{count} previous versions' : '{count} previous version', { count: historyNote?.history?.length || 0 })}</Text>
                   </View>
                   <TouchableOpacity onPress={() => setHistoryNote(null)} hitSlop={15}><Feather name="x" size={22} color={theme.textMain} /></TouchableOpacity>
                 </View>
                 <ScrollView contentContainerStyle={{ padding: 24, gap: 16, paddingBottom: 50 }}>
                   {historyNote?.history?.map((snap: NoteSnapshot, idx: number) => {
                     const snapDate = new Date(snap.savedAt);
-                    const label = `${formatDisplayDate(snap.savedAt, calendarType)} • ${snapDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+                    const label = `${formatDisplayDate(snap.savedAt, calendarType)} • ${clockTime(snapDate, undefined, { hour: "2-digit", minute: "2-digit" })}`;
                     return (
                       <TouchableOpacity key={idx} activeOpacity={0.7} onPress={() => setViewingSnapshot(snap)} style={{ backgroundColor: theme.bg, borderRadius: 16, padding: 20, borderWidth: 1, borderColor: theme.border }}>
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                           <Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "uppercase", letterSpacing: 0.5 }}>{label}</Text>
                           <TouchableOpacity onPress={() => {
                             setConfirmModal({
-                              title: "Restore Version", message: "Replace current content with this version? Your current content will be saved in history.",
-                              label: "Restore", isSuccess: true,
+                              title: tr('Restore Version'), message: tr('Replace current content with this version? Your current content will be saved in history.'),
+                              label: tr('Restore'), isSuccess: true,
                               onConfirm: () => { handleRestoreSnapshot(historyNote!.id, snap); setConfirmModal(null); },
                             });
                           }} style={{ backgroundColor: hexToRgba(artAccent, 0.1), paddingHorizontal: 14, paddingVertical: 6, borderRadius: 100 }}>
-                            <Text style={{ color: artAccent, fontWeight: "800", fontSize: 12 }}>Restore</Text>
+                            <Text style={{ color: artAccent, fontWeight: "800", fontSize: 12 }}>{tr('Restore')}</Text>
                           </TouchableOpacity>
                         </View>
                         {snap.title ? <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "900", marginBottom: 8, letterSpacing: -0.3 }} numberOfLines={1}>{snap.title}</Text> : null}
                         <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, fontWeight: "500" }} numberOfLines={8}>{snap.content}</Text>
-                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: "700", marginTop: 10, opacity: 0.5 }}>Tap to read full version</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: "700", marginTop: 10, opacity: 0.5 }}>{tr('Tap to read full version')}</Text>
                       </TouchableOpacity>
                     );
                   })}
                   {(!historyNote?.history || historyNote.history.length === 0) && (
                     <View style={{ alignItems: "center", marginTop: 40 }}>
                       <Feather name="clock" size={48} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 16 }} />
-                      <Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>No history yet.</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('No history yet.')}</Text>
                     </View>
                   )}
                 </ScrollView>
@@ -2738,9 +2745,9 @@ export default function NotesScreen() {
 
           <BottomSheetModal ref={storageSheetRef} snapPoints={["100%"]} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ fontSize: 28, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>Storage.</Text>
+              <Text style={{ fontSize: 28, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>{tr('Storage.')}</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-                {storageTab === "trash" && trashNotes.length > 0 && (<TouchableOpacity onPress={emptyTrash} hitSlop={10}><Text style={{ color: theme.danger, fontWeight: "800", fontSize: 14 }}>Purge all</Text></TouchableOpacity>)}
+                {storageTab === "trash" && trashNotes.length > 0 && (<TouchableOpacity onPress={emptyTrash} hitSlop={10}><Text style={{ color: theme.danger, fontWeight: "800", fontSize: 14 }}>{tr('Purge all')}</Text></TouchableOpacity>)}
                 <TouchableOpacity onPress={() => storageSheetRef.current?.dismiss()} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={24} color={theme.textMain} /></TouchableOpacity>
               </View>
             </View>
@@ -2748,20 +2755,20 @@ export default function NotesScreen() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
                 {(["archived", "trash", "capsules"] as const).map((t) => (
                   <TouchableOpacity key={t} onPress={() => setStorageTab(t)} style={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, backgroundColor: storageTab === t ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border }}>
-                    <Text style={{ color: storageTab === t ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 13, textTransform: "capitalize" }}>{t}</Text>
+                    <Text style={{ color: storageTab === t ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 13, textTransform: "capitalize" }}>{tr(t)}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
             </View>
             <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
               {storageTab === "trash" && trashNotes.length === 0 ? (
-                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="trash" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>Trash is empty.</Text></View>
+                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="trash" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('Trash is empty.')}</Text></View>
               ) : null}
               {storageTab === "archived" && archivedNotes.length === 0 ? (
-                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="archive" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>Archive is empty.</Text></View>
+                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="archive" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('Archive is empty.')}</Text></View>
               ) : null}
               {storageTab === "capsules" && storageCapsules.length === 0 ? (
-                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="book-open" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>No consumed memories yet.</Text></View>
+                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="book-open" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('No consumed memories yet.')}</Text></View>
               ) : null}
 
               {/* Render Standard Archived/Trash Notes (Protecting Sealed Items) */}
@@ -2773,8 +2780,8 @@ export default function NotesScreen() {
                           <Feather name="lock" size={18} color={artAccent} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "900", letterSpacing: -0.5 }}>Sealed Object</Text>
-                          <Text style={{ color: artAccent, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginTop: 4 }}>ENCRYPTED</Text>
+                          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "900", letterSpacing: -0.5 }}>{tr('Sealed Object')}</Text>
+                          <Text style={{ color: artAccent, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginTop: 4 }}>{tr('ENCRYPTED')}</Text>
                         </View>
                         <View style={{ flexDirection: "row", gap: 12 }}>
                           <TouchableOpacity onPress={() => updateNoteStatus(n.id, "active")} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.surface, borderRadius: 8 }}><Feather name="refresh-ccw" size={16} color={theme.success} /></TouchableOpacity>
@@ -2787,7 +2794,7 @@ export default function NotesScreen() {
                 return (
                   <View key={n.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, borderLeftWidth: 4, borderLeftColor: n.color, flexDirection: "row", alignItems: "center" }}>
                     <View style={{ flex: 1, paddingRight: 16 }}>
-                      <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "800" }} numberOfLines={1}>{n.title || "Untitled Thought"}</Text>
+                      <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "800" }} numberOfLines={1}>{n.title || tr('Untitled Thought')}</Text>
                       <Text style={{ color: theme.textSub, fontSize: 12, marginTop: 4 }} numberOfLines={1}>{n.content}</Text>
                     </View>
                     <View style={{ flexDirection: "row", gap: 12 }}>
@@ -2806,9 +2813,9 @@ export default function NotesScreen() {
                   onLongPress={() => {
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
                       setConfirmModal({ 
-                          title: "Obliterate Memory", 
-                          message: "Permanently delete this consumed Time Capsule? This action cannot be undone.", 
-                          label: "Obliterate", 
+                          title: tr('Obliterate Memory'), 
+                          message: tr('Permanently delete this consumed Time Capsule? This action cannot be undone.'), 
+                          label: tr('Obliterate'), 
                           onConfirm: () => { deleteNote(n.id); setConfirmModal(null); } 
                       });
                   }}
@@ -2816,7 +2823,7 @@ export default function NotesScreen() {
                   style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 20, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
                 >
                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>ARCHIVED MEMORY</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>{tr('ARCHIVED MEMORY')}</Text>
                       <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", letterSpacing: -0.5 }} numberOfLines={1}>{n.title}</Text>
                    </View>
                    <Feather name="book-open" size={20} color={theme.textSub} />

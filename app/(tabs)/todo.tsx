@@ -27,6 +27,9 @@ import { JS_DAY_SHORT, calculateNextOccurrence } from '../../lib/recurrence';
 import { ColorPicker } from '../../components/ColorPicker';
 import { AdhdMode } from '../../components/AdhdMode';
 import { playSfx } from '../../lib/sounds';
+import { DOT, IS_FA, LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
+import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, WEEKDAYS_SHORT, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
+import { PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, inputAlignFor, textAlignFor } from '../../lib/rtl';
 
 LogBox.ignoreLogs(['setLayoutAnimationEnabledExperimental', 'SafeAreaView has been deprecated']);
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -44,17 +47,14 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 // Color palettes now live in lib/palette.ts (single source of truth).
 const REPEAT_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'custom'] as RecurType[];
-const JS_DAY_MAP: Record<number, string> = { 0: 'Sunday', 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday' };
-const SHAMSI_MONTHS = ['Farvardin', 'Ordibehesht', 'Khordad', 'Tir', 'Mordad', 'Shahrivar', 'Mehr', 'Aban', 'Azar', 'Dey', 'Bahman', 'Esfand'];
-const GREGORIAN_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 // ─── HELPER FUNCTIONS ───
 const handleTimeChange = (t: string, setter: (s: string) => void) => {
-  let raw = t.replace(/[^0-9]/g, ''); if (raw.length > 4) raw = raw.slice(0,4);
+  let raw = toLatinDigits(t).replace(/[^0-9]/g, ''); if (raw.length > 4) raw = raw.slice(0,4);
   if (raw.length >= 3) setter(`${raw.slice(0,2)}:${raw.slice(2,4)}`); else setter(raw);
 };
 const handleTimeBlur = (val: string, setter: (s: string) => void) => {
-  let raw = val.replace(/[^0-9]/g, ''); if (!raw) { setter(''); return; }
+  let raw = toLatinDigits(val).replace(/[^0-9]/g, ''); if (!raw) { setter(''); return; }
   let h = 0, m = 0;
   if (raw.length <= 2) { h = parseInt(raw); } else if (raw.length === 3) { h = parseInt(raw.slice(0,1)); m = parseInt(raw.slice(1,3)); } else if (raw.length === 4) { h = parseInt(raw.slice(0,2)); m = parseInt(raw.slice(2,4)); }
   if (h > 23) h = 23; if (m > 59) m = 59;
@@ -68,9 +68,9 @@ const calculateProgress = (subTasks?: SubTask[]) => {
 // RTL detection for Arabic/Persian characters — apply to title/notes/subtasks
 const isRtl = (text?: string) => !!text && /[\u0600-\u06FF]/.test(text);
 // For display Text — safe to switch writingDirection freely
-const rtlTextStyle = (text?: string) => isRtl(text) ? { writingDirection: 'rtl' as const, textAlign: 'right' as const } : null;
+const rtlTextStyle = (text?: string) => isRtl(text) ? { writingDirection: 'rtl' as const, textAlign: textAlignFor(true) } : null;
 // For editable TextInput — writingDirection mid-typing can drop characters on iOS/Android, so only flip alignment
-const rtlInputStyle = (text?: string) => isRtl(text) ? { textAlign: 'right' as const } : null;
+const rtlInputStyle = (text?: string) => isRtl(text) ? { textAlign: inputAlignFor(true) } : null;
 // Android-only: disable font padding so deep descenders (ر / ز / ژ) don't bump the TextInput's measured height.
 // Ignored on iOS. Apply to every TextInput that can receive Persian/Arabic input.
 const persianSafeInputStyle = { includeFontPadding: false as const };
@@ -113,8 +113,8 @@ function isHabitToday(h: Habit, today: string): boolean {
 }
 const formatDisplayDate = (dStr: string, cal: CalendarSystem) => {
   if (!dStr) return ''; const [y, m, d] = dStr.split('-').map(Number);
-  if (cal === 'shamsi') { const [jy, jm, jd] = g2j(y, m, d); return `${jy}/${String(jm).padStart(2, '0')}/${String(jd).padStart(2, '0')}`; }
-  return dStr;
+  if (cal === 'shamsi') { const [jy, jm, jd] = g2j(y, m, d); return num(`${jy}/${String(jm).padStart(2, '0')}/${String(jd).padStart(2, '0')}`); }
+  return num(dStr);
 };
 
 // ─── NEXT WAKE DATE ─── calculateNextOccurrence moved to lib/recurrence.ts
@@ -187,7 +187,7 @@ const EmptyArt = ({ icon, message, theme }: { icon: any, message: string, theme:
   </View>
 );
 
-const CustomConfirmModal = ({ visible, title, message, destructiveLabel = "Delete", onCancel, onConfirm, theme }: any) => (
+const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('Delete'), onCancel, onConfirm, theme }: any) => (
   <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
     <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
       <View style={{ backgroundColor: theme.surface, width: '100%', maxWidth: 340, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
@@ -195,7 +195,7 @@ const CustomConfirmModal = ({ visible, title, message, destructiveLabel = "Delet
         <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 8 }}>{title}</Text>
         <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, marginBottom: 24 }}>{message}</Text>
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <TouchableOpacity onPress={onCancel} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}><Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>Cancel</Text></TouchableOpacity>
+          <TouchableOpacity onPress={onCancel} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}><Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Cancel')}</Text></TouchableOpacity>
           <TouchableOpacity onPress={onConfirm} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.danger }}><Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{destructiveLabel}</Text></TouchableOpacity>
         </View>
       </View>
@@ -214,16 +214,16 @@ const CalendarPicker = ({ value, onChange, theme, calSystem, minDate }: { value:
   const changeMonth = (dir: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); let nm = vm + dir, ny = vy; if (nm > 12) { nm = 1; ny++; } else if (nm < 1) { nm = 12; ny--; } setVm(nm); setVy(ny); };
   const buildGrid = () => { if (isShamsi) { const dim = vm <= 6 ? 31 : vm <= 11 ? 30 : 29; const [gy, gm, gd] = j2g(vy, vm, 1); const first = new Date(gy, gm-1, gd).getDay(); const offset = (first + 1) % 7; return { dim, offset }; } return { dim: new Date(vy, vm, 0).getDate(), offset: new Date(vy, vm-1, 1).getDay() }; };
   const { dim, offset } = buildGrid();
-  const monthLabel = isShamsi ? `${SHAMSI_MONTHS[vm-1]} ${vy}` : `${GREGORIAN_MONTHS[vm-1]} ${vy}`;
-  const wdays = isShamsi ? ['Sa','Su','Mo','Tu','We','Th','Fr'] : ['Su','Mo','Tu','We','Th','Fr','Sa'];
+  const monthLabel = isShamsi ? `${SHAMSI_MONTHS[vm-1]} ${num(vy)}` : `${GREGORIAN_MONTHS[vm-1]} ${num(vy)}`;
+  const wdays = isShamsi ? WEEKDAYS_MIN_FROM_SATURDAY : WEEKDAYS_MIN;
   const isSelected = (d: number) => { let gy = vy, gm = vm, gd = d; if (isShamsi) [gy, gm, gd] = j2g(vy, vm, d); return value === `${gy}-${String(gm).padStart(2,'0')}-${String(gd).padStart(2,'0')}`; };
   const now = new Date(); now.setHours(0,0,0,0);
   return (
     <View style={{ backgroundColor: theme.bg, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: theme.border }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-        <TouchableOpacity onPress={() => changeMonth(-1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name="chevron-left" size={18} color={theme.textMain} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => changeMonth(-1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name={dirIcon('chevron-left')} size={18} color={theme.textMain} /></TouchableOpacity>
         <Text style={{ color: theme.textMain, fontWeight: '900', fontSize: 13 }}>{monthLabel}</Text>
-        <TouchableOpacity onPress={() => changeMonth(1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name="chevron-right" size={18} color={theme.textMain} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => changeMonth(1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name={dirIcon('chevron-right')} size={18} color={theme.textMain} /></TouchableOpacity>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {wdays.map((d, i) => <Text key={i} style={{ width: '14.28%', textAlign: 'center', color: theme.textSub, fontSize: 10, fontWeight: '900', paddingVertical: 4 }}>{d}</Text>)}
@@ -236,7 +236,7 @@ const CalendarPicker = ({ value, onChange, theme, calSystem, minDate }: { value:
           const isDisabled = isPast || beforeMin;
           return (
             <TouchableOpacity key={d} disabled={isDisabled} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onChange(sel ? '' : thisStr); }} style={{ width: '14.28%', height: 32, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: sel ? theme.textMain : 'transparent', opacity: isDisabled ? 0.2 : 1 }}>
-              <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel ? '900' : '600', fontSize: 13 }}>{d}</Text>
+              <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel ? '900' : '600', fontSize: 13 }}>{num(d)}</Text>
             </TouchableOpacity>
           );
         })}
@@ -250,7 +250,7 @@ const CalendarPicker = ({ value, onChange, theme, calSystem, minDate }: { value:
 const makeTaskRightActions = (theme: Theme) => (p: any, d: any) => {
   const scale = d.interpolate({ inputRange: [-100, 0], outputRange: [1, 0.5], extrapolate: 'clamp' });
   return (
-    <View style={{ backgroundColor: theme.danger, width: '100%', justifyContent: 'center', alignItems: 'flex-end', paddingRight: 24, marginBottom: 12, borderRadius: 16 }}>
+    <View style={{ backgroundColor: theme.danger, width: '100%', justifyContent: 'center', alignItems: PHYSICAL_RIGHT, paddingHorizontal: 24, marginBottom: 12, borderRadius: 16 }}>
       <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name="trash-2" size={24} color="#FFF" /></RNAnimated.View>
     </View>
   );
@@ -259,7 +259,7 @@ const makeTaskRightActions = (theme: Theme) => (p: any, d: any) => {
 const makeTaskLeftActions = (theme: Theme) => (p: any, d: any) => {
   const scale = d.interpolate({ inputRange: [0, 100], outputRange: [0.5, 1], extrapolate: 'clamp' });
   return (
-    <View style={{ backgroundColor: theme.textMain, width: '100%', justifyContent: 'center', alignItems: 'flex-start', paddingLeft: 24, marginBottom: 12, borderRadius: 16 }}>
+    <View style={{ backgroundColor: theme.textMain, width: '100%', justifyContent: 'center', alignItems: PHYSICAL_LEFT, paddingHorizontal: 24, marginBottom: 12, borderRadius: 16 }}>
       <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name="archive" size={24} color={theme.bg} /></RNAnimated.View>
     </View>
   );
@@ -303,13 +303,13 @@ const TaskCard = React.memo(function TaskCard({
             <Text style={{ fontSize: 22 }}>🌱</Text>
             <View style={{ flex: 1 }}>
               <Text style={[{ color: theme.textMain, fontSize: 18, fontWeight: '800' }, rtlTextStyle(task.text)]}>{task.text}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 3 }}>Planted {daysAgo} days ago.</Text>
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 3 }}>{tr('Planted {daysAgo} days ago.', { daysAgo })}</Text>
             </View>
           </View>
-          <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, marginBottom: 16, opacity: 0.8 }}>This task has been sitting untouched for over a month. It might be time to either take action, or let it go.</Text>
+          <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, marginBottom: 16, opacity: 0.8 }}>{tr('This task has been sitting untouched for over a month. It might be time to either take action, or let it go.')}</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <TouchableOpacity onPress={() => onReclaim(task.id)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: '#10B981', alignItems: 'center' }}><Text style={{ color: '#10B981', fontSize: 13, fontWeight: '900' }}>Take Action</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => onTrash(task)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Let it go</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => onReclaim(task.id)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: '#10B981', alignItems: 'center' }}><Text style={{ color: '#10B981', fontSize: 13, fontWeight: '900' }}>{tr('Take Action')}</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => onTrash(task)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Let it go')}</Text></TouchableOpacity>
           </View>
         </View>
       </View>
@@ -338,13 +338,13 @@ const TaskCard = React.memo(function TaskCard({
 
               {isDead ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', fontStyle: 'italic' }}>Deadline passed</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', fontStyle: 'italic' }}>{tr('Deadline passed')}</Text>
                   {/* Broken promise scar — stays visible in the dead state so
                       the user sees the cost of the missed commitment. */}
                   {isBroken ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: theme.border }}>
                       <Feather name="shield-off" size={9} color={theme.textSub} />
-                      <Text style={{ fontSize: 9, fontWeight: '900', color: theme.textSub, letterSpacing: 0.5, opacity: 0.8 }}>BROKEN</Text>
+                      <Text style={{ fontSize: 9, fontWeight: '900', color: theme.textSub, letterSpacing: 0.5, opacity: 0.8 }}>{tr('BROKEN')}</Text>
                     </View>
                   ) : null}
                 </View>
@@ -354,7 +354,7 @@ const TaskCard = React.memo(function TaskCard({
                   isUrgent && !task.completed ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(theme.danger, 0.1), gap: 6 }}>
                       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.danger }} />
-                      <Text style={{ color: theme.danger, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 }}>{(formatDisplayDate(task.deadlineDate, calSystem) + (task.deadlineTime ? `, ${task.deadlineTime}` : '')).toUpperCase()}</Text>
+                      <Text style={{ color: theme.danger, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 }}>{(formatDisplayDate(task.deadlineDate, calSystem) + (task.deadlineTime ? `${LIST_SEPARATOR}${num(task.deadlineTime)}` : '')).toUpperCase()}</Text>
                     </View>
                   ) : (
                     <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSub, marginRight: 4 }}>{formatDisplayDate(task.deadlineDate, calSystem)}</Text>
@@ -364,7 +364,7 @@ const TaskCard = React.memo(function TaskCard({
                 {task.priority !== 'Low' && !task.completed ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: theme.border, gap: 6 }}>
                     <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: task.priority === 'High' ? theme.warning : '#3B82F6' }} />
-                    <Text style={{ fontSize: 10, fontWeight: '900', color: task.priority === 'High' ? theme.warning : '#3B82F6', letterSpacing: 0.5 }}>{task.priority.toUpperCase()}</Text>
+                    <Text style={{ fontSize: 10, fontWeight: '900', color: task.priority === 'High' ? theme.warning : '#3B82F6', letterSpacing: 0.5 }}>{tr(task.priority).toUpperCase()}</Text>
                   </View>
                 ) : null}
 
@@ -381,13 +381,13 @@ const TaskCard = React.memo(function TaskCard({
                 {isKept ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, backgroundColor: hexToRgba(theme.success, 0.12) }}>
                     <Feather name="shield" size={9} color={theme.success} />
-                    <Text style={{ fontSize: 9, fontWeight: '900', color: theme.success, letterSpacing: 0.5 }}>KEPT</Text>
+                    <Text style={{ fontSize: 9, fontWeight: '900', color: theme.success, letterSpacing: 0.5 }}>{tr('KEPT')}</Text>
                   </View>
                 ) : null}
                 {isBroken ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: theme.border }}>
                     <Feather name="shield-off" size={9} color={theme.textSub} />
-                    <Text style={{ fontSize: 9, fontWeight: '900', color: theme.textSub, letterSpacing: 0.5, opacity: 0.8 }}>BROKEN</Text>
+                    <Text style={{ fontSize: 9, fontWeight: '900', color: theme.textSub, letterSpacing: 0.5, opacity: 0.8 }}>{tr('BROKEN')}</Text>
                   </View>
                 ) : null}
               </View>
@@ -402,7 +402,7 @@ const TaskCard = React.memo(function TaskCard({
                 const proj = task.projectId && activeProjects ? activeProjects.find((p: any) => p.id === task.projectId) : null;
                 const hasStart = !!task.startDate;
                 const hasRecur = task.recurType && task.recurType !== 'none';
-                const offsetLabel = task.reminderOffsetDays === 1 ? '1 day before' : task.reminderOffsetDays === 2 ? '2 days before' : task.reminderOffsetDays === 7 ? '1 week before' : task.hasReminder ? 'same day' : null;
+                const offsetLabel = task.reminderOffsetDays === 1 ? tr('1 day before') : task.reminderOffsetDays === 2 ? tr('2 days before') : task.reminderOffsetDays === 7 ? tr('1 week before') : task.hasReminder ? tr('same day') : null;
                 const showStrip = proj || hasStart || hasRecur || (task.hasReminder && offsetLabel);
                 if (!showStrip) return null;
                 return (
@@ -416,19 +416,19 @@ const TaskCard = React.memo(function TaskCard({
                     {hasStart ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <Feather name="play" size={10} color={theme.textSub} />
-                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>Start {formatDisplayDate(task.startDate, calSystem)}</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{tr('Start {date}', { date: formatDisplayDate(task.startDate, calSystem) })}</Text>
                       </View>
                     ) : null}
                     {task.hasReminder && offsetLabel ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <Feather name="bell" size={10} color={theme.textSub} />
-                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{offsetLabel}{task.reminderTime ? ` · ${task.reminderTime}` : ''}</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{offsetLabel}{task.reminderTime ? `${DOT}${num(task.reminderTime)}` : ''}</Text>
                       </View>
                     ) : null}
                     {hasRecur ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <Feather name="repeat" size={10} color={theme.textSub} />
-                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', textTransform: 'capitalize' }}>{task.recurType}</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', textTransform: 'capitalize' }}>{tr(task.recurType)}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -454,13 +454,13 @@ const TaskCard = React.memo(function TaskCard({
                   (lets them change the deadline) and Trash (lets it go) stay
                   on both variants. */}
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-                <TouchableOpacity onPress={() => onEdit(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}><Feather name="edit-3" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.textSub }}>Edit</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => onEdit(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}><Feather name="edit-3" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.textSub }}>{tr('Edit')}</Text></TouchableOpacity>
                 {isDead && onRest ? (
-                  <TouchableOpacity onPress={() => onRest(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}><Feather name="moon" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.textSub }}>Rest</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => onRest(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}><Feather name="moon" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.textSub }}>{tr('Rest')}</Text></TouchableOpacity>
                 ) : (
-                  <TouchableOpacity onPress={() => onArchive(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}><Feather name="archive" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.textSub }}>Archive</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => onArchive(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}><Feather name="archive" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.textSub }}>{tr('Archive')}</Text></TouchableOpacity>
                 )}
-                <TouchableOpacity onPress={() => onTrash(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: hexToRgba(theme.danger, 0.2), backgroundColor: theme.bg }}><Feather name="trash-2" size={14} color={theme.danger} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.danger }}>Trash</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => onTrash(task)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: hexToRgba(theme.danger, 0.2), backgroundColor: theme.bg }}><Feather name="trash-2" size={14} color={theme.danger} /><Text style={{ fontSize: 12, fontWeight: '800', color: theme.danger }}>{tr('Trash')}</Text></TouchableOpacity>
               </View>
             </View>
           ) : null}
@@ -843,9 +843,9 @@ export default function TodoScreen() {
       const offset = taskData.reminderOffsetDays || 0;
       const triggerDate = new Date(y, m - 1, d - offset, h, mn, 0);
       if (triggerDate.getTime() > Date.now()) {
-        const offsetLabel = offset === 0 ? 'today' : offset === 1 ? 'tomorrow' : `in ${offset} days`;
-        const body = taskData.notes ? taskData.notes.substring(0, 80) : (offset > 0 ? `Due ${offsetLabel} at ${taskData.deadlineTime || taskData.reminderTime}` : `Reminder for task due at ${taskData.deadlineTime || 'today'}`);
-        const title = taskData.priority === 'High' ? `🔴 ${taskData.text}` : (taskData.text || 'Task reminder');
+        const offsetLabel = offset === 0 ? tr('today') : offset === 1 ? tr('tomorrow') : tr('in {offset} days', { offset });
+        const body = taskData.notes ? taskData.notes.substring(0, 80) : (offset > 0 ? tr('Due {offsetLabel} at {deadlineTime}', { offsetLabel, deadlineTime: num(taskData.deadlineTime || taskData.reminderTime) }) : tr('Reminder for task due at {deadlineTime}', { deadlineTime: num(taskData.deadlineTime) || tr('today') }));
+        const title = taskData.priority === 'High' ? `🔴 ${taskData.text}` : (taskData.text || tr('Task reminder'));
         // Android: schedule via notifee with SET_EXACT_AND_ALLOW_WHILE_IDLE so the
         // reminder fires at its set time even in Doze (screen-off / idle). expo-
         // notifications exposes no allow-while-idle control, so a locked phone
@@ -914,7 +914,7 @@ export default function TodoScreen() {
     setQuickTaskText('');
     if (fireFirstTask) {
       markWhisperSeen('first_task');
-      setTimeout(() => showWhisper("First task captured. The list begins."), 450);
+      setTimeout(() => showWhisper(tr('First task captured. The list begins.')), 450);
     }
   }, [quickTaskText, setTasks, markWhisperSeen, showWhisper]);
 
@@ -929,7 +929,7 @@ export default function TodoScreen() {
       setTaskModalVisible(false);
       return;
     }
-    if (!txt.trim()) { setErr('Task name is required.'); return; }
+    if (!txt.trim()) { setErr(tr('Task name is required.')); return; }
     // A promise without a deadline means nothing — block the save and point the
     // user at the schedule. (The effective deadline mirrors what actually saves:
     // the calendar must be open for the date to stick — see `data` below.)
@@ -977,7 +977,7 @@ export default function TodoScreen() {
     setTaskModalVisible(false);
     if (fireFirstTask) {
       markWhisperSeen('first_task');
-      setTimeout(() => showWhisper("First task captured. The list begins."), 450);
+      setTimeout(() => showWhisper(tr('First task captured. The list begins.')), 450);
     }
 
     let newNotifId: string | undefined;
@@ -1038,14 +1038,14 @@ export default function TodoScreen() {
     const seen = useAppStore.getState().whispersSeen || {};
     if (voidCompleted && !seen['the_void']) {
       markWhisperSeen('the_void');
-      setTimeout(() => showWhisper("You created nothing. The system accepted it. Some days are like that."), 400);
+      setTimeout(() => showWhisper(tr('You created nothing. The system accepted it. Some days are like that.')), 400);
       return;
     }
     if (justCompleted && !seen['fifty_tasks']) {
       const completedCount = updated.filter(x => x.completed && x.completedAt).length;
       if (completedCount >= 50) {
         markWhisperSeen('fifty_tasks');
-        setTimeout(() => showWhisper("50 down. You're not just planning anymore."), 450);
+        setTimeout(() => showWhisper(tr("50 down. You're not just planning anymore.")), 450);
       }
     }
   }, [setTasks, markWhisperSeen, showWhisper, recordPromiseKept]);
@@ -1083,7 +1083,7 @@ export default function TodoScreen() {
     const seen = useAppStore.getState().whispersSeen || {};
     if (!seen['rest_intro']) {
       markWhisperSeen('rest_intro');
-      setTimeout(() => showWhisper("That deadline passed. Rest this one — bring it back when you're ready."), 500);
+      setTimeout(() => showWhisper(tr("That deadline passed. Rest this one — bring it back when you're ready.")), 500);
     }
   }, [markWhisperSeen, showWhisper]);
 
@@ -1181,7 +1181,7 @@ export default function TodoScreen() {
     const seen = useAppStore.getState().whispersSeen || {};
     if (!seen['reclaim_first']) {
       markWhisperSeen('reclaim_first');
-      setTimeout(() => showWhisper("Reclaimed. The drift ends."), 350);
+      setTimeout(() => showWhisper(tr('Reclaimed. The drift ends.')), 350);
     }
   }, [markWhisperSeen, showWhisper]);
 
@@ -1270,8 +1270,8 @@ export default function TodoScreen() {
       await notifee.createTriggerNotification(
         {
           id: `dw_end_${session.startedAt}`,
-          title: 'Deep Work complete',
-          body: session.targetTitle ? `Time's up — ${session.targetTitle}` : "Time's up.",
+          title: tr('Deep Work complete'),
+          body: session.targetTitle ? tr("Time's up — {targetTitle}", { targetTitle: session.targetTitle }) : tr("Time's up."),
           android: { channelId: DEEPWORK_CHANNEL_ID, pressAction: { id: 'default' } },
           ios: { sound: 'default' },
         },
@@ -1306,7 +1306,7 @@ export default function TodoScreen() {
       const c = challenges.find(x => x.id === dwTargetId);
       targetTitle = c?.title || '';
     } else {
-      targetTitle = dwFreeLabel.trim() || 'Free focus';
+      targetTitle = dwFreeLabel.trim() || tr('Free focus');
     }
     if (dwIntent !== 'free' && !dwTargetId) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -1517,7 +1517,7 @@ export default function TodoScreen() {
     if (dwSession.intent === 'task') {
       const t = tasks.find(x => x.id === dwSession.targetId);
       if (!t || t.completed) return null;
-      return { kind: 'task' as const, label: 'Mark task done', icon: 'check-circle' as keyof typeof Feather.glyphMap };
+      return { kind: 'task' as const, label: tr('Mark task done'), icon: 'check-circle' as keyof typeof Feather.glyphMap };
     }
     if (dwSession.intent === 'habit') {
       const h = habits.find(x => x.id === dwSession.targetId);
@@ -1527,7 +1527,7 @@ export default function TodoScreen() {
       const after = todayCount + 1;
       return {
         kind: 'habit' as const,
-        label: h.targetCount > 1 ? `Log habit (${after}/${h.targetCount})` : 'Log habit for today',
+        label: h.targetCount > 1 ? tr('Log habit ({after}/{targetCount})', { after, targetCount: h.targetCount }) : tr('Log habit for today'),
         icon: 'repeat' as keyof typeof Feather.glyphMap,
       };
     }
@@ -1541,7 +1541,7 @@ export default function TodoScreen() {
       const unit = c.unit ? ` ${c.unit}` : '';
       return {
         kind: 'challenge' as const,
-        label: `+1 progress (${c.current + 1} / ${c.target}${unit})`,
+        label: tr('+1 progress ({current} / {target}{unit})', { current: c.current + 1, target: c.target, unit }),
         icon: 'arrow-up-right' as keyof typeof Feather.glyphMap,
       };
     }
@@ -1609,7 +1609,7 @@ export default function TodoScreen() {
   const purgeAllTrash = useCallback(() => {
     if (useAppStore.getState().tasks.filter(t => t.status === 'trash').length === 0) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    setConfirmDialog({ visible: true, title: 'Purge trash?', message: "Permanently delete every task in the trash? This can't be undone.", destructiveLabel: 'Purge all', onConfirm: () => {
+    setConfirmDialog({ visible: true, title: tr('Purge trash?'), message: tr("Permanently delete every task in the trash? This can't be undone."), destructiveLabel: tr('Purge all'), onConfirm: () => {
       setTasks(useAppStore.getState().tasks.filter(t => t.status !== 'trash'));
       setConfirmDialog(null);
     } });
@@ -1794,8 +1794,8 @@ export default function TodoScreen() {
   // Stable date label — useMemo string, not a function call in JSX
   const todayLabel = useMemo(() => {
     const d = new Date();
-    if (calendarType === 'shamsi') { const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth()+1, d.getDate()); return `${JS_DAY_MAP[d.getDay()]}, ${SHAMSI_MONTHS[jm-1].slice(0, 3)} ${jd}`; }
-    return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    if (calendarType === 'shamsi') { const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth()+1, d.getDate()); return withWeekday(WEEKDAYS[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[jm-1], jd)); }
+    return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
   }, [calendarType]);
 
   // Stable expand handler — isCurrentlyExp passed from feedData item so no closure needed
@@ -1827,14 +1827,14 @@ export default function TodoScreen() {
             color: theme.textMain, fontSize: 22, fontWeight: '900',
             letterSpacing: -0.5, marginBottom: 10, textAlign: 'center',
           }}>
-            All caught up.
+            {tr('All caught up.')}
           </Text>
           <Text style={{
             color: theme.textSub, fontSize: 14, fontWeight: '500',
             lineHeight: 21, textAlign: 'center', marginBottom: 28,
             maxWidth: 280,
           }}>
-            Add anything you want to track. Deadlines, recurring stuff, half-thoughts — capture it here.
+            {tr('Add anything you want to track. Deadlines, recurring stuff, half-thoughts — capture it here.')}
           </Text>
           <TouchableOpacity
             onPress={() => {
@@ -1850,7 +1850,7 @@ export default function TodoScreen() {
           >
             <Feather name="plus" size={14} color={theme.bg} />
             <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>
-              Capture a task
+              {tr('Capture a task')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1875,27 +1875,27 @@ export default function TodoScreen() {
           <Feather name="shield" size={14} color={theme.textSub} />
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
-              <Text style={{ color: theme.success, fontSize: 14, fontWeight: '900' }}>{kept}</Text>
-              <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>KEPT</Text>
+              <Text style={{ color: theme.success, fontSize: 14, fontWeight: '900' }}>{num(kept)}</Text>
+              <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{tr('KEPT')}</Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
-              <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900' }}>{broken}</Text>
-              <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>BROKEN</Text>
+              <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900' }}>{num(broken)}</Text>
+              <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{tr('BROKEN')}</Text>
             </View>
             {pendingPromises > 0 ? (
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
-                <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900' }}>{pendingPromises}</Text>
-                <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>PENDING</Text>
+                <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900' }}>{num(pendingPromises)}</Text>
+                <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{tr('PENDING')}</Text>
               </View>
             ) : null}
           </View>
-          <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 9, fontWeight: '700', letterSpacing: 0.5, opacity: 0.7, marginLeft: 'auto' }}>THIS MONTH</Text>
+          <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 9, fontWeight: '700', letterSpacing: 0.5, opacity: 0.7, marginLeft: 'auto' }}>{tr('THIS MONTH')}</Text>
         </View>
       );
     }
     if (item.type === 'projects_header') return (
       <View style={{ marginTop: 18, marginBottom: 14 }}>
-        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>PROJECTS · {item.count}</Text>
+        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('PROJECTS · {count}', { count: item.count })}</Text>
         <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
       </View>
     );
@@ -1903,16 +1903,16 @@ export default function TodoScreen() {
       <View style={{ marginBottom: 18, marginTop: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-            <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>TODAY</Text>
+            <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('TODAY')}</Text>
             {item.count > 0 ? (
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{item.count}</Text>
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{num(item.count)}</Text>
             ) : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {item.sweepCount > 0 ? (
               <TouchableOpacity onPress={clearDoneTasks} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
                 <Feather name="wind" size={12} color={theme.textSub} />
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>SWEEP {item.sweepCount}</Text>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{tr('SWEEP {sweepCount}', { sweepCount: item.sweepCount })}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -1930,7 +1930,7 @@ export default function TodoScreen() {
       return (
         <View style={{ paddingVertical: 18, paddingHorizontal: 14, marginBottom: 16, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', alignItems: 'center', gap: hasInbox ? 12 : 0 }}>
           <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', opacity: 0.7, textAlign: 'center' }}>
-            {hasInbox ? "Nothing on today's plate. Pull from the inbox?" : "Nothing scheduled for today."}
+            {hasInbox ? tr("Nothing on today's plate. Pull from the inbox?") : tr('Nothing scheduled for today.')}
           </Text>
           {hasInbox ? (
             <TouchableOpacity
@@ -1938,7 +1938,7 @@ export default function TodoScreen() {
               style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: theme.textMain }}
             >
               <Feather name="inbox" size={13} color={theme.bg} />
-              <Text style={{ color: theme.bg, fontSize: 12, fontWeight: '900', letterSpacing: 0.3 }}>Add from inbox</Text>
+              <Text style={{ color: theme.bg, fontSize: 12, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Add from inbox')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -1948,8 +1948,8 @@ export default function TodoScreen() {
       <View style={{ marginTop: 14, marginBottom: 14 }}>
         <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setScheduledOpen(!item.isOpen); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8 }}>SCHEDULED · {item.count}</Text>
-            {item.firstDate ? <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '600', opacity: 0.6 }}>· first {formatDisplayDate(item.firstDate, calendarType)}</Text> : null}
+            <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8 }}>{tr('SCHEDULED · {count}', { count: item.count })}</Text>
+            {item.firstDate ? <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '600', opacity: 0.6 }}>{tr('· first {date}', { date: formatDisplayDate(item.firstDate, calendarType) })}</Text> : null}
           </View>
           <Feather name={item.isOpen ? "chevron-up" : "chevron-down"} size={16} color={theme.textSub} />
         </TouchableOpacity>
@@ -1958,36 +1958,36 @@ export default function TodoScreen() {
     );
     if (item.type === 'inbox_header') return (
       <View style={{ marginTop: 14, marginBottom: 14 }}>
-        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>INBOX · {item.count}</Text>
+        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('INBOX · {count}', { count: item.count })}</Text>
         <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
       </View>
     );
     if (item.type === 'inbox_comp_header') return (
       <View style={{ marginTop: 18, marginBottom: 14 }}>
-        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>COMPLETED · {item.count}</Text>
+        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('COMPLETED · {count}', { count: item.count })}</Text>
         <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
       </View>
     );
     if (item.type === 'project_arc_btn') return (
       <TouchableOpacity onPress={() => handleArchiveProject(item.projectId)} style={{ backgroundColor: hexToRgba(theme.success, 0.15), borderWidth: 1, borderColor: theme.success, borderRadius: 12, padding: 12, alignItems: 'center', marginBottom: 16, flexDirection: 'row', justifyContent: 'center', gap: 8, marginHorizontal: 16 }}>
-        <Feather name="archive" size={16} color={theme.success} /><Text style={{ color: theme.success, fontWeight: '900', fontSize: 13 }}>Archive Completed Project</Text>
+        <Feather name="archive" size={16} color={theme.success} /><Text style={{ color: theme.success, fontWeight: '900', fontSize: 13 }}>{tr('Archive Completed Project')}</Text>
       </TouchableOpacity>
     );
-    if (item.type === 'project_empty') return <Text style={{ color: theme.textSub, fontSize: 13, textAlign: 'center', marginVertical: 16 }}>Project is empty.</Text>;
+    if (item.type === 'project_empty') return <Text style={{ color: theme.textSub, fontSize: 13, textAlign: 'center', marginVertical: 16 }}>{tr('Project is empty.')}</Text>;
     if (item.type === 'project_seed_ctas') return (
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16, marginHorizontal: 16 }}>
         <TouchableOpacity onPress={() => handleReclaimProject(item.project.id)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: '#10B981', alignItems: 'center' }}>
-          <Text style={{ color: '#10B981', fontSize: 13, fontWeight: '900' }}>Take Action</Text>
+          <Text style={{ color: '#10B981', fontSize: 13, fontWeight: '900' }}>{tr('Take Action')}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => handleDeleteProject(item.project.id)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Dissolve</Text>
+          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Dissolve')}</Text>
         </TouchableOpacity>
       </View>
     );
-    if (item.type === 'project_comp_header') return <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 8, marginLeft: 20, marginTop: 12 }}>COMPLETED</Text>;
+    if (item.type === 'project_comp_header') return <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 8, marginLeft: 20, marginTop: 12 }}>{tr('COMPLETED')}</Text>;
     if (item.type === 'project_add_btn') return (
       <TouchableOpacity onPress={() => { openTaskSheet(undefined, item.project.id); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', marginTop: 8, marginHorizontal: 16, marginBottom: 16 }}>
-        <Feather name="plus" size={16} color={theme.textSub} /><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>Add Task to {item.project.name}</Text>
+        <Feather name="plus" size={16} color={theme.textSub} /><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Add Task to {name}', { name: item.project.name })}</Text>
       </TouchableOpacity>
     );
     if (item.type === 'project_header') return (
@@ -2007,7 +2007,7 @@ export default function TodoScreen() {
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={[{ color: theme.textMain, fontSize: 18, fontWeight: '900', letterSpacing: -0.5 }, rtlTextStyle(item.project.name)]}>{item.project.name}</Text>
             <Text style={[{ color: item.isSeed ? '#10B981' : theme.textSub, fontSize: 11, fontWeight: '700', marginTop: 2 }, rtlTextStyle(item.project.name)]}>
-              {item.isSeed ? `Dormant ${item.daysDormant}d · take action or dissolve` : `${item.activeCount} active · ${item.pct}% done`}
+              {item.isSeed ? tr('Dormant {daysDormant}d · take action or dissolve', { daysDormant: item.daysDormant }) : tr('{activeCount} active · {pct}% done', { activeCount: item.activeCount, pct: item.pct })}
             </Text>
           </View>
           <Feather name={item.isExp ? "chevron-up" : "chevron-down"} size={20} color={theme.textSub} />
@@ -2021,7 +2021,7 @@ export default function TodoScreen() {
       // straight to the urgent task: open the project AND expand the task.
       const urg = item.urgency as UrgencyLevel;
       const urgColor = urg === 'overdue' || urg === 'critical' || urg === 'high' ? theme.danger : theme.warning;
-      const urgLabel = urg === 'overdue' ? 'OVERDUE' : urg === 'critical' ? 'CRITICAL' : urg === 'high' ? '< 24H' : urg.toUpperCase();
+      const urgLabel = urg === 'overdue' ? tr('OVERDUE') : urg === 'critical' ? tr('CRITICAL') : urg === 'high' ? tr('< 24H') : tr(urg).toUpperCase();
       return (
         <TouchableOpacity
           onPress={() => {
@@ -2071,11 +2071,11 @@ export default function TodoScreen() {
             {/* ── HEADER ── */}
             <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
-                <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>Tasks.</Text>
+                <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Tasks.')}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
                   <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{todayLabel}</Text>
                   <TouchableOpacity onPress={toggleCalendar} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-                    <Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: '900', letterSpacing: 0.5 }}>• {calendarType === 'shamsi' ? 'SHAMSI' : 'GREGORIAN'}</Text>
+                    <Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: '900', letterSpacing: 0.5 }}>• {calendarType === 'shamsi' ? tr('SHAMSI') : tr('GREGORIAN')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2149,9 +2149,9 @@ export default function TodoScreen() {
                               <Feather name="circle" size={12} color={theme.bg} />
                             </View>
                             <View style={{ flex: 1 }}>
-                              <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: -0.2 }}>Deep Work</Text>
+                              <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: -0.2 }}>{tr('Deep Work')}</Text>
                               <Text style={{ color: theme.bg, fontSize: 10, fontWeight: '600', opacity: 0.6, marginTop: 1 }} numberOfLines={1}>
-                                {deepWorkSessions.length === 0 ? 'Focus session' : `${deepWorkSessions.length} kept`}
+                                {deepWorkSessions.length === 0 ? tr('Focus session') : tr('{count} kept', { count: deepWorkSessions.length })}
                               </Text>
                             </View>
                           </TouchableOpacity>
@@ -2166,9 +2166,9 @@ export default function TodoScreen() {
                               <Feather name="zap" size={12} color={theme.textMain} />
                             </View>
                             <View style={{ flex: 1 }}>
-                              <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '900', letterSpacing: -0.2 }}>ADHD Mode</Text>
+                              <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '900', letterSpacing: -0.2 }}>{tr('ADHD Mode')}</Text>
                               <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '600', marginTop: 1 }} numberOfLines={1}>
-                                {adhdPool.length} pending
+                                {tr('{count} pending', { count: adhdPool.length })}
                               </Text>
                             </View>
                           </TouchableOpacity>
@@ -2195,7 +2195,7 @@ export default function TodoScreen() {
             <KeyboardStickyView offset={{ closed: 0, opened: measuredTabBarH || tabBarHeight }}>
               <View style={{ paddingHorizontal: 20, paddingVertical: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.bg, borderRadius: 16, paddingHorizontal: 16, borderWidth: 1, borderColor: theme.border }}>
-                  <TextInput style={[{ flex: 1, color: theme.textMain, fontSize: 15, paddingVertical: 16, fontWeight: '600' }, persianSafeInputStyle, rtlInputStyle(quickTaskText)]} placeholder="Quick add to inbox..." placeholderTextColor={theme.textSub} value={quickTaskText} onChangeText={setQuickTaskText} onSubmitEditing={handleQuickAdd} returnKeyType="done" />
+                  <TextInput style={[{ flex: 1, color: theme.textMain, fontSize: 15, paddingVertical: 16, fontWeight: '600' }, persianSafeInputStyle, rtlInputStyle(quickTaskText)]} placeholder={tr('Quick add to inbox...')} placeholderTextColor={theme.textSub} value={quickTaskText} onChangeText={setQuickTaskText} onSubmitEditing={handleQuickAdd} returnKeyType="done" />
                     <TouchableOpacity onPress={handleQuickAdd} disabled={!quickTaskText} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ opacity: quickTaskText ? 1 : 0.3, padding: 8 }}>
                     <Feather name="arrow-up-circle" size={24} color={theme.textMain} />
                   </TouchableOpacity>
@@ -2224,9 +2224,9 @@ export default function TodoScreen() {
             >
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.border }}>
                 <Pressable hitSlop={15} onPress={() => projectModalRef.current?.dismiss()}>
-                  <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 15 }}>Cancel</Text>
+                  <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 15 }}>{tr('Cancel')}</Text>
                 </Pressable>
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingProjectId ? 'EDIT PROJECT' : 'NEW PROJECT'}</Text>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingProjectId ? tr('EDIT PROJECT') : tr('NEW PROJECT')}</Text>
                 <Pressable onPress={() => {
                   if (!newProjName.trim()) return;
                   Keyboard.dismiss();
@@ -2238,14 +2238,14 @@ export default function TodoScreen() {
                   }
                   projectModalRef.current?.dismiss();
                 }} style={{ backgroundColor: theme.textMain, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, opacity: newProjName.trim() ? 1 : 0.4 }}>
-                  <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{editingProjectId ? 'Save' : 'Create'}</Text>
+                  <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{editingProjectId ? tr('Save') : tr('Create')}</Text>
                 </Pressable>
               </View>
               <View style={{ paddingHorizontal: 20, paddingTop: 18 }}>
                 {/* Name first (most important). Colors below. Whitespace absorbs the keyboard — sheet itself stays locked by topInset. */}
-                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>NAME</Text>
-                <BottomSheetTextInput style={[{ backgroundColor: theme.surface, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, fontSize: 15, fontWeight: '700', marginBottom: 20, borderWidth: 1, borderColor: theme.border }, persianSafeInputStyle, rtlInputStyle(newProjName)]} placeholder="Project name..." placeholderTextColor={theme.textSub} value={newProjName} onChangeText={setNewProjName} />
-                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 10 }}>COLOR</Text>
+                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('NAME')}</Text>
+                <BottomSheetTextInput style={[{ backgroundColor: theme.surface, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, fontSize: 15, fontWeight: '700', marginBottom: 20, borderWidth: 1, borderColor: theme.border }, persianSafeInputStyle, rtlInputStyle(newProjName)]} placeholder={tr('Project name...')} placeholderTextColor={theme.textSub} value={newProjName} onChangeText={setNewProjName} />
+                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 10 }}>{tr('COLOR')}</Text>
                 <ColorPicker colors={PROJECT_PALETTE} value={newProjColor} onChange={setNewProjColor} rows={1} ringColor={theme.textMain} borderColor={theme.border} />
               </View>
             </BottomSheetModal>
@@ -2266,33 +2266,33 @@ export default function TodoScreen() {
                   {/* ── TOP BAR: Cancel | Commit ── */}
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: theme.bg }}>
                     <Pressable hitSlop={15} onPress={() => setTaskModalVisible(false)}>
-                      <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>Cancel</Text>
+                      <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Cancel')}</Text>
                     </Pressable>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingTask ? 'EDIT TASK' : 'NEW TASK'}</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingTask ? tr('EDIT TASK') : tr('NEW TASK')}</Text>
                     <Pressable onPress={handleSaveTaskFromSheet} style={{ backgroundColor: theme.textMain, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100 }}>
-                      <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>Commit</Text>
+                      <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{tr('Commit')}</Text>
                     </Pressable>
                   </View>
                   <KeyboardAwareScrollView bottomOffset={24} style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 18, paddingBottom: insets.bottom + 40, paddingHorizontal: 20 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
                 {/* ── HEAVY TIER — title + notes (content being written) ── */}
                 <View style={{ backgroundColor: theme.bg, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12, borderWidth: 1, borderColor: theme.border }}>
-                  <TextInput style={[{ fontSize: 18, fontWeight: '800', color: theme.textMain, padding: 0 }, persianSafeInputStyle, rtlInputStyle(txt)]} placeholder="Task name..." placeholderTextColor={theme.textSub} value={txt} onChangeText={t => { setTxt(t); if (err) setErr(''); }} />
+                  <TextInput style={[{ fontSize: 18, fontWeight: '800', color: theme.textMain, padding: 0 }, persianSafeInputStyle, rtlInputStyle(txt)]} placeholder={tr('Task name...')} placeholderTextColor={theme.textSub} value={txt} onChangeText={t => { setTxt(t); if (err) setErr(''); }} />
                 </View>
                 <View style={{ backgroundColor: theme.bg, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 26, borderWidth: 1, borderColor: theme.border, minHeight: 72 }}>
-                  <TextInput style={[{ fontSize: 14, fontWeight: '500', color: theme.textMain, padding: 0, textAlignVertical: 'top', lineHeight: 20 }, persianSafeInputStyle, rtlInputStyle(notes)]} placeholder="Add details or notes..." placeholderTextColor={theme.textSub} multiline value={notes} onChangeText={setNotes} />
+                  <TextInput style={[{ fontSize: 14, fontWeight: '500', color: theme.textMain, padding: 0, textAlignVertical: 'top', lineHeight: 20 }, persianSafeInputStyle, rtlInputStyle(notes)]} placeholder={tr('Add details or notes...')} placeholderTextColor={theme.textSub} multiline value={notes} onChangeText={setNotes} />
                 </View>
 
                 {/* ── QUICK TIER — priority, color, project (tight, visual pickers, 9pt labels) ── */}
-                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>PRIORITY</Text>
+                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('PRIORITY')}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
                   {(['Low', 'Medium', 'High'] as Priority[]).map(p => (
                     <TouchableOpacity key={p} onPress={() => setPriority(p)} style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: theme.bg, borderWidth: 1, borderColor: priority === p ? theme.textMain : theme.border, alignItems: 'center' }}>
-                      <Text style={{ color: priority === p ? theme.textMain : theme.textSub, fontSize: 12, fontWeight: '800' }}>{p}</Text>
+                      <Text style={{ color: priority === p ? theme.textMain : theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr(p)}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
 
-                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>COLOR</Text>
+                <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('COLOR')}</Text>
                 <ColorPicker colors={PALETTE} value={color} onChange={setColor} ringColor={theme.textMain} borderColor={theme.border} style={{ marginBottom: 14 }} />
 
                 {/* PROJECT picker — gated on the PROJECTS unlock (8 total
@@ -2305,7 +2305,7 @@ export default function TodoScreen() {
                 {projectsUnlocked && activeProjects.length > 0 ? (
                   <Animated.View entering={projectsIsNew ? FadeIn.duration(300) : undefined} style={{ marginBottom: 26 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3 }}>PROJECT</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3 }}>{tr('PROJECT')}</Text>
                       {projectsIsNew ? (
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 6 }} />
                       ) : null}
@@ -2313,7 +2313,7 @@ export default function TodoScreen() {
                     <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                       <TouchableOpacity onPress={() => { markDotSeen(FEATURE_IDS.PROJECTS); setProjectId(undefined); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: !projectId ? theme.textMain : theme.bg, borderWidth: 1, borderColor: !projectId ? theme.textMain : theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: !projectId ? theme.bg : theme.textSub }} />
-                        <Text style={{ color: !projectId ? theme.bg : theme.textSub, fontSize: 12, fontWeight: '800' }}>Inbox</Text>
+                        <Text style={{ color: !projectId ? theme.bg : theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr('Inbox')}</Text>
                       </TouchableOpacity>
                       {activeProjects.map((p: Project) => (
                         <TouchableOpacity key={p.id} onPress={() => { markDotSeen(FEATURE_IDS.PROJECTS); setProjectId(p.id); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: projectId === p.id ? p.color : theme.bg, borderWidth: 1, borderColor: projectId === p.id ? p.color : theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -2326,9 +2326,9 @@ export default function TodoScreen() {
                 ) : <View style={{ marginBottom: 14 }} />}
 
                 {/* ── DEFERRED TIER — schedule, repeat, subtasks (spacious, 10pt labels) ── */}
-                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>SCHEDULE</Text>
+                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>{tr('SCHEDULE')}</Text>
                 <TouchableOpacity onPress={() => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setCalOpen(!calOpen); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', marginBottom: 24 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Feather name="calendar" size={16} color={calOpen ? theme.accent : theme.textSub} /><Text style={{ color: calOpen ? theme.accent : theme.textSub, fontSize: 14, fontWeight: '800' }}>{calOpen ? 'Hide Schedule' : 'Set Start Date, Deadline & Reminders'}</Text></View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Feather name="calendar" size={16} color={calOpen ? theme.accent : theme.textSub} /><Text style={{ color: calOpen ? theme.accent : theme.textSub, fontSize: 14, fontWeight: '800' }}>{calOpen ? tr('Hide Schedule') : tr('Set Start Date, Deadline & Reminders')}</Text></View>
                   <Feather name={calOpen ? "chevron-up" : "chevron-down"} size={16} color={calOpen ? theme.accent : theme.textSub} />
                 </TouchableOpacity>
 
@@ -2337,10 +2337,10 @@ export default function TodoScreen() {
                     {/* Start / Due tab switch */}
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
                       <TouchableOpacity onPress={() => setDateTab('start')} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', backgroundColor: dateTab === 'start' ? theme.textMain : theme.surface, borderWidth: 1, borderColor: dateTab === 'start' ? theme.textMain : theme.border }}>
-                        <Text style={{ color: dateTab === 'start' ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>START{startDate ? ` · ${formatDisplayDate(startDate, calendarType)}` : ''}</Text>
+                        <Text style={{ color: dateTab === 'start' ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{startDate ? tr('START · {date}', { date: formatDisplayDate(startDate, calendarType) }) : tr('START')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => setDateTab('due')} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', backgroundColor: dateTab === 'due' ? theme.textMain : theme.surface, borderWidth: 1, borderColor: dateTab === 'due' ? theme.textMain : theme.border }}>
-                        <Text style={{ color: dateTab === 'due' ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>DUE{deadlineDate ? ` · ${formatDisplayDate(deadlineDate, calendarType)}` : ''}</Text>
+                        <Text style={{ color: dateTab === 'due' ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{deadlineDate ? tr('DUE · {date}', { date: formatDisplayDate(deadlineDate, calendarType) }) : tr('DUE')}</Text>
                       </TouchableOpacity>
                     </View>
 
@@ -2350,13 +2350,13 @@ export default function TodoScreen() {
                           setStartDate(s);
                           if (s && deadlineDate && deadlineDate < s) {
                             setDeadlineDate(''); setDeadlineTime(''); setHasReminder(false); setReminderTime('');
-                            flashScheduleNotice('Deadline cleared — it was before the new start date.');
+                            flashScheduleNotice(tr('Deadline cleared — it was before the new start date.'));
                           }
                         }} theme={theme} calSystem={calendarType} />
                         {startDate ? (
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-                            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', opacity: 0.7 }}>Hidden from feed until this date</Text>
-                            <TouchableOpacity onPress={() => setStartDate('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={{ color: theme.danger, fontSize: 12, fontWeight: '800' }}>Clear Start</Text></TouchableOpacity>
+                            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', opacity: 0.7 }}>{tr('Hidden from feed until this date')}</Text>
+                            <TouchableOpacity onPress={() => setStartDate('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={{ color: theme.danger, fontSize: 12, fontWeight: '800' }}>{tr('Clear Start')}</Text></TouchableOpacity>
                           </View>
                         ) : null}
                       </>
@@ -2365,27 +2365,27 @@ export default function TodoScreen() {
                         <CalendarPicker value={deadlineDate} onChange={setDeadlineDate} theme={theme} calSystem={calendarType} minDate={startDate || undefined} />
                         {deadlineDate ? (
                           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 }}>
-                            <TouchableOpacity onPress={() => { setDeadlineDate(''); setDeadlineTime(''); setHasReminder(false); setReminderTime(''); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={{ color: theme.danger, fontSize: 12, fontWeight: '800' }}>Clear Deadline</Text></TouchableOpacity>
+                            <TouchableOpacity onPress={() => { setDeadlineDate(''); setDeadlineTime(''); setHasReminder(false); setReminderTime(''); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={{ color: theme.danger, fontSize: 12, fontWeight: '800' }}>{tr('Clear Deadline')}</Text></TouchableOpacity>
                           </View>
                         ) : null}
                         <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                          <TextInput style={{ flex: 1, backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder="Due time (HH:MM)" placeholderTextColor={theme.textSub} value={deadlineTime} onChangeText={(t) => handleTimeChange(t, setDeadlineTime)} onBlur={() => handleTimeBlur(deadlineTime, setDeadlineTime)} keyboardType="numeric" />
+                          <TextInput style={{ flex: 1, backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Due time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(deadlineTime)} onChangeText={(t) => handleTimeChange(t, setDeadlineTime)} onBlur={() => handleTimeBlur(deadlineTime, setDeadlineTime)} keyboardType="numeric" />
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingHorizontal: 4 }}>
-                          <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>Remind Me</Text>
+                          <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Remind Me')}</Text>
                           <Switch value={hasReminder} onValueChange={setHasReminder} trackColor={{ true: theme.textMain }} thumbColor="#FFF" />
                         </View>
                         {hasReminder ? (
                           <View style={{ marginTop: 12 }}>
-                            <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>WHEN</Text>
+                            <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('WHEN')}</Text>
                             <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-                              {([{ v: 0, l: 'Same day' }, { v: 1, l: '1 day before' }, { v: 2, l: '2 days before' }, { v: 7, l: '1 week before' }]).map(o => (
+                              {([{ v: 0, l: tr('Same day') }, { v: 1, l: tr('1 day before') }, { v: 2, l: tr('2 days before') }, { v: 7, l: tr('1 week before') }]).map(o => (
                                 <TouchableOpacity key={o.v} onPress={() => setReminderOffsetDays(o.v)} style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: reminderOffsetDays === o.v ? theme.textMain : theme.surface, borderWidth: 1, borderColor: reminderOffsetDays === o.v ? theme.textMain : theme.border }}>
                                   <Text style={{ color: reminderOffsetDays === o.v ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 11 }}>{o.l}</Text>
                                 </TouchableOpacity>
                               ))}
                             </View>
-                            <TextInput style={{ backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder="Alert time (HH:MM)" placeholderTextColor={theme.textSub} value={reminderTime} onChangeText={(t) => handleTimeChange(t, setReminderTime)} onBlur={() => handleTimeBlur(reminderTime, setReminderTime)} keyboardType="numeric" />
+                            <TextInput style={{ backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Alert time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(reminderTime)} onChangeText={(t) => handleTimeChange(t, setReminderTime)} onBlur={() => handleTimeBlur(reminderTime, setReminderTime)} keyboardType="numeric" />
                           </View>
                         ) : null}
                       </>
@@ -2409,7 +2409,7 @@ export default function TodoScreen() {
                 {promiseUnlocked ? (
                   <Animated.View entering={promiseIsNew ? FadeIn.duration(300) : undefined}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>PROMISE</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('PROMISE')}</Text>
                       {promiseIsNew ? (
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 8 }} />
                       ) : null}
@@ -2422,18 +2422,18 @@ export default function TodoScreen() {
                       <Feather name={promised ? 'shield' : 'shield-off'} size={18} color={promised ? color : theme.textSub} />
                       <View style={{ flex: 1 }}>
                         <Text style={{ color: promised ? theme.textMain : theme.textSub, fontSize: 14, fontWeight: '900', letterSpacing: -0.2 }}>
-                          {promised ? 'Promised' : 'Promise this?'}
+                          {promised ? tr('Promised') : tr('Promise this?')}
                         </Text>
                         <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 3, opacity: 0.8 }}>
                           {promised
-                            ? (deadlineDate ? 'Kept by deadline = mark. Missed = scar.' : 'Set a deadline to lock the promise in.')
-                            : 'Track it on your record. No pressure.'}
+                            ? (deadlineDate ? tr('Kept by deadline = mark. Missed = scar.') : tr('Set a deadline to lock the promise in.'))
+                            : tr('Track it on your record. No pressure.')}
                         </Text>
                       </View>
                       <Switch value={promised} onValueChange={(v) => { markDotSeen(FEATURE_IDS.PROMISE); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPromised(v); }} trackColor={{ true: color }} thumbColor="#FFF" />
                     </TouchableOpacity>
                     {promiseDeadlineErr ? (
-                      <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '800', marginTop: -16, marginBottom: 20, paddingHorizontal: 2, lineHeight: 17 }}>A promise needs a deadline — set one above, or turn off Promise.</Text>
+                      <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '800', marginTop: -16, marginBottom: 20, paddingHorizontal: 2, lineHeight: 17 }}>{tr('A promise needs a deadline — set one above, or turn off Promise.')}</Text>
                     ) : null}
                   </Animated.View>
                 ) : null}
@@ -2446,7 +2446,7 @@ export default function TodoScreen() {
                 {recurringUnlocked ? (
                   <Animated.View entering={recurringIsNew ? FadeIn.duration(300) : undefined}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>REPEAT ROUTINE</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('REPEAT ROUTINE')}</Text>
                       {recurringIsNew ? (
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 8 }} />
                       ) : null}
@@ -2454,7 +2454,7 @@ export default function TodoScreen() {
                     <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 24 }}>
                       {REPEAT_OPTIONS.map(rt => (
                         <TouchableOpacity key={rt} onPress={() => { markDotSeen(FEATURE_IDS.RECURRING); setRecurType(rt); if (rt !== 'weekly' && rt !== 'custom') setRecurDays([]); if (rt !== 'monthly') setRecurDayOfMonth(undefined); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: theme.bg, borderWidth: 1, borderColor: recurType === rt ? theme.textMain : theme.border }}>
-                          <Text style={{ color: recurType === rt ? theme.textMain : theme.textSub, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' }}>{rt}</Text>
+                          <Text style={{ color: recurType === rt ? theme.textMain : theme.textSub, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' }}>{tr(rt)}</Text>
                         </TouchableOpacity>
                       ))}
                     </GHScrollView>
@@ -2465,7 +2465,7 @@ export default function TodoScreen() {
                           const isSel = recurDays.includes(d);
                           return (
                             <TouchableOpacity key={d} onPress={() => { if (recurType === 'custom') { setRecurDays(p => isSel ? p.filter(x => x !== d) : [...p, d]); } else { setRecurDays([d]); } }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: theme.bg, borderWidth: 1, borderColor: isSel ? theme.textMain : theme.border }}>
-                              <Text style={{ color: isSel ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 11 }}>{d}</Text>
+                              <Text style={{ color: isSel ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 11 }}>{WEEKDAYS_SHORT[JS_DAY_SHORT.indexOf(d)]}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -2474,7 +2474,7 @@ export default function TodoScreen() {
 
                     {recurType === 'monthly' ? (
                       <View style={{ marginBottom: 24 }}>
-                        <TextInput style={{ backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder="Day of the month (1-31)" placeholderTextColor={theme.textSub} keyboardType="numeric" value={recurDayOfMonth?.toString() || ''} onChangeText={t => { let val = parseInt(t.replace(/[^0-9]/g, '')); if (val > 31) val = 31; if (val < 1) val = 1; setRecurDayOfMonth(isNaN(val) ? undefined : val); }} />
+                        <TextInput style={{ backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Day of the month (1-31)')} placeholderTextColor={theme.textSub} keyboardType="numeric" value={num(recurDayOfMonth)} onChangeText={t => { let val = parseInt(toLatinDigits(t).replace(/[^0-9]/g, '')); if (val > 31) val = 31; if (val < 1) val = 1; setRecurDayOfMonth(isNaN(val) ? undefined : val); }} />
                       </View>
                     ) : null}
                   </Animated.View>
@@ -2502,13 +2502,11 @@ export default function TodoScreen() {
                   // date if the parse fails defensively.
                   const [yy, mm, dd] = next.split('-').map(Number);
                   const d = new Date(yy, (mm || 1) - 1, dd || 1);
-                  const dayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
-                  const monthName = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
-                  const label = isNaN(d.getTime()) ? next : `${dayName}, ${monthName} ${d.getDate()}`;
+                  const label = isNaN(d.getTime()) ? next : withWeekday(WEEKDAYS_SHORT[d.getDay()], gregorianDate(d));
                   return (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 24, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.bg, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
                       <Feather name="calendar" size={13} color={theme.textSub} />
-                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>NEXT</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{tr('NEXT')}</Text>
                       <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700' }}>{label}</Text>
                     </View>
                   );
@@ -2521,19 +2519,19 @@ export default function TodoScreen() {
                 {subtasksUnlocked ? (
                   <Animated.View entering={subtasksIsNew ? FadeIn.duration(300) : undefined}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>SUB-TASKS</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('SUB-TASKS')}</Text>
                       {subtasksIsNew ? (
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 8 }} />
                       ) : null}
                     </View>
                     {subTasks.map((s, i) => (
                       <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
-                        <TextInput style={[{ flex: 1, backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 14 }, persianSafeInputStyle, rtlInputStyle(s.text)]} value={s.text} onChangeText={t => { markDotSeen(FEATURE_IDS.SUBTASKS); setSubTasks(prev => prev.map((x, j) => j === i ? { ...x, text: t } : x)); }} placeholder="Step..." placeholderTextColor={theme.textSub} />
+                        <TextInput style={[{ flex: 1, backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 14 }, persianSafeInputStyle, rtlInputStyle(s.text)]} value={s.text} onChangeText={t => { markDotSeen(FEATURE_IDS.SUBTASKS); setSubTasks(prev => prev.map((x, j) => j === i ? { ...x, text: t } : x)); }} placeholder={tr('Step...')} placeholderTextColor={theme.textSub} />
                         <TouchableOpacity onPress={() => setSubTasks(p => p.filter(x => x.id !== s.id))} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 4 }}><Feather name="x" size={16} color={theme.danger} /></TouchableOpacity>
                       </View>
                     ))}
                     <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TextInput style={[{ flex: 1, backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 14 }, persianSafeInputStyle, rtlInputStyle(newSubTxt)]} placeholder="Add step..." placeholderTextColor={theme.textSub} value={newSubTxt} onChangeText={(t) => { markDotSeen(FEATURE_IDS.SUBTASKS); setNewSubTxt(t); }} onSubmitEditing={() => { if (newSubTxt.trim()) { setSubTasks(p => [...p, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }]); setNewSubTxt(''); } }} returnKeyType="done" />
+                      <TextInput style={[{ flex: 1, backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 14 }, persianSafeInputStyle, rtlInputStyle(newSubTxt)]} placeholder={tr('Add step...')} placeholderTextColor={theme.textSub} value={newSubTxt} onChangeText={(t) => { markDotSeen(FEATURE_IDS.SUBTASKS); setNewSubTxt(t); }} onSubmitEditing={() => { if (newSubTxt.trim()) { setSubTasks(p => [...p, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }]); setNewSubTxt(''); } }} returnKeyType="done" />
                       <TouchableOpacity onPress={() => { markDotSeen(FEATURE_IDS.SUBTASKS); if (newSubTxt.trim()) { setSubTasks(p => [...p, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }]); setNewSubTxt(''); } }} style={{ backgroundColor: theme.textMain, borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' }}><Feather name="plus" size={16} color={theme.bg} /></TouchableOpacity>
                     </View>
                   </Animated.View>
@@ -2548,10 +2546,10 @@ export default function TodoScreen() {
             {/* STORAGE SHEET */}
             <BottomSheetModal ref={storageSheetRef} snapPoints={['100%']} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
               <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>Storage.</Text>
+                <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Storage.')}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
                   {storageTab === 'trash' && trashTasks.length > 0 && (
-                    <TouchableOpacity onPress={purgeAllTrash} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.danger, fontWeight: '800', fontSize: 14 }}>Purge all</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={purgeAllTrash} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.danger, fontWeight: '800', fontSize: 14 }}>{tr('Purge all')}</Text></TouchableOpacity>
                   )}
                   <TouchableOpacity onPress={() => storageSheetRef.current?.dismiss()} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={24} color={theme.textMain} /></TouchableOpacity>
                 </View>
@@ -2560,22 +2558,22 @@ export default function TodoScreen() {
                 <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
                   {(['trash', 'archived', 'projects'] as const).map(t => (
                     <TouchableOpacity key={t} onPress={() => setStorageTab(t)} style={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, backgroundColor: storageTab === t ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border }}>
-                      <Text style={{ color: storageTab === t ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13, textTransform: 'capitalize' }}>{t}</Text>
+                      <Text style={{ color: storageTab === t ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13, textTransform: 'capitalize' }}>{tr(t)}</Text>
                     </TouchableOpacity>
                   ))}
                 </GHScrollView>
               </View>
               <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-                {storageTab === 'trash' && trashTasks.length === 0 ? <EmptyArt icon="trash" message="Trash is empty. Your deleted tasks will appear here." theme={theme} /> : null}
-                {storageTab === 'archived' && archivedTasks.length === 0 ? <EmptyArt icon="archive" message="Archive is empty. Tasks you tuck away for later will live here." theme={theme} /> : null}
-                {storageTab === 'projects' && archivedProjects.length === 0 ? <EmptyArt icon="folder" message="No archived projects yet. Completed ones will rest here." theme={theme} /> : null}
+                {storageTab === 'trash' && trashTasks.length === 0 ? <EmptyArt icon="trash" message={tr('Trash is empty. Your deleted tasks will appear here.')} theme={theme} /> : null}
+                {storageTab === 'archived' && archivedTasks.length === 0 ? <EmptyArt icon="archive" message={tr('Archive is empty. Tasks you tuck away for later will live here.')} theme={theme} /> : null}
+                {storageTab === 'projects' && archivedProjects.length === 0 ? <EmptyArt icon="folder" message={tr('No archived projects yet. Completed ones will rest here.')} theme={theme} /> : null}
 
                 {(storageTab === 'trash' ? trashTasks : storageTab === 'archived' ? archivedTasks : []).map((t: Task) => (
                   <View key={t.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center' }}>
                     <View style={{ flex: 1 }}><Text style={[{ color: theme.textSub, fontSize: 15, fontWeight: '700', textDecorationLine: t.completed ? 'line-through' : 'none' }, rtlTextStyle(t.text)]}>{t.text}</Text></View>
                     <View style={{ flexDirection: 'row', gap: 12 }}>
                       <TouchableOpacity onPress={() => setTasks(useAppStore.getState().tasks.map(x => x.id === t.id ? { ...x, status: undefined } : x))} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="refresh-ccw" size={16} color={theme.success} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => setConfirmDialog({ visible: true, title: storageTab === 'archived' ? 'Delete Archived Task' : 'Purge Task', message: "Are you sure? This cannot be undone.", destructiveLabel: "Purge Forever", onConfirm: () => { setTasks(useAppStore.getState().tasks.filter(x => x.id !== t.id)); setConfirmDialog(null); } })} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="x" size={16} color={theme.danger} /></TouchableOpacity>
+                      <TouchableOpacity onPress={() => setConfirmDialog({ visible: true, title: storageTab === 'archived' ? tr('Delete Archived Task') : tr('Purge Task'), message: tr('Are you sure? This cannot be undone.'), destructiveLabel: tr('Purge Forever'), onConfirm: () => { setTasks(useAppStore.getState().tasks.filter(x => x.id !== t.id)); setConfirmDialog(null); } })} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="x" size={16} color={theme.danger} /></TouchableOpacity>
                     </View>
                   </View>
                 ))}
@@ -2615,7 +2613,7 @@ export default function TodoScreen() {
                           <View style={{ flex: 1 }}>
                             <Text style={[{ color: theme.textMain, fontSize: 16, fontWeight: '800' }, rtlTextStyle(p.name)]}>{p.name}</Text>
                             <Text style={{ color: isComplete ? theme.success : theme.textSub, fontSize: 11, fontWeight: '700', marginTop: 3, opacity: 0.9 }}>
-                              {isComplete ? `Completed · ${totalCount} done` : totalCount === 0 ? 'Empty project' : `Pending · ${pendingCount} unfinished`}
+                              {isComplete ? tr('Completed · {totalCount} done', { totalCount }) : totalCount === 0 ? tr('Empty project') : tr('Pending · {pendingCount} unfinished', { pendingCount })}
                             </Text>
                           </View>
                           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
@@ -2623,7 +2621,7 @@ export default function TodoScreen() {
                               <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={theme.textSub} />
                             ) : null}
                             <TouchableOpacity onPress={() => addOrUpdateProject({ ...p, status: undefined })} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="refresh-ccw" size={16} color={theme.success} /></TouchableOpacity>
-                            <TouchableOpacity onPress={() => setConfirmDialog({ visible: true, title: 'Delete Project', message: "Deleting this project will permanently erase it and send all contained tasks to the Trash.", destructiveLabel: "Purge Forever", onConfirm: () => { deleteProject(p.id); setTasks(useAppStore.getState().tasks.map(t => t.projectId === p.id ? { ...t, projectId: undefined } : t)); setConfirmDialog(null); } })} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="x" size={16} color={theme.danger} /></TouchableOpacity>
+                            <TouchableOpacity onPress={() => setConfirmDialog({ visible: true, title: tr('Delete Project'), message: tr('Deleting this project will permanently erase it and send all contained tasks to the Trash.'), destructiveLabel: tr('Purge Forever'), onConfirm: () => { deleteProject(p.id); setTasks(useAppStore.getState().tasks.map(t => t.projectId === p.id ? { ...t, projectId: undefined } : t)); setConfirmDialog(null); } })} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="x" size={16} color={theme.danger} /></TouchableOpacity>
                           </View>
                         </TouchableOpacity>
                         {expanded && childTasks.length > 0 ? (
@@ -2635,7 +2633,7 @@ export default function TodoScreen() {
                                   numberOfLines={1}
                                   style={[{ flex: 1, color: theme.textSub, fontSize: 13, fontWeight: '600', textDecorationLine: t.completed ? 'line-through' : 'none' }, rtlTextStyle(t.text)]}
                                 >
-                                  {t.text || '(empty)'}
+                                  {t.text || tr('(empty)')}
                                 </Text>
                               </View>
                             ))}
@@ -2648,11 +2646,11 @@ export default function TodoScreen() {
                   return (
                     <>
                       {showLabels && pending.length > 0 ? (
-                        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10, marginLeft: 4 }}>PENDING · {pending.length}</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10, marginLeft: 4 }}>{tr('PENDING · {count}', { count: pending.length })}</Text>
                       ) : null}
                       {pending.map(renderFolder)}
                       {showLabels && completed.length > 0 ? (
-                        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10, marginTop: 12, marginLeft: 4 }}>COMPLETED · {completed.length}</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10, marginTop: 12, marginLeft: 4 }}>{tr('COMPLETED · {count}', { count: completed.length })}</Text>
                       ) : null}
                       {completed.map(renderFolder)}
                     </>
@@ -2692,15 +2690,15 @@ export default function TodoScreen() {
                         {isSeed ? (
                           <View style={{ marginTop: 14, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: hexToRgba('#10B981', 0.4), backgroundColor: hexToRgba('#10B981', 0.08), flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                             <Feather name="alert-circle" size={14} color="#10B981" />
-                            <Text style={{ color: '#10B981', fontWeight: '800', fontSize: 12, flex: 1 }}>Dormant {seedInfo?.daysDormant}d — take action or dissolve</Text>
+                            <Text style={{ color: '#10B981', fontWeight: '800', fontSize: 12, flex: 1 }}>{tr('Dormant {daysDormant}d — take action or dissolve', { daysDormant: seedInfo?.daysDormant })}</Text>
                           </View>
                         ) : (
                           <View style={{ marginTop: 14 }}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
                               <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 }}>
-                                {active.length} ACTIVE · {comp.length} DONE
+                                {tr('{count} ACTIVE · {count2} DONE', { count: active.length, count2: comp.length })}
                               </Text>
-                              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900' }}>{pct}%</Text>
+                              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900' }}>{percentText(pct)}</Text>
                             </View>
                             <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden' }}>
                               <View style={{ height: 3, width: `${pct}%`, backgroundColor: p.color, borderRadius: 2 }} />
@@ -2712,14 +2710,14 @@ export default function TodoScreen() {
                       {isComplete ? (
                         <TouchableOpacity onPress={() => { handleArchiveProject(p.id); projectFolderSheetRef.current?.dismiss(); }} style={{ backgroundColor: hexToRgba(theme.success, 0.15), borderWidth: 1, borderColor: theme.success, borderRadius: 16, padding: 16, alignItems: 'center', marginBottom: 20, flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
                           <Feather name="archive" size={18} color={theme.success} />
-                          <Text style={{ color: theme.success, fontWeight: '900', fontSize: 14 }}>Project Complete. Archive.</Text>
+                          <Text style={{ color: theme.success, fontWeight: '900', fontSize: 14 }}>{tr('Project Complete. Archive.')}</Text>
                         </TouchableOpacity>
                       ) : null}
 
                       {active.length === 0 && comp.length === 0 ? (
                         <View style={{ paddingVertical: 36, alignItems: 'center' }}>
                           <Feather name="folder" size={32} color={theme.border} />
-                          <Text style={{ color: theme.textSub, marginTop: 12, fontSize: 13, fontWeight: '700' }}>This project is empty</Text>
+                          <Text style={{ color: theme.textSub, marginTop: 12, fontSize: 13, fontWeight: '700' }}>{tr('This project is empty')}</Text>
                         </View>
                       ) : null}
 
@@ -2749,18 +2747,18 @@ export default function TodoScreen() {
                                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                                     <Feather name="calendar" size={10} color={urgency === 'overdue' ? theme.danger : theme.textSub} />
                                     <Text style={{ color: urgency === 'overdue' ? theme.danger : theme.textSub, fontSize: 11, fontWeight: '800' }}>
-                                      {formatDisplayDate(t.deadlineDate, calendarType)}{t.deadlineTime ? ` · ${t.deadlineTime}` : ''}
+                                      {formatDisplayDate(t.deadlineDate, calendarType)}{t.deadlineTime ? `${DOT}${num(t.deadlineTime)}` : ''}
                                     </Text>
                                   </View>
                                 ) : null}
                                 {t.priority === 'High' ? (
                                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                                     <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: theme.warning }} />
-                                    <Text style={{ color: theme.warning, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 }}>HIGH</Text>
+                                    <Text style={{ color: theme.warning, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 }}>{tr('HIGH')}</Text>
                                   </View>
                                 ) : null}
                                 {subTotal > 0 ? (
-                                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>{subDone}/{subTotal}</Text>
+                                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>{ratio(subDone, subTotal)}</Text>
                                 ) : null}
                               </View>
                             ) : null}
@@ -2775,13 +2773,13 @@ export default function TodoScreen() {
                           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', marginTop: 4, marginBottom: 4 }}
                         >
                           <Feather name="plus" size={14} color={theme.textSub} />
-                          <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1.5 }}>ADD TASK</Text>
+                          <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1.5 }}>{tr('ADD TASK')}</Text>
                         </TouchableOpacity>
                       ) : null}
 
                       {comp.length > 0 ? (
                         <View style={{ marginTop: 24 }}>
-                          <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 12 }}>COMPLETED · {comp.length}</Text>
+                          <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 12 }}>{tr('COMPLETED · {count}', { count: comp.length })}</Text>
                           {comp.map((t: Task) => (
                             <TouchableOpacity key={t.id} onPress={() => handleCheck(t.id)} activeOpacity={0.7} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: theme.surface, borderRadius: 16, marginBottom: 10, opacity: 0.65, borderWidth: 1, borderColor: theme.border }}>
                               <View style={{ marginRight: 14 }}>
@@ -2797,11 +2795,11 @@ export default function TodoScreen() {
                       <View style={{ marginTop: 32, paddingTop: 20, borderTopWidth: 1, borderTopColor: theme.border, flexDirection: 'row', gap: 10 }}>
                         <TouchableOpacity onPress={() => { handleArchiveProject(p.id); projectFolderSheetRef.current?.dismiss(); }} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
                           <Feather name="archive" size={14} color={theme.textSub} />
-                          <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 13 }}>Archive</Text>
+                          <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 13 }}>{tr('Archive')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => { projectFolderSheetRef.current?.dismiss(); setTimeout(() => handleDeleteProject(p.id), 250); }} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: hexToRgba(theme.danger, 0.3), alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
                           <Feather name="trash-2" size={14} color={theme.danger} />
-                          <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 13 }}>Delete</Text>
+                          <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 13 }}>{tr('Delete')}</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -2852,7 +2850,7 @@ export default function TodoScreen() {
               <Animated.View style={[{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 24, paddingTop: 16, maxHeight: '88%' }, sheetBottomPadStyle]}>
                 <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 16 }} />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-                  <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -0.8 }}>Deep Work.</Text>
+                  <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -0.8 }}>{tr('Deep Work.')}</Text>
                   {deepWorkSessions.length > 0 ? (
                     <TouchableOpacity
                       onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDwHistoryExpanded(null); setDwHistoryVisible(true); }}
@@ -2860,20 +2858,20 @@ export default function TodoScreen() {
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}
                     >
                       <Feather name="clock" size={12} color={theme.textSub} />
-                      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800' }}>History · {deepWorkSessions.length}</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr('History · {count}', { count: deepWorkSessions.length })}</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginBottom: 22 }}>Pick a target. Pick a length. Begin.</Text>
+                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginBottom: 22 }}>{tr('Pick a target. Pick a length. Begin.')}</Text>
 
                 <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={{ paddingBottom: 8 }}>
-                  <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>TOWARD WHAT</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('TOWARD WHAT')}</Text>
                   <View style={{ flexDirection: 'row', gap: 6, marginBottom: 18, backgroundColor: isDarkMode ? '#111' : theme.bg, borderRadius: 12, padding: 4 }}>
                     {([
-                      { key: 'free' as DeepWorkIntent, label: 'Free' },
-                      { key: 'task' as DeepWorkIntent, label: 'Task' },
-                      { key: 'habit' as DeepWorkIntent, label: 'Habit' },
-                      { key: 'challenge' as DeepWorkIntent, label: 'Goal' },
+                      { key: 'free' as DeepWorkIntent, label: tr('Free') },
+                      { key: 'task' as DeepWorkIntent, label: tr('Task') },
+                      { key: 'habit' as DeepWorkIntent, label: tr('Habit') },
+                      { key: 'challenge' as DeepWorkIntent, label: tr('Goal') },
                     ]).map(opt => {
                       const active = dwIntent === opt.key;
                       return (
@@ -2893,7 +2891,7 @@ export default function TodoScreen() {
                       <TextInput
                         value={dwFreeLabel}
                         onChangeText={setDwFreeLabel}
-                        placeholder="What are you focusing on? (optional)"
+                        placeholder={tr('What are you focusing on? (optional)')}
                         placeholderTextColor={theme.textSub}
                         style={{ backgroundColor: isDarkMode ? '#111' : theme.bg, color: theme.textMain, padding: 14, borderRadius: 12, fontSize: 15, fontWeight: '600' }}
                       />
@@ -2907,7 +2905,7 @@ export default function TodoScreen() {
                             rows = tasks
                               .filter(t => !t.completed && (t.status ?? 'active') === 'active')
                               .slice(0, 30)
-                              .map(t => ({ id: t.id, title: t.text, sub: t.deadlineDate || undefined, color: t.color }));
+                              .map(t => ({ id: t.id, title: t.text, sub: num(t.deadlineDate) || undefined, color: t.color }));
                           } else if (dwIntent === 'habit') {
                             rows = habits
                               .filter(h => h.status === 'active')
@@ -2915,10 +2913,10 @@ export default function TodoScreen() {
                           } else if (dwIntent === 'challenge') {
                             rows = challenges
                               .filter(c => c.deadState === 'active' || c.deadState === 'resurrected')
-                              .map(c => ({ id: c.id, title: c.title, sub: `${c.current}/${c.target} ${c.unit}`, color: c.color }));
+                              .map(c => ({ id: c.id, title: c.title, sub: `${ratio(c.current, c.target)} ${c.unit}`, color: c.color }));
                           }
                           if (rows.length === 0) {
-                            return <Text style={{ color: theme.textSub, fontSize: 13, fontStyle: 'italic', paddingVertical: 18, textAlign: 'center' }}>Nothing here yet.</Text>;
+                            return <Text style={{ color: theme.textSub, fontSize: 13, fontStyle: 'italic', paddingVertical: 18, textAlign: 'center' }}>{tr('Nothing here yet.')}</Text>;
                           }
                           return rows.map(row => {
                             const sel = dwTargetId === row.id;
@@ -2942,7 +2940,7 @@ export default function TodoScreen() {
                     </View>
                   )}
 
-                  <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>DURATION</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('DURATION')}</Text>
                   <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
                     {[15, 25, 45, 60, 90].map(min => {
                       const active = !dwOpenMode && !dwCustomMin && dwDurationMin === min;
@@ -2952,17 +2950,17 @@ export default function TodoScreen() {
                           onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDwOpenMode(false); setDwDurationMin(min); setDwCustomMin(''); }}
                           style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: active ? theme.textMain : (isDarkMode ? '#111' : theme.bg), alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border, opacity: dwOpenMode ? 0.4 : 1 }}
                         >
-                          <Text style={{ color: active ? theme.bg : theme.textMain, fontSize: 13, fontWeight: '900' }}>{min}m</Text>
+                          <Text style={{ color: active ? theme.bg : theme.textMain, fontSize: 13, fontWeight: '900' }}>{tr('{min}m', { min })}</Text>
                         </TouchableOpacity>
                       );
                     })}
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', opacity: dwOpenMode ? 0.4 : 1 }}>or custom</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', opacity: dwOpenMode ? 0.4 : 1 }}>{tr('or custom')}</Text>
                     <TextInput
-                      value={dwCustomMin}
-                      onChangeText={t => { setDwOpenMode(false); setDwCustomMin(t.replace(/[^0-9]/g, '').slice(0, 3)); }}
-                      placeholder="min"
+                      value={num(dwCustomMin)}
+                      onChangeText={t => { setDwOpenMode(false); setDwCustomMin(toLatinDigits(t).replace(/[^0-9]/g, '').slice(0, 3)); }}
+                      placeholder={tr('min')}
                       placeholderTextColor={theme.textSub}
                       keyboardType="number-pad"
                       editable={!dwOpenMode}
@@ -2977,8 +2975,8 @@ export default function TodoScreen() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <Text style={{ color: dwOpenMode ? theme.bg : theme.textMain, fontSize: 18, fontWeight: '900' }}>∞</Text>
                       <View>
-                        <Text style={{ color: dwOpenMode ? theme.bg : theme.textMain, fontSize: 13, fontWeight: '900' }}>Open · no limit</Text>
-                        <Text style={{ color: dwOpenMode ? theme.bg : theme.textSub, fontSize: 10, fontWeight: '600', opacity: dwOpenMode ? 0.7 : 1, marginTop: 2 }}>Stopwatch. End whenever.</Text>
+                        <Text style={{ color: dwOpenMode ? theme.bg : theme.textMain, fontSize: 13, fontWeight: '900' }}>{tr('Open · no limit')}</Text>
+                        <Text style={{ color: dwOpenMode ? theme.bg : theme.textSub, fontSize: 10, fontWeight: '600', opacity: dwOpenMode ? 0.7 : 1, marginTop: 2 }}>{tr('Stopwatch. End whenever.')}</Text>
                       </View>
                     </View>
                     <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: dwOpenMode ? theme.bg : theme.border, alignItems: 'center', justifyContent: 'center' }}>
@@ -2992,7 +2990,7 @@ export default function TodoScreen() {
                     activeOpacity={0.85}
                     style={{ paddingVertical: 17, borderRadius: 16, backgroundColor: theme.textMain, alignItems: 'center', opacity: dwIntent !== 'free' && !dwTargetId ? 0.4 : 1 }}
                   >
-                    <Text style={{ color: theme.bg, fontSize: 15, fontWeight: '900', letterSpacing: 0.3 }}>Begin Deep Work</Text>
+                    <Text style={{ color: theme.bg, fontSize: 15, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Begin Deep Work')}</Text>
                   </TouchableOpacity>
                 </ScrollView>
               </Animated.View>
@@ -3019,23 +3017,23 @@ export default function TodoScreen() {
                     <View style={{ flex: 1, justifyContent: 'space-between', paddingHorizontal: 32, paddingVertical: 24 }}>
                       <TouchableOpacity onPress={cancelDeepWork} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ alignSelf: 'flex-start' }}>
                         <Text style={{ color: isOpen ? '#888' : '#444', fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>
-                          {isOpen ? 'END SESSION' : 'END EARLY'}
+                          {isOpen ? tr('END SESSION') : tr('END EARLY')}
                         </Text>
                       </TouchableOpacity>
 
                       <View style={{ alignItems: 'center', gap: 32 }}>
                         <View style={{ alignItems: 'center' }}>
                           {isOpen ? (
-                            <Text style={{ color: '#666', fontSize: 10, fontWeight: '900', letterSpacing: 4, marginBottom: 14 }}>OPEN</Text>
+                            <Text style={{ color: '#666', fontSize: 10, fontWeight: '900', letterSpacing: 4, marginBottom: 14 }}>{tr('OPEN')}</Text>
                           ) : null}
                           <Text style={{ color: '#FFF', fontSize: showHours ? 72 : 88, fontWeight: '900', letterSpacing: -4, fontVariant: ['tabular-nums'] }}>
                             {showHours
-                              ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
-                              : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`}
+                              ? num(`${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`)
+                              : num(`${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`)}
                           </Text>
                         </View>
                         <View style={{ alignItems: 'center', gap: 6 }}>
-                          <Text style={{ color: '#444', fontSize: 10, fontWeight: '900', letterSpacing: 2 }}>TOWARD</Text>
+                          <Text style={{ color: '#444', fontSize: 10, fontWeight: '900', letterSpacing: 2 }}>{tr('TOWARD')}</Text>
                           <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '700', textAlign: 'center', maxWidth: 280 }} numberOfLines={2}>
                             {dwSession.targetTitle}
                           </Text>
@@ -3055,7 +3053,7 @@ export default function TodoScreen() {
 
                 {dwCelebrating && (
                   <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFF', opacity: 0.85, justifyContent: 'center', alignItems: 'center' }]}>
-                    <Text style={{ color: '#000', fontSize: 18, fontWeight: '900', letterSpacing: 4 }}>DEEP WORK COMPLETE</Text>
+                    <Text style={{ color: '#000', fontSize: 18, fontWeight: '900', letterSpacing: 4 }}>{tr('DEEP WORK COMPLETE')}</Text>
                   </View>
                 )}
               </SafeAreaView>
@@ -3069,9 +3067,9 @@ export default function TodoScreen() {
                 <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 24 }} />
                 {dwSession && (
                   <>
-                    <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10 }}>SESSION COMPLETE</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10 }}>{tr('SESSION COMPLETE')}</Text>
                     <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 6 }}>
-                      {Math.round(dwSession.durationMs / 60000)} minutes on
+                      {tr('{minutes} minutes on', { minutes: Math.round(dwSession.durationMs / 60000) })}
                     </Text>
                     <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: '700', marginBottom: linkedTarget ? 16 : 24 }} numberOfLines={2}>
                       {dwSession.targetTitle}
@@ -3100,12 +3098,12 @@ export default function TodoScreen() {
                   </TouchableOpacity>
                 ) : null}
 
-                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>HOW WAS IT?</Text>
+                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('HOW WAS IT?')}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 18 }}>
                   {([
-                    { r: 'rough' as DayRating, label: 'Off', color: '#F43F5E' },
-                    { r: 'ok' as DayRating, label: 'Steady', color: '#F59E0B' },
-                    { r: 'strong' as DayRating, label: 'Strong', color: '#10B981' },
+                    { r: 'rough' as DayRating, label: tr('rating|Off'), color: '#F43F5E' },
+                    { r: 'ok' as DayRating, label: tr('rating|Steady'), color: '#F59E0B' },
+                    { r: 'strong' as DayRating, label: tr('rating|Strong'), color: '#10B981' },
                   ]).map(({ r, label, color }) => {
                     const sel = dwReflectionRating === r;
                     return (
@@ -3122,11 +3120,11 @@ export default function TodoScreen() {
                   })}
                 </View>
 
-                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>THOUGHTS · OPTIONAL</Text>
+                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('THOUGHTS · OPTIONAL')}</Text>
                 <TextInput
                   value={dwReflectionText}
                   onChangeText={setDwReflectionText}
-                  placeholder="Anything worth remembering?"
+                  placeholder={tr('Anything worth remembering?')}
                   placeholderTextColor={theme.textSub}
                   multiline
                   style={{ backgroundColor: isDarkMode ? '#111' : theme.bg, color: theme.textMain, padding: 14, borderRadius: 12, minHeight: 64, fontSize: 14, fontWeight: '600', textAlignVertical: 'top', marginBottom: 22 }}
@@ -3137,13 +3135,13 @@ export default function TodoScreen() {
                     onPress={skipDeepWorkReflection}
                     style={{ flex: 1, paddingVertical: 16, borderRadius: 14, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
                   >
-                    <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>Skip this one</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Skip this one')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={saveDeepWorkReflection}
                     style={{ flex: 2, paddingVertical: 16, borderRadius: 14, backgroundColor: theme.textMain, alignItems: 'center' }}
                   >
-                    <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>Save session</Text>
+                    <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Save session')}</Text>
                   </TouchableOpacity>
                 </View>
               </Animated.View>
@@ -3161,15 +3159,15 @@ export default function TodoScreen() {
                   const totalMs = sorted.reduce((acc, s) => acc + s.durationMs, 0);
                   const totalH = Math.floor(totalMs / 3600000);
                   const totalM = Math.floor((totalMs % 3600000) / 60000);
-                  const totalLabel = totalH > 0 ? `${totalH}h ${totalM}m` : `${totalM}m`;
+                  const totalLabel = totalH > 0 ? tr('{totalH}h {totalM}m', { totalH, totalM }) : tr('{totalM}m', { totalM });
                   return (
                     <>
                       <View style={{ paddingHorizontal: 24, marginBottom: 18 }}>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                           <View>
-                            <Text style={{ color: theme.textMain, fontSize: 24, fontWeight: '900', letterSpacing: -0.6 }}>History</Text>
+                            <Text style={{ color: theme.textMain, fontSize: 24, fontWeight: '900', letterSpacing: -0.6 }}>{tr('History')}</Text>
                             <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 2 }}>
-                              {sorted.length} session{sorted.length === 1 ? '' : 's'} · {totalLabel} total
+                              {tr(sorted.length === 1 ? '{count} session · {totalLabel} total' : '{count} sessions · {totalLabel} total', { count: sorted.length, totalLabel })}
                             </Text>
                           </View>
                           <TouchableOpacity onPress={() => setDwHistoryVisible(false)} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
@@ -3182,7 +3180,7 @@ export default function TodoScreen() {
                         {sorted.length === 0 ? (
                           <View style={{ paddingVertical: 60, alignItems: 'center' }}>
                             <Feather name="clock" size={48} color={theme.textSub} style={{ opacity: 0.2, marginBottom: 14 }} />
-                            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>No sessions yet.</Text>
+                            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('No sessions yet.')}</Text>
                           </View>
                         ) : sorted.map(s => {
                           const expanded = dwHistoryExpanded === s.id;
@@ -3190,14 +3188,14 @@ export default function TodoScreen() {
                           const today = new Date(); today.setHours(0, 0, 0, 0);
                           const sd = new Date(s.startedAt); sd.setHours(0, 0, 0, 0);
                           const dayDiff = Math.round((today.getTime() - sd.getTime()) / 86400000);
-                          const dayLabel = dayDiff === 0 ? 'Today' : dayDiff === 1 ? 'Yesterday' : dayDiff < 7 ? `${dayDiff}d ago` : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                          const dayLabel = dayDiff === 0 ? tr('Today') : dayDiff === 1 ? tr('Yesterday') : dayDiff < 7 ? tr('{dayDiff}d ago', { dayDiff }) : IS_FA ? gregorianDate(d) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
                           const hh = String(d.getHours()).padStart(2, '0');
                           const mm = String(d.getMinutes()).padStart(2, '0');
                           const sessH = Math.floor(s.durationMs / 3600000);
                           const sessM = Math.floor((s.durationMs % 3600000) / 60000);
-                          const durLabel = sessH > 0 ? `${sessH}h ${sessM}m` : sessM > 0 ? `${sessM}m` : `${Math.max(1, Math.round(s.durationMs / 1000))}s`;
-                          const ratingMeta = s.rating === 'strong' ? { label: 'Strong', c: '#10B981' } : s.rating === 'ok' ? { label: 'Steady', c: '#F59E0B' } : s.rating === 'rough' ? { label: 'Off', c: '#F43F5E' } : null;
-                          const intentChip = s.intent === 'task' ? 'TASK' : s.intent === 'habit' ? 'HABIT' : s.intent === 'challenge' ? 'GOAL' : 'FREE';
+                          const durLabel = sessH > 0 ? tr('{sessH}h {sessM}m', { sessH, sessM }) : sessM > 0 ? tr('{sessM}m', { sessM }) : tr('{durationMs}s', { durationMs: Math.max(1, Math.round(s.durationMs / 1000)) });
+                          const ratingMeta = s.rating === 'strong' ? { label: tr('rating|Strong'), c: '#10B981' } : s.rating === 'ok' ? { label: tr('rating|Steady'), c: '#F59E0B' } : s.rating === 'rough' ? { label: tr('rating|Off'), c: '#F43F5E' } : null;
+                          const intentChip = s.intent === 'task' ? tr('TASK') : s.intent === 'habit' ? tr('HABIT') : s.intent === 'challenge' ? tr('GOAL') : tr('FREE');
                           return (
                             <TouchableOpacity
                               key={s.id}
@@ -3206,7 +3204,7 @@ export default function TodoScreen() {
                               style={{ marginBottom: 10, padding: 14, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}
                             >
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{dayLabel.toUpperCase()} · {hh}:{mm}</Text>
+                                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{dayLabel.toUpperCase()}{DOT}{num(`${hh}:${mm}`)}</Text>
                                 <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: hexToRgba(theme.textMain, 0.08) }}>
                                   <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1 }}>{intentChip}</Text>
                                 </View>
@@ -3219,7 +3217,7 @@ export default function TodoScreen() {
                                 ) : null}
                                 <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '900' }}>{durLabel}</Text>
                               </View>
-                              <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '700' }} numberOfLines={expanded ? undefined : 1}>{s.intentTargetTitle || 'Free focus'}</Text>
+                              <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '700' }} numberOfLines={expanded ? undefined : 1}>{s.intentTargetTitle || tr('Free focus')}</Text>
                               {expanded && s.reflection ? (
                                 <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '500', lineHeight: 19, marginTop: 10, fontStyle: 'italic' }}>&quot;{s.reflection}&quot;</Text>
                               ) : null}
@@ -3228,7 +3226,7 @@ export default function TodoScreen() {
                                   <TouchableOpacity
                                     onPress={() => {
                                       setConfirmDialog({
-                                        visible: true, title: 'Delete this session?', message: 'It will be removed from your history permanently.', destructiveLabel: 'Delete',
+                                        visible: true, title: tr('Delete this session?'), message: tr('It will be removed from your history permanently.'), destructiveLabel: tr('Delete'),
                                         onConfirm: () => {
                                           deleteDeepWorkSession(s.id);
                                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -3240,7 +3238,7 @@ export default function TodoScreen() {
                                     style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: hexToRgba(theme.danger || '#F43F5E', 0.3) }}
                                   >
                                     <Feather name="trash-2" size={12} color={theme.danger || '#F43F5E'} />
-                                    <Text style={{ color: theme.danger || '#F43F5E', fontSize: 12, fontWeight: '800' }}>Delete</Text>
+                                    <Text style={{ color: theme.danger || '#F43F5E', fontSize: 12, fontWeight: '800' }}>{tr('Delete')}</Text>
                                   </TouchableOpacity>
                                 </View>
                               ) : null}
@@ -3266,8 +3264,8 @@ export default function TodoScreen() {
                 <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>Add to today</Text>
-                      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>Tap a task to pull it forward.</Text>
+                      <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Add to today')}</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>{tr('Tap a task to pull it forward.')}</Text>
                     </View>
                     <TouchableOpacity onPress={() => setPickFromInboxVisible(false)} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
                       <Feather name="x" size={22} color={theme.textSub} />
@@ -3277,7 +3275,7 @@ export default function TodoScreen() {
                 <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
                   {activeInbox.length === 0 ? (
                     <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Inbox is empty.</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Inbox is empty.')}</Text>
                     </View>
                   ) : activeInbox.map(t => {
                     const u = getUrgency(t);
@@ -3293,11 +3291,11 @@ export default function TodoScreen() {
                         <Text style={[{ flex: 1, color: theme.textMain, fontSize: 14, fontWeight: '700' }, rtlTextStyle(t.text)]} numberOfLines={1}>{t.text}</Text>
                         {urgentChipColor ? (
                           <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: hexToRgba(urgentChipColor, 0.12) }}>
-                            <Text style={{ color: urgentChipColor, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{u === 'overdue' ? 'OVERDUE' : u === 'critical' ? 'CRITICAL' : u.toUpperCase()}</Text>
+                            <Text style={{ color: urgentChipColor, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{u === 'overdue' ? tr('OVERDUE') : u === 'critical' ? tr('CRITICAL') : tr(u).toUpperCase()}</Text>
                           </View>
                         ) : t.priority === 'High' ? (
                           <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: theme.border }}>
-                            <Text style={{ color: theme.warning, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>HIGH</Text>
+                            <Text style={{ color: theme.warning, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{tr('HIGH')}</Text>
                           </View>
                         ) : null}
                       </TouchableOpacity>
@@ -3319,17 +3317,17 @@ export default function TodoScreen() {
                   <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: hexToRgba(promiseCheckTask.color, 0.15), justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
                     <Feather name="shield" size={24} color={promiseCheckTask.color} />
                   </View>
-                  <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>PROMISE · DEADLINE PASSED</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('PROMISE · DEADLINE PASSED')}</Text>
                   <Text style={[{ color: theme.textMain, fontSize: 19, fontWeight: '900', marginBottom: 10 }, rtlTextStyle(promiseCheckTask.text)]} numberOfLines={3}>{promiseCheckTask.text}</Text>
-                  <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 21, marginBottom: 22 }}>Did you complete this? You might have finished it and forgotten to check it off.</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 21, marginBottom: 22 }}>{tr('Did you complete this? You might have finished it and forgotten to check it off.')}</Text>
                   <TouchableOpacity onPress={() => handleCheck(promiseCheckTask.id)} style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.success, marginBottom: 10 }}>
-                    <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>Yes — I completed it</Text>
+                    <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{tr('Yes — I completed it')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => breakPromise(promiseCheckTask)} style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 6 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>No — I didn&apos;t</Text>
+                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr("No — I didn't")}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => setPromiseCheckOpen(false)} style={{ paddingVertical: 10, alignItems: 'center' }}>
-                    <Text style={{ color: theme.textSub, fontWeight: '700', fontSize: 13 }}>Ask me later</Text>
+                    <Text style={{ color: theme.textSub, fontWeight: '700', fontSize: 13 }}>{tr('Ask me later')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -3347,12 +3345,12 @@ export default function TodoScreen() {
               <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setRestTarget(null)} />
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 16) + 16, paddingHorizontal: 24 }}>
                 <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 16 }} />
-                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 8 }}>REST UNTIL</Text>
+                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 8 }}>{tr('REST UNTIL')}</Text>
                 <Text style={[{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.5, marginBottom: 6 }, rtlTextStyle(restTarget?.text)]} numberOfLines={2}>
                   {restTarget?.text}
                 </Text>
                 <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginBottom: 22 }}>
-                  Snooze the task. It&apos;ll come back into view on the date you pick.
+                  {tr("Snooze the task. It'll come back into view on the date you pick.")}
                 </Text>
 
                 {(() => {
@@ -3365,9 +3363,9 @@ export default function TodoScreen() {
                     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                   };
                   const options: { label: string; sub: string; days: number }[] = [
-                    { label: 'Tomorrow', sub: 'One day off', days: 1 },
-                    { label: 'In 3 days', sub: 'Short breather', days: 3 },
-                    { label: 'Next week', sub: '7 days from now', days: 7 },
+                    { label: tr('Tomorrow'), sub: tr('One day off'), days: 1 },
+                    { label: tr('In 3 days'), sub: tr('Short breather'), days: 3 },
+                    { label: tr('Next week'), sub: tr('7 days from now'), days: 7 },
                   ];
                   return (
                     <View style={{ gap: 8, marginBottom: 14 }}>
@@ -3383,7 +3381,7 @@ export default function TodoScreen() {
                             <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: -0.2 }}>{o.label}</Text>
                             <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{o.sub}</Text>
                           </View>
-                          <Feather name="chevron-right" size={14} color={theme.textSub} />
+                          <Feather name={dirIcon('chevron-right')} size={14} color={theme.textSub} />
                         </TouchableOpacity>
                       ))}
                     </View>
@@ -3394,7 +3392,7 @@ export default function TodoScreen() {
                   onPress={() => setRestTarget(null)}
                   style={{ paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
                 >
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>Cancel</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -3417,7 +3415,7 @@ export default function TodoScreen() {
                       <Feather name="alert-triangle" size={24} color={theme.danger} />
                     </View>
                     <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 6 }}>
-                      Delete project?
+                      {tr('Delete project?')}
                     </Text>
                     <Text style={[{ color: theme.textMain, fontSize: 15, fontWeight: '700', marginBottom: 12 }, rtlTextStyle(proj?.name)]} numberOfLines={2}>
                       {proj?.name || ''}
@@ -3425,11 +3423,11 @@ export default function TodoScreen() {
                     <Text style={{ color: theme.textSub, fontSize: 13, lineHeight: 20, marginBottom: 18 }}>
                       {deleteProjectAlsoTasks
                         ? (taskCount > 0
-                            ? `${taskCount} task${taskCount === 1 ? '' : 's'} inside will be moved to trash. Recoverable from the storage until you empty it.`
-                            : 'No tasks inside — the project record alone will be removed.')
+                            ? tr(taskCount === 1 ? '{taskCount} task inside will be moved to trash. Recoverable from the storage until you empty it.' : '{taskCount} tasks inside will be moved to trash. Recoverable from the storage until you empty it.', { taskCount })
+                            : tr('No tasks inside — the project record alone will be removed.'))
                         : (taskCount > 0
-                            ? `${taskCount} task${taskCount === 1 ? '' : 's'} inside will move to your Inbox so nothing's lost.`
-                            : 'No tasks inside — only the project record will be removed.')}
+                            ? tr(taskCount === 1 ? "{taskCount} task inside will move to your Inbox so nothing's lost." : "{taskCount} tasks inside will move to your Inbox so nothing's lost.", { taskCount })
+                            : tr('No tasks inside — only the project record will be removed.'))}
                     </Text>
                     {taskCount > 0 ? (
                       <TouchableOpacity
@@ -3439,7 +3437,7 @@ export default function TodoScreen() {
                       >
                         <Feather name="trash-2" size={15} color={deleteProjectAlsoTasks ? theme.danger : theme.textSub} />
                         <Text style={{ flex: 1, color: deleteProjectAlsoTasks ? theme.textMain : theme.textSub, fontSize: 13, fontWeight: '800' }}>
-                          Also delete the tasks inside
+                          {tr('Also delete the tasks inside')}
                         </Text>
                         <Switch
                           value={deleteProjectAlsoTasks}
@@ -3451,10 +3449,10 @@ export default function TodoScreen() {
                     ) : null}
                     <View style={{ flexDirection: 'row', gap: 12 }}>
                       <TouchableOpacity onPress={() => setDeleteProjectId(null)} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
-                        <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>Cancel</Text>
+                        <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Cancel')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={confirmDeleteProject} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.danger }}>
-                        <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>Delete</Text>
+                        <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{tr('Delete')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>

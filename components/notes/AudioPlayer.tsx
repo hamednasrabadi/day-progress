@@ -11,6 +11,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { Audio } from 'expo-av';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
+import { num } from '../../lib/i18n';
 
 type Theme = {
   bg: string;
@@ -92,7 +93,7 @@ export function AudioPlayer({
         <View style={{ height: '100%', width: `${progress * 100}%` as any, backgroundColor: theme.textMain }} />
       </View>
       <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
-        {durationStr}
+        {num(durationStr)}
       </Text>
     </TouchableOpacity>
   );

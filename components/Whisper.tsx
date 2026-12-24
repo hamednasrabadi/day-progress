@@ -22,6 +22,7 @@ import * as Haptics from 'expo-haptics';
 import { useAppStore } from '../store/useAppStore';
 import { FEATURE_META } from '../lib/unlocks';
 import { getTheme } from '../lib/timelineTheme';
+import { tr } from '../lib/i18n';
 
 const ACCENT = '#0A84FF';
 
@@ -67,9 +68,9 @@ export function Whisper() {
   if (named.length === 1) {
     title = FEATURE_META[named[0]].name; body = FEATURE_META[named[0]].description;
   } else if (named.length === 2) {
-    title = `${FEATURE_META[named[0]].name} & ${FEATURE_META[named[1]].name}`; body = head.message || null;
+    title = tr('{first} & {second}', { first: FEATURE_META[named[0]].name, second: FEATURE_META[named[1]].name }); body = head.message || null;
   } else {
-    title = head.message || 'New things unlocked'; body = null;
+    title = head.message || tr('New things unlocked'); body = null;
   }
 
   return (
@@ -88,7 +89,7 @@ export function Whisper() {
           <Feather name={icon} size={19} color={ACCENT} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.label, { color: ACCENT }]}>UNLOCKED</Text>
+          <Text style={[styles.label, { color: ACCENT }]}>{tr('UNLOCKED')}</Text>
           <Text style={[styles.title, { color: theme.textMain }]} numberOfLines={1}>{title}</Text>
           {body ? <Text style={[styles.body, { color: theme.textSub }]} numberOfLines={2}>{body}</Text> : null}
         </View>

@@ -19,6 +19,7 @@ import * as Haptics from 'expo-haptics';
 import type { Theme } from '../lib/timelineTheme';
 import { hexToRgba } from '../lib/timelineTheme';
 import { useAppStore, type DayRating } from '../store/useAppStore';
+import { tr } from '../lib/i18n';
 
 export function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
   theme: Theme;
@@ -32,9 +33,9 @@ export function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
   const currentRating = dayLog[todayStr];
   // Word-label vocabulary mapped onto the existing 3-state DayRating schema.
   const RATINGS: { r: DayRating; label: string; color: string }[] = [
-    { r: 'rough',  label: 'Off',    color: '#F43F5E' },
-    { r: 'ok',     label: 'Steady', color: '#F59E0B' },
-    { r: 'strong', label: 'Strong', color: '#10B981' },
+    { r: 'rough',  label: tr('rating|Off'),    color: '#F43F5E' },
+    { r: 'ok',     label: tr('rating|Steady'), color: '#F59E0B' },
+    { r: 'strong', label: tr('rating|Strong'), color: '#10B981' },
   ];
 
   // Compact pill — once today's rated, collapse to a single line with a
@@ -57,9 +58,9 @@ export function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
         }}
       >
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: meta.color }} />
-        <Text style={{ color: meta.color, fontSize: 13, fontWeight: '900' }}>Today · {meta.label}</Text>
+        <Text style={{ color: meta.color, fontSize: 13, fontWeight: '900' }}>{tr('Today · {label}', { label: meta.label })}</Text>
         <View style={{ flex: 1 }} />
-        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>Change</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{tr('Change')}</Text>
       </TouchableOpacity>
     );
   }
@@ -68,7 +69,7 @@ export function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
   return (
     <View style={{ marginBottom: 24 }}>
       <View style={{ marginBottom: 10 }}>
-        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>HOW DID TODAY GO?</Text>
+        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{tr('HOW DID TODAY GO?')}</Text>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {RATINGS.map(({ r, label, color }) => (

@@ -27,6 +27,7 @@ import JSZip from 'jszip';
 import { Platform } from 'react-native';
 import { useAppStore } from '../store/useAppStore';
 import { sanitizeStateSlice } from './sanitize';
+import { tr } from './i18n';
 
 // Bump this whenever the schema shape changes in a way that needs migration.
 //   v1: original — single `notes` array, included diaryEntries + preferences.
@@ -373,7 +374,7 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
       `-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
     const filename = `dayprogress-backup-${stamp}.zip`;
     const cacheDir = FileSystem.cacheDirectory;
-    if (!cacheDir) return { ok: false, reason: 'Could not access cache directory.' };
+    if (!cacheDir) return { ok: false, reason: tr('Could not access cache directory.') };
     const path = `${cacheDir}${filename}`;
     await FileSystem.writeAsStringAsync(path, zipBase64, { encoding: FileSystem.EncodingType.Base64 });
 
@@ -395,13 +396,13 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(path, {
         mimeType: 'application/zip',
-        dialogTitle: 'Save backup',
+        dialogTitle: tr('Save backup'),
         UTI: 'public.zip-archive',
       });
     }
     return { ok: true, path };
   } catch (err: any) {
-    return { ok: false, reason: err?.message || 'Export failed.' };
+    return { ok: false, reason: err?.message || tr('Export failed.') };
   }
 }
 
@@ -422,11 +423,11 @@ export async function pickAndReadBackup(): Promise<
     // Newer DocumentPicker returns { canceled, assets: [...] }; older returns a
     // single object with .uri / .type. Handle both.
     if ((result as any).canceled || (result as any).type === 'cancel') {
-      return { ok: false, reason: 'Cancelled.', cancelled: true };
+      return { ok: false, reason: tr('Cancelled.'), cancelled: true };
     }
     const asset = (result as any).assets ? (result as any).assets[0] : (result as any);
     const uri: string | undefined = asset?.uri;
-    if (!uri) return { ok: false, reason: 'No file selected.' };
+    if (!uri) return { ok: false, reason: tr('No file selected.') };
     const name: string = (asset?.name as string) || '';
 
     // Read the bytes as base64 — binary-safe, works for both .zip and .json.
@@ -434,7 +435,7 @@ export async function pickAndReadBackup(): Promise<
     try {
       b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     } catch (readErr: any) {
-      return { ok: false, reason: `Couldn't read the file: ${readErr?.message || 'unknown error'}` };
+      return { ok: false, reason: tr("Couldn't read the file: {message}", { message: readErr?.message || tr('unknown error') }) };
     }
 
     // ZIP backup (current format) — detected by the "PK" magic (base64 begins
@@ -453,7 +454,7 @@ export async function pickAndReadBackup(): Promise<
         const resp = await fetch(uri);
         raw = await resp.text();
       } catch (fetchErr: any) {
-        return { ok: false, reason: `Couldn't read the file: ${readErr?.message || fetchErr?.message || 'unknown error'}` };
+        return { ok: false, reason: tr("Couldn't read the file: {message}", { message: readErr?.message || fetchErr?.message || tr('unknown error') }) };
       }
     }
     // Strip a UTF-8 BOM if a Windows/cloud round-trip added one.
@@ -461,13 +462,13 @@ export async function pickAndReadBackup(): Promise<
     let parsed: any;
     try { parsed = JSON.parse(raw); }
     catch (parseErr: any) {
-      return { ok: false, reason: `File is not valid JSON: ${parseErr?.message || 'parse error'}` };
+      return { ok: false, reason: tr('File is not valid JSON: {message}', { message: parseErr?.message || tr('parse error') }) };
     }
     const res = validateAndMigrate(parsed);
     if (!res.ok) return res;
     return { ok: true, payload: res.payload, envelope: res.envelope };
   } catch (err: any) {
-    return { ok: false, reason: err?.message || 'Import failed.' };
+    return { ok: false, reason: err?.message || tr('Import failed.') };
   }
 }
 
@@ -572,11 +573,11 @@ const MIGRATIONS: Record<number, (p: any) => any> = {
 // Validate the envelope shape + forward-migrate to CURRENT_VERSION. Shared by
 // both the .json and the .zip import paths.
 function validateAndMigrate(parsed: any): { ok: true; payload: BackupPayload; envelope: BackupEnvelope } | { ok: false; reason: string } {
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, reason: 'File is not a backup envelope (expected an object).' };
-  if (typeof parsed.version !== 'number') return { ok: false, reason: `Missing or invalid "version" field (got ${typeof parsed.version}). Is this a Day Progress backup?` };
-  if (!parsed.payload || typeof parsed.payload !== 'object' || Array.isArray(parsed.payload)) return { ok: false, reason: 'Missing or invalid "payload" object — file does not look like a backup.' };
-  if (parsed.version > CURRENT_VERSION) return { ok: false, reason: `This backup is from a newer app version (v${parsed.version}). Update the app first, then try again.` };
-  if (typeof parsed.app === 'string' && parsed.app !== 'day-progress') return { ok: false, reason: `File belongs to a different app ("${parsed.app}"). Expected "day-progress".` };
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, reason: tr('File is not a backup envelope (expected an object).') };
+  if (typeof parsed.version !== 'number') return { ok: false, reason: tr('Missing or invalid "version" field (got {value}). Is this a Day Progress backup?', { value: typeof parsed.version }) };
+  if (!parsed.payload || typeof parsed.payload !== 'object' || Array.isArray(parsed.payload)) return { ok: false, reason: tr('Missing or invalid "payload" object — file does not look like a backup.') };
+  if (parsed.version > CURRENT_VERSION) return { ok: false, reason: tr('This backup is from a newer app version (v{version}). Update the app first, then try again.', { version: parsed.version }) };
+  if (typeof parsed.app === 'string' && parsed.app !== 'day-progress') return { ok: false, reason: tr('File belongs to a different app ("{app}"). Expected "day-progress".', { app: parsed.app }) };
   let payload: BackupPayload = parsed.payload;
   for (let v = parsed.version; v < CURRENT_VERSION; v++) { const step = MIGRATIONS[v]; if (step) payload = step(payload); }
   return { ok: true, payload, envelope: parsed as BackupEnvelope };
@@ -589,10 +590,10 @@ async function readZipBackup(zipBase64: string): Promise<{ ok: true; payload: Ba
   try {
     const zip = await JSZip.loadAsync(zipBase64, { base64: true });
     const jsonEntry = zip.file('backup.json');
-    if (!jsonEntry) return { ok: false, reason: 'Backup archive is missing backup.json.' };
+    if (!jsonEntry) return { ok: false, reason: tr('Backup archive is missing backup.json.') };
     let parsed: any;
     try { parsed = JSON.parse(await jsonEntry.async('string')); }
-    catch (e: any) { return { ok: false, reason: `backup.json is not valid JSON: ${e?.message || 'parse error'}` }; }
+    catch (e: any) { return { ok: false, reason: tr('backup.json is not valid JSON: {message}', { message: e?.message || tr('parse error') }) }; }
     const res = validateAndMigrate(parsed);
     if (!res.ok) return res;
 
@@ -625,6 +626,6 @@ async function readZipBackup(zipBase64: string): Promise<{ ok: true; payload: Ba
     };
     return { ok: true, payload: res.payload, envelope: res.envelope, finalizeMedia };
   } catch (e: any) {
-    return { ok: false, reason: `Couldn't open the backup archive: ${e?.message || 'invalid zip'}` };
+    return { ok: false, reason: tr("Couldn't open the backup archive: {message}", { message: e?.message || tr('invalid zip') }) };
   }
 }

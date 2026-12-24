@@ -27,6 +27,7 @@
 import * as Notifications from 'expo-notifications';
 import { CHALLENGE_CHANNEL_ID, ensureAppChannels } from './notifChannels';
 import type { Challenge } from '../store/useAppStore';
+import { tr } from './i18n';
 
 const PREFIX = 'ch-';
 const DAY_MS = 86_400_000;
@@ -36,7 +37,7 @@ const idFor = (kind: '3d' | '1d' | 'expiry', challengeId: string) => `${PREFIX}$
 // "On the line: <consequence>" — only when the user actually wrote one.
 function stakeLine(c: Challenge): string {
   const p = (c.punishment || '').trim();
-  return p ? ` On the line: ${p}` : '';
+  return p ? ` ${tr('On the line: {p}', { p })}` : '';
 }
 
 async function scheduleAt(identifier: string, date: number, title: string, body: string): Promise<void> {
@@ -80,15 +81,15 @@ export async function syncChallengeNotifications(challenges: Challenge[]): Promi
 
     const stake = stakeLine(c);
     try {
-      await scheduleAt(idFor('3d', c.id), c.deadlineTs - 3 * DAY_MS, c.title, `Three days left.${stake}`);
-      await scheduleAt(idFor('1d', c.id), c.deadlineTs - DAY_MS, c.title, `One day left.${stake}`);
+      await scheduleAt(idFor('3d', c.id), c.deadlineTs - 3 * DAY_MS, c.title, tr('Three days left.{stake}', { stake }));
+      await scheduleAt(idFor('1d', c.id), c.deadlineTs - DAY_MS, c.title, tr('One day left.{stake}', { stake }));
       await scheduleAt(
         idFor('expiry', c.id),
         c.deadlineTs,
         c.title,
         c.punishment?.trim()
-          ? `The line didn't hold. ${c.punishment.trim()}`
-          : `The line didn't hold — the deadline passed.`
+          ? tr("The line didn't hold. {punishment}", { punishment: c.punishment.trim() })
+          : tr("The line didn't hold — the deadline passed.")
       );
     } catch {
       // One bad challenge shouldn't abort the whole resync.

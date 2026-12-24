@@ -28,13 +28,15 @@ import Reanimated, { useSharedValue, useAnimatedProps, useAnimatedStyle, withTim
 
 import { useAppStore, Task, Habit, CalendarSystem, Challenge, Achievement, AchievementId, Milestone, NoteEntry, DeadState, ChallengeUrgency, UrgencyStyle, NarratorTone, Note, ChallengeLink, LedgerEntry, LedgerSource, Stake, StakeKind, inferChallengeCadence, makeLedgerEntry } from '../../store/useAppStore';
 import { calculateGlobalStrength } from '../../lib/habitScore';
-import { isRtl } from '../../lib/rtl';
+import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
 import { SovereignUnlockButton } from '../../components/SovereignUnlockButton';
 import { SovereignCeremony } from '../../components/SovereignCeremony';
 import { ChallengePreset, CHALLENGE_PRESETS } from '../../lib/challengePresets';
 import { syncChallengeNotifications } from '../../lib/challengeNotifications';
 import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
+import { DOT, IS_FA, IS_RTL, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
+import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, WEEKDAYS_SHORT, clockTime, gregorianDate, monthDay, monthDayYear, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
@@ -80,16 +82,12 @@ const ICONS: (keyof typeof Feather.glyphMap)[] = [
 // at end-of-day N days from now; the chip stays selected so the user
 // can see at a glance which preset they chose.
 const DEADLINE_QUICK_PICKS: { label: string; days: number }[] = [
-  { label: '1 week',   days: 7 },
-  { label: '2 weeks',  days: 14 },
-  { label: '30 days',  days: 30 },
-  { label: '60 days',  days: 60 },
-  { label: '90 days',  days: 90 },
+  { label: tr('1 week'),   days: 7 },
+  { label: tr('2 weeks'),  days: 14 },
+  { label: tr('30 days'),  days: 30 },
+  { label: tr('60 days'),  days: 60 },
+  { label: tr('90 days'),  days: 90 },
 ];
-const SHAMSI_MONTHS = ['Farvardin', 'Ordibehesht', 'Khordad', 'Tir', 'Mordad', 'Shahrivar', 'Mehr', 'Aban', 'Azar', 'Dey', 'Bahman', 'Esfand'];
-const GREG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const WDAYS_FA = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
 // ─── SHAMSI ENGINE ───
 function getShamsiDateParts(date: Date) { const jdm = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29]; let gy = date.getFullYear() - 1600, gm = date.getMonth(), gd = date.getDate() - 1; let g_day_no = 365 * gy + Math.floor((gy + 3) / 4) - Math.floor((gy + 99) / 100) + Math.floor((gy + 399) / 400); for (let i = 0; i < gm; ++i) g_day_no += [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][i]; if (gm > 1 && ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0))) g_day_no++; g_day_no += gd; let j_day_no = g_day_no - 79; let j_np = Math.floor(j_day_no / 12053); j_day_no %= 12053; let jy = 979 + 33 * j_np + 4 * Math.floor(j_day_no / 1461); j_day_no %= 1461; if (j_day_no >= 366) { jy += Math.floor((j_day_no - 1) / 365); j_day_no = (j_day_no - 1) % 365; } let i = 0; for (i; i < 11 && j_day_no >= jdm[i]; ++i) j_day_no -= jdm[i]; return { year: jy, month: i + 1, day: j_day_no + 1 }; }
@@ -103,7 +101,7 @@ function shamsiToGregorian(jy: number, jm: number, jd: number) {
 
 // ─── URGENCY & HELPERS ───
 function daysUntil(ts?: number) { if (!ts) return null; return Math.ceil((ts - Date.now()) / 86400000); }
-function formatDeadline(ts?: number, cal: CalendarSystem = 'gregorian') { if (!ts) return 'NO LIMIT'; const d = daysUntil(ts)!; if (d < 0) return `${Math.abs(d)}D OVERDUE`; if (d === 0) return 'TODAY'; if (d === 1) return 'TOMORROW'; if (d <= 14) return `${d} DAYS LEFT`; const dt = new Date(ts); if (cal === 'shamsi') { const s = getShamsiDateParts(dt); return `${SHAMSI_MONTHS[s.month - 1]} ${s.day}`; } return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase(); }
+function formatDeadline(ts?: number, cal: CalendarSystem = 'gregorian') { if (!ts) return tr('NO LIMIT'); const d = daysUntil(ts)!; if (d < 0) return tr('{d}D OVERDUE', { d: Math.abs(d) }); if (d === 0) return tr('TODAY'); if (d === 1) return tr('TOMORROW'); if (d <= 14) return tr('{d} DAYS LEFT', { d }); const dt = new Date(ts); if (cal === 'shamsi') { const s = getShamsiDateParts(dt); return monthDay(SHAMSI_MONTHS[s.month - 1], s.day); } return gregorianDate(dt).toUpperCase(); }
 // Full-form date used by the schedule header in the edit modal — sentence
 // case, month-day-year. Always shows the year so the user knows whether
 // "Mar 22" means this year or next.
@@ -111,9 +109,9 @@ function formatDeadlineFull(ts: number, cal: CalendarSystem = 'gregorian') {
   const dt = new Date(ts);
   if (cal === 'shamsi') {
     const s = getShamsiDateParts(dt);
-    return `${SHAMSI_MONTHS[s.month - 1]} ${s.day}, ${s.year}`;
+    return monthDayYear(SHAMSI_MONTHS[s.month - 1], s.day, s.year);
   }
-  return dt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  return gregorianDate(dt, { month: 'long', year: true });
 }
 // Note-entry date label — small, all-caps, used as the eyebrow above
 // each journal entry. Shows the date in the user's calendar system,
@@ -122,27 +120,27 @@ function formatNoteDate(ts: number, cal: CalendarSystem = 'gregorian') {
   const dt = new Date(ts);
   if (cal === 'shamsi') {
     const s = getShamsiDateParts(dt);
-    return `${SHAMSI_MONTHS[s.month - 1].slice(0, 3).toUpperCase()} ${s.day}, ${s.year}`;
+    return monthDayYear(SHAMSI_MONTHS_SHORT[s.month - 1].toUpperCase(), s.day, s.year);
   }
-  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+  return gregorianDate(dt, { year: true }).toUpperCase();
 }
 // Ledger timestamp — date + time, sentence case, calendar-aware. Recent events
 // read relative ("Today 3:47 PM" / "Yesterday …"); older ones get weekday +
 // month/day so a long history stays scannable.
 function formatLedgerStamp(ts: number, cal: CalendarSystem = 'gregorian') {
   const d = new Date(ts);
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const time = clockTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' });
   const a = new Date(); a.setHours(0, 0, 0, 0);
   const b = new Date(ts); b.setHours(0, 0, 0, 0);
   const diff = Math.round((a.getTime() - b.getTime()) / 86400000);
-  if (diff === 0) return `Today ${time}`;
-  if (diff === 1) return `Yesterday ${time}`;
-  const wd = WDAYS_EN[d.getDay()].slice(0, 3);
+  if (diff === 0) return tr('Today {time}', { time });
+  if (diff === 1) return tr('Yesterday {time}', { time });
+  const wd = WEEKDAYS_SHORT[d.getDay()];
   if (cal === 'shamsi') {
     const s = getShamsiDateParts(d);
-    return `${wd}, ${SHAMSI_MONTHS[s.month - 1].slice(0, 3)} ${s.day} · ${time}`;
+    return `${withWeekday(wd, monthDay(SHAMSI_MONTHS_SHORT[s.month - 1], s.day))}${DOT}${time}`;
   }
-  return `${wd}, ${GREG_MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()} · ${time}`;
+  return `${withWeekday(wd, gregorianDate(d))}${DOT}${time}`;
 }
 function getUrgencyLevel(ts?: number, override?: UrgencyStyle): ChallengeUrgency { if (!ts) return 'none'; const d = daysUntil(ts)!; if (d > 14) return 'none'; if (override && override !== 'auto') return override as ChallengeUrgency; if (d <= 3) return 'haemorrhage'; if (d <= 7) return 'static'; return 'none'; }
 function urgencyColor(level: ChallengeUrgency) { if (level === 'static') return L2_COLOR; if (level === 'haemorrhage') return L1_COLOR; return 'transparent'; }
@@ -160,12 +158,12 @@ function todayDateStr(): string {
 // "OPERATOR INACTION". A single honest sentence and a short cause. `label` is
 // kept (sentence case now) for surfaces that still show a heading.
 const DEAD_MESSAGES: { label: string; text: string; cause: string }[] = [
-  { label: 'This one slipped', text: 'The deadline came. The work didn’t. It happens — the day just gets away.', cause: 'Deadline passed' },
-  { label: 'It got away', text: 'You meant to. The days ran out before you got back to it.', cause: 'Ran out of time' },
-  { label: 'Set down', text: 'Somewhere along the way this stopped being the thing. That’s allowed.', cause: 'Let go' },
+  { label: tr('This one slipped'), text: tr('The deadline came. The work didn’t. It happens — the day just gets away.'), cause: tr('Deadline passed') },
+  { label: tr('It got away'), text: tr('You meant to. The days ran out before you got back to it.'), cause: tr('Ran out of time') },
+  { label: tr('Set down'), text: tr('Somewhere along the way this stopped being the thing. That’s allowed.'), cause: tr('Let go') },
 ];
 function getDeadMessage(c: Challenge) {
-  if (c.current === 0) return { label: 'Never started', text: 'You drew this line and never stepped to it. Not once.', cause: 'Never started' };
+  if (c.current === 0) return { label: tr('Never started'), text: tr('You drew this line and never stepped to it. Not once.'), cause: tr('Never started') };
   const idx = Math.floor(Math.abs(c.createdAt % DEAD_MESSAGES.length));
   return { ...DEAD_MESSAGES[idx] };
 }
@@ -175,42 +173,42 @@ const NARRATOR_CHAR_SPEED: Record<NarratorTone, number> = { cold: 12, existentia
 const NARRATOR_LINE_PAUSE: Record<NarratorTone, number> = { cold: 120, existential: 520, clinical: 240 };
 
 const ACHIEVEMENT_DEFS: Omit<Achievement, 'unlockedAt'>[] = [
-  { id: 'cleared', sym: '◈', name: 'CLEARED' }, { id: 'first_blood', sym: '◆', name: 'FIRST BLOOD' },
-  { id: 'risen', sym: '†', name: 'RISEN' }, { id: 'centurion', sym: 'C', name: 'CENTURION' },
-  { id: 'last_second', sym: '⚡', name: 'LAST SECOND' }, { id: 'early_finish', sym: '◈', name: 'EARLY FINISH' },
-  { id: 'initiation', sym: '∅', name: 'INITIATION' }, { id: 'second_chance', sym: '↩', name: 'SECOND CHANCE' },
-  { id: 'recidivist', sym: '✕', name: 'RECIDIVIST' }, { id: 'graveyard_grows', sym: '☽', name: 'THE GRAVEYARD GROWS' },
-  { id: 'clean_record', sym: '□', name: 'CLEAN RECORD' }, { id: 'insomniac', sym: '◉', name: 'INSOMNIAC' },
-  { id: 'midnight_owl', sym: '◑', name: 'MIDNIGHT OWL' }, { id: 'obsessive', sym: '|', name: 'OBSESSIVE' },
-  { id: 'witness', sym: '◎', name: 'WITNESS' }, { id: 'narrator_noticed', sym: '▶', name: 'THE NARRATOR NOTICED' },
-  { id: 'you_were_watched', sym: '◇', name: 'YOU WERE WATCHED' }, { id: 'archaeologist', sym: '⟳', name: 'ARCHAEOLOGIST' },
-  { id: 'architect', sym: '△', name: 'ARCHITECT' }, { id: 'momentum', sym: '»', name: 'MOMENTUM' },
-  { id: 'the_long_game', sym: '∞', name: 'THE LONG GAME' }, { id: 'ghost', sym: '◌', name: 'GHOST' },
+  { id: 'cleared', sym: '◈', name: tr('CLEARED') }, { id: 'first_blood', sym: '◆', name: tr('FIRST BLOOD') },
+  { id: 'risen', sym: '†', name: tr('RISEN') }, { id: 'centurion', sym: 'C', name: tr('CENTURION') },
+  { id: 'last_second', sym: '⚡', name: tr('LAST SECOND') }, { id: 'early_finish', sym: '◈', name: tr('EARLY FINISH') },
+  { id: 'initiation', sym: '∅', name: tr('INITIATION') }, { id: 'second_chance', sym: '↩', name: tr('SECOND CHANCE') },
+  { id: 'recidivist', sym: '✕', name: tr('RECIDIVIST') }, { id: 'graveyard_grows', sym: '☽', name: tr('THE GRAVEYARD GROWS') },
+  { id: 'clean_record', sym: '□', name: tr('CLEAN RECORD') }, { id: 'insomniac', sym: '◉', name: tr('INSOMNIAC') },
+  { id: 'midnight_owl', sym: '◑', name: tr('MIDNIGHT OWL') }, { id: 'obsessive', sym: '|', name: tr('OBSESSIVE') },
+  { id: 'witness', sym: '◎', name: tr('WITNESS') }, { id: 'narrator_noticed', sym: '▶', name: tr('THE NARRATOR NOTICED') },
+  { id: 'you_were_watched', sym: '◇', name: tr('YOU WERE WATCHED') }, { id: 'archaeologist', sym: '⟳', name: tr('ARCHAEOLOGIST') },
+  { id: 'architect', sym: '△', name: tr('ARCHITECT') }, { id: 'momentum', sym: '»', name: tr('MOMENTUM') },
+  { id: 'the_long_game', sym: '∞', name: tr('THE LONG GAME') }, { id: 'ghost', sym: '◌', name: tr('GHOST') },
 ];
 
 const ACHIEVEMENT_NARRATION: Record<AchievementId, { lines: string[]; dismiss: string; tone: NarratorTone; hint: string }> = {
-  cleared: { lines: ["You earned this.", "Most people don't."], dismiss: 'CONTINUE', tone: 'existential', hint: 'Unlock tab' },
-  first_blood: { lines: ["The first one is always the hardest.", "You will remember this one."], dismiss: 'CONTINUE', tone: 'existential', hint: 'Complete first challenge' },
-  risen: { lines: ["You came back.", "Most people don't.", "That is being noted."], dismiss: 'NOTED', tone: 'cold', hint: 'Complete resurrected' },
-  centurion: { lines: ["One hundred.", "Not a coincidence you chose that number.", "We both know what it means."], dismiss: 'CONTINUE', tone: 'existential', hint: 'Target 100' },
-  last_second: { lines: ["Some people need the wall to move.", "The deadline was real.", "So were you."], dismiss: 'CONTINUE', tone: 'cold', hint: 'Under 24h' },
-  early_finish: { lines: ["That is not discipline.", "That is hunger.", "There is a difference."], dismiss: 'CONTINUE', tone: 'clinical', hint: '7+ days before' },
-  initiation: { lines: ["Your first failure is recorded.", "Everyone who has ever built anything", "has a file that looks like this."], dismiss: 'I UNDERSTAND', tone: 'existential', hint: 'First death' },
-  second_chance: { lines: ["You chose to try again.", "The system noted it.", "Don't waste it."], dismiss: "I WON'T", tone: 'cold', hint: 'Resurrect' },
-  recidivist: { lines: ["The second death is worse than the first.", "You knew what this was.", "You chose it anyway."], dismiss: 'I KNOW', tone: 'existential', hint: 'Die again' },
-  graveyard_grows: { lines: ["Three now.", "The pattern is yours to interpret."], dismiss: 'NOTED', tone: 'clinical', hint: 'Third burial' },
-  clean_record: { lines: ["The graveyard is empty.", "You are in rare company.", "Don't look away now."], dismiss: "I WON'T", tone: 'existential', hint: 'Empty 30 days' },
-  insomniac: { lines: ["The work you do when no one is watching", "is the only work that counts."], dismiss: 'CONTINUE', tone: 'existential', hint: 'Log midnight–4am' },
-  midnight_owl: { lines: ["Three times now.", "The night knows you better than the day does."], dismiss: 'CONTINUE', tone: 'existential', hint: 'Log after midnight 3x' },
-  obsessive: { lines: ["Seven consecutive days.", "That is not habit.", "That is identity."], dismiss: 'CONTINUE', tone: 'existential', hint: '7 days in a row' },
-  witness: { lines: ["Five.", "Look at what you've built."], dismiss: 'CONTINUE', tone: 'existential', hint: '5+ completions' },
-  narrator_noticed: { lines: ["You felt it too."], dismiss: 'CONTINUE', tone: 'existential', hint: 'Trigger fourth-wall' },
-  you_were_watched: { lines: ["You've been here long enough", "to stop being a visitor."], dismiss: 'CONTINUE', tone: 'existential', hint: '5 achievements' },
-  archaeologist: { lines: ["You changed your mind.", "That takes more honesty than it sounds."], dismiss: 'CONTINUE', tone: 'clinical', hint: 'Restore trash' },
-  architect: { lines: ["Five directives issued.", "You are building something.", "Whether it stands is still unknown."], dismiss: 'CONTINUE', tone: 'cold', hint: '5th challenge' },
-  momentum: { lines: ["Two in seven days.", "You are not stopping.", "Good."], dismiss: 'CONTINUE', tone: 'cold', hint: '2 completed in 7 days' },
-  the_long_game: { lines: ["Ninety days.", "You held onto something most people drop in the first week.", "That is rare. That is real."], dismiss: 'CONTINUE', tone: 'existential', hint: '90+ day challenge' },
-  ghost: { lines: ["You remember all of them.", "That matters more than you think."], dismiss: 'CONTINUE', tone: 'existential', hint: 'Open graveyard 5+ buried' },
+  cleared: { lines: [tr('You earned this.'), tr("Most people don't.")], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Unlock tab') },
+  first_blood: { lines: [tr('The first one is always the hardest.'), tr('You will remember this one.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Complete first challenge') },
+  risen: { lines: [tr('You came back.'), tr("Most people don't."), tr('That is being noted.')], dismiss: tr('NOTED'), tone: 'cold', hint: tr('Complete resurrected') },
+  centurion: { lines: [tr('One hundred.'), tr('Not a coincidence you chose that number.'), tr('We both know what it means.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Target 100') },
+  last_second: { lines: [tr('Some people need the wall to move.'), tr('The deadline was real.'), tr('So were you.')], dismiss: tr('CONTINUE'), tone: 'cold', hint: tr('Under 24h') },
+  early_finish: { lines: [tr('That is not discipline.'), tr('That is hunger.'), tr('There is a difference.')], dismiss: tr('CONTINUE'), tone: 'clinical', hint: tr('7+ days before') },
+  initiation: { lines: [tr('Your first failure is recorded.'), tr('Everyone who has ever built anything'), tr('has a file that looks like this.')], dismiss: tr('I UNDERSTAND'), tone: 'existential', hint: tr('First death') },
+  second_chance: { lines: [tr('You chose to try again.'), tr('The system noted it.'), tr("Don't waste it.")], dismiss: tr("I WON'T"), tone: 'cold', hint: tr('Resurrect') },
+  recidivist: { lines: [tr('The second death is worse than the first.'), tr('You knew what this was.'), tr('You chose it anyway.')], dismiss: tr('I KNOW'), tone: 'existential', hint: tr('Die again') },
+  graveyard_grows: { lines: [tr('Three now.'), tr('The pattern is yours to interpret.')], dismiss: tr('NOTED'), tone: 'clinical', hint: tr('Third burial') },
+  clean_record: { lines: [tr('The graveyard is empty.'), tr('You are in rare company.'), tr("Don't look away now.")], dismiss: tr("I WON'T"), tone: 'existential', hint: tr('Empty 30 days') },
+  insomniac: { lines: [tr('The work you do when no one is watching'), tr('is the only work that counts.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Log midnight–4am') },
+  midnight_owl: { lines: [tr('Three times now.'), tr('The night knows you better than the day does.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Log after midnight 3x') },
+  obsessive: { lines: [tr('Seven consecutive days.'), tr('That is not habit.'), tr('That is identity.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('7 days in a row') },
+  witness: { lines: [tr('Five.'), tr("Look at what you've built.")], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('5+ completions') },
+  narrator_noticed: { lines: [tr('You felt it too.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Trigger fourth-wall') },
+  you_were_watched: { lines: [tr("You've been here long enough"), tr('to stop being a visitor.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('5 achievements') },
+  archaeologist: { lines: [tr('You changed your mind.'), tr('That takes more honesty than it sounds.')], dismiss: tr('CONTINUE'), tone: 'clinical', hint: tr('Restore trash') },
+  architect: { lines: [tr('Five directives issued.'), tr('You are building something.'), tr('Whether it stands is still unknown.')], dismiss: tr('CONTINUE'), tone: 'cold', hint: tr('5th challenge') },
+  momentum: { lines: [tr('Two in seven days.'), tr('You are not stopping.'), tr('Good.')], dismiss: tr('CONTINUE'), tone: 'cold', hint: tr('2 completed in 7 days') },
+  the_long_game: { lines: [tr('Ninety days.'), tr('You held onto something most people drop in the first week.'), tr('That is rare. That is real.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('90+ day challenge') },
+  ghost: { lines: [tr('You remember all of them.'), tr('That matters more than you think.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Open graveyard 5+ buried') },
 };
 
 // Achievement importance — used by queueNarrator to pick a single
@@ -275,8 +273,8 @@ const CalendarPicker = ({ value, onChange, theme, calSystem = 'gregorian' }: { v
     };
   }, [isShamsi, viewYear, viewMonth]);
 
-  const monthLabel = isShamsi ? `${SHAMSI_MONTHS[viewMonth - 1]} ${viewYear}` : `${GREG_MONTHS[viewMonth - 1]} ${viewYear}`;
-  const wdays = isShamsi ? ['Sa','Su','Mo','Tu','We','Th','Fr'] : ['Su','Mo','Tu','We','Th','Fr','Sa'];
+  const monthLabel = isShamsi ? `${SHAMSI_MONTHS[viewMonth - 1]} ${num(viewYear)}` : `${GREGORIAN_MONTHS[viewMonth - 1]} ${num(viewYear)}`;
+  const wdays = isShamsi ? WEEKDAYS_MIN_FROM_SATURDAY : WEEKDAYS_MIN;
 
   // Convert a day-of-month (in the active calendar) into a Gregorian
   // Date at local midnight — the canonical timestamp we hand back.
@@ -288,9 +286,9 @@ const CalendarPicker = ({ value, onChange, theme, calSystem = 'gregorian' }: { v
   return (
     <View style={{ backgroundColor: theme.bg, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: theme.border }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-        <TouchableOpacity onPress={prevM} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name="chevron-left" size={18} color={theme.textMain} /></TouchableOpacity>
+        <TouchableOpacity onPress={prevM} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name={dirIcon('chevron-left')} size={18} color={theme.textMain} /></TouchableOpacity>
         <Text style={{ color: theme.textMain, fontWeight: '900', fontSize: 13 }}>{monthLabel}</Text>
-        <TouchableOpacity onPress={nextM} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name="chevron-right" size={18} color={theme.textMain} /></TouchableOpacity>
+        <TouchableOpacity onPress={nextM} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Feather name={dirIcon('chevron-right')} size={18} color={theme.textMain} /></TouchableOpacity>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {wdays.map((d, i) => <Text key={i} style={{ width: '14.28%', textAlign: 'center', color: theme.textSub, fontSize: 10, fontWeight: '900', paddingVertical: 4 }}>{d}</Text>)}
@@ -317,7 +315,7 @@ const CalendarPicker = ({ value, onChange, theme, calSystem = 'gregorian' }: { v
               }}
               style={{ width: '14.28%', height: 32, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: isSelected ? theme.textMain : 'transparent', opacity: isPast ? 0.25 : 1 }}
             >
-              <Text style={{ color: isSelected ? theme.bg : theme.textMain, fontWeight: isSelected || isToday ? '900' : '600', fontSize: 13 }}>{d}</Text>
+              <Text style={{ color: isSelected ? theme.bg : theme.textMain, fontWeight: isSelected || isToday ? '900' : '600', fontSize: 13 }}>{num(d)}</Text>
               {isToday && !isSelected && <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: theme.textMain, marginTop: 1 }} />}
             </TouchableOpacity>
           );
@@ -340,15 +338,15 @@ const DeadCardOverlay = ({ challenge, theme, onReview }: { challenge: Challenge;
   return (
     <View style={[StyleSheet.absoluteFill, { borderRadius: 18, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, zIndex: 20, overflow: 'hidden', padding: 16, justifyContent: 'space-between' }]}>
       <View>
-        <Text style={{ color: accent, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginBottom: 8, opacity: isPermanent ? 1 : 0.8 }}>{isPermanent ? 'CLOSED' : 'DIDN’T HOLD'}</Text>
-        <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', letterSpacing: -0.3, marginBottom: 6, opacity: 0.92, textAlign: titleRtl ? 'right' : 'left', writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
+        <Text style={{ color: accent, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginBottom: 8, opacity: isPermanent ? 1 : 0.8 }}>{isPermanent ? tr('CLOSED') : tr('DIDN’T HOLD')}</Text>
+        <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', letterSpacing: -0.3, marginBottom: 6, opacity: 0.92, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
         <Text numberOfLines={2} style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', lineHeight: 17 }}>{msg.text}</Text>
         {challenge.punishment ? (
-          <Text numberOfLines={1} style={{ color: isPermanent ? L1_COLOR : '#F59E0B', fontSize: 11, fontWeight: '700', marginTop: 6 }}>On the line: {challenge.punishment}</Text>
+          <Text numberOfLines={1} style={{ color: isPermanent ? L1_COLOR : '#F59E0B', fontSize: 11, fontWeight: '700', marginTop: 6 }}>{tr('On the line: {punishment}', { punishment: challenge.punishment })}</Text>
         ) : null}
       </View>
       <View>
-        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginBottom: 6 }}>Reached {pct}% · {challenge.current}/{challenge.target} {challenge.unit}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginBottom: 6 }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
         <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 10 }}>
           <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: isPermanent ? hexToRgba(L1_COLOR, 0.5) : theme.textSub, borderRadius: 2 }} />
         </View>
@@ -356,8 +354,8 @@ const DeadCardOverlay = ({ challenge, theme, onReview }: { challenge: Challenge;
           onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); onReview(); }}
           style={{ backgroundColor: isPermanent ? hexToRgba(L1_COLOR, isDark ? 0.1 : 0.08) : theme.bg, borderRadius: 10, borderWidth: 1, borderColor: isPermanent ? hexToRgba(L1_COLOR, 0.3) : theme.border, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
         >
-          <Text style={{ color: isPermanent ? L1_COLOR : theme.textMain, fontSize: 12, fontWeight: '800', letterSpacing: 0.3 }}>{isPermanent ? 'Bury it' : 'Review'}</Text>
-          {!isPermanent && <Feather name="arrow-right" size={13} color={theme.textSub} />}
+          <Text style={{ color: isPermanent ? L1_COLOR : theme.textMain, fontSize: 12, fontWeight: '800', letterSpacing: 0.3 }}>{isPermanent ? tr('Bury it') : tr('Review')}</Text>
+          {!isPermanent && <Feather name={dirIcon('arrow-right')} size={13} color={theme.textSub} />}
         </TouchableOpacity>
       </View>
     </View>
@@ -376,7 +374,7 @@ const DeadCardOverlay = ({ challenge, theme, onReview }: { challenge: Challenge;
 // full-screen detail view can share the same formatting. Cadence-aware: what
 // "on pace" means differs by how the challenge is meant to be worked.
 function computePace(challenge: Challenge, theme: any) {
-  if (challenge.current >= challenge.target) return { text: 'Target reached.', color: theme.success };
+  if (challenge.current >= challenge.target) return { text: tr('Target reached.'), color: theme.success };
   const cadence = challenge.cadence ?? 'cumulative';
   const daysLeft = challenge.deadlineTs
     ? Math.max(0, Math.ceil((challenge.deadlineTs - Date.now()) / 86400000))
@@ -384,32 +382,32 @@ function computePace(challenge: Challenge, theme: any) {
 
   // One-shot — there's no rate to project; it's done in a single act.
   if (cadence === 'oneshot') {
-    if (daysLeft === null) return { text: 'Do it once.', color: theme.textSub };
-    if (daysLeft === 0) return { text: 'Last day to do it.', color: theme.danger };
-    return { text: `${daysLeft}d to do it.`, color: theme.textSub };
+    if (daysLeft === null) return { text: tr('Do it once.'), color: theme.textSub };
+    if (daysLeft === 0) return { text: tr('Last day to do it.'), color: theme.danger };
+    return { text: tr('{daysLeft}d to do it.', { daysLeft }), color: theme.textSub };
   }
 
   // Daily — the target IS a day count; pace is "can you still log every
   // remaining day to the line?" rather than an extrapolated rate.
   if (cadence === 'daily') {
     const remaining = Math.max(0, challenge.target - challenge.current);
-    if (daysLeft === null) return { text: `${remaining} ${remaining === 1 ? 'day' : 'days'} to go.`, color: theme.textSub };
-    if (remaining > daysLeft) return { text: `Behind · ${remaining - daysLeft}d short at one a day.`, color: theme.danger };
+    if (daysLeft === null) return { text: tr(remaining === 1 ? '{remaining} day to go.' : '{remaining} days to go.', { remaining }), color: theme.textSub };
+    if (remaining > daysLeft) return { text: tr('Behind · {remaining}d short at one a day.', { remaining: remaining - daysLeft }), color: theme.danger };
     const slack = daysLeft - remaining;
-    if (slack === 0) return { text: 'On track · every remaining day counts.', color: theme.textSub };
-    return { text: `On track · ${slack}d of slack.`, color: theme.success };
+    if (slack === 0) return { text: tr('On track · every remaining day counts.'), color: theme.textSub };
+    return { text: tr('On track · {slack}d of slack.', { slack }), color: theme.success };
   }
 
   // Cumulative — extrapolate the current rate (the original projection).
-  if (challenge.current === 0) return { text: 'Awaiting first log.', color: theme.textSub };
+  if (challenge.current === 0) return { text: tr('Awaiting first log.'), color: theme.textSub };
   const elapsedDays = Math.max(1, (Date.now() - challenge.createdAt) / 86400000);
   const ratePerDay = challenge.current / elapsedDays;
   const remaining = challenge.target - challenge.current;
   const projectedDays = Math.ceil(remaining / ratePerDay);
-  if (daysLeft === null) return { text: `~${projectedDays}d remaining at current rate.`, color: theme.textSub };
+  if (daysLeft === null) return { text: tr('~{projectedDays}d remaining at current rate.', { projectedDays }), color: theme.textSub };
   const buffer = daysLeft - projectedDays;
-  if (buffer >= 0) return { text: `Pace optimal · ${buffer}d buffer.`, color: theme.success };
-  return { text: `Off pace · projected ${Math.abs(buffer)}d late.`, color: theme.danger };
+  if (buffer >= 0) return { text: tr('Pace optimal · {buffer}d buffer.', { buffer }), color: theme.success };
+  return { text: tr('Off pace · projected {buffer}d late.', { buffer: Math.abs(buffer) }), color: theme.danger };
 }
 
 const ActivityRingCard = React.memo(({
@@ -458,18 +456,18 @@ const ActivityRingCard = React.memo(({
   // Deadline label — sentence case to match the rest of the card,
   // honors the user's calendar system (Shamsi or Gregorian).
   const deadlineLabel = useMemo(() => {
-    if (!challenge.deadlineTs) return 'No deadline';
+    if (!challenge.deadlineTs) return tr('No deadline');
     const days = Math.ceil((challenge.deadlineTs - Date.now()) / 86400000);
-    if (days < 0) return `${Math.abs(days)}d overdue`;
-    if (days === 0) return 'Today';
-    if (days === 1) return 'Tomorrow';
-    if (days <= 14) return `${days} days left`;
+    if (days < 0) return tr('{days}d overdue', { days: Math.abs(days) });
+    if (days === 0) return tr('Today');
+    if (days === 1) return tr('Tomorrow');
+    if (days <= 14) return tr('{days} days left', { days });
     const dt = new Date(challenge.deadlineTs);
     if (calSystem === 'shamsi') {
       const s = getShamsiDateParts(dt);
-      return `${SHAMSI_MONTHS[s.month - 1]} ${s.day}`;
+      return monthDay(SHAMSI_MONTHS[s.month - 1], s.day);
     }
-    return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return gregorianDate(dt);
   }, [challenge.deadlineTs, calSystem]);
 
   // Ring is the small "tile-corner" size now that cards are 2-column
@@ -565,7 +563,7 @@ const ActivityRingCard = React.memo(({
         </Svg>
         <View style={{ position: 'absolute', alignItems: 'center' }}>
           <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', letterSpacing: -0.3 }}>
-            {percent}%
+            {percentText(percent)}
           </Text>
         </View>
       </View>
@@ -573,7 +571,7 @@ const ActivityRingCard = React.memo(({
         style={{
           color: theme.textMain, fontSize: 13.5, fontWeight: '700', letterSpacing: -0.2,
           marginTop: 10,
-          textAlign: titleIsRtl ? 'right' : 'left',
+          textAlign: textAlignFor(titleIsRtl),
           writingDirection: titleIsRtl ? 'rtl' : 'ltr',
         }}
         numberOfLines={2}
@@ -586,7 +584,7 @@ const ActivityRingCard = React.memo(({
           fontSize: 11,
           fontWeight: urgLevel !== 'none' ? '700' : '500',
           marginTop: 4,
-          textAlign: titleIsRtl ? 'right' : 'left',
+          textAlign: textAlignFor(titleIsRtl),
         }}
       >
         {deadlineLabel}
@@ -628,23 +626,23 @@ const ActivityRingCard = React.memo(({
 // ── ROSTER: shared bits ──────────────────────────────────────────────────
 // Short deadline label for the Roster (sentence case, calendar-aware).
 function rosterDeadline(c: Challenge, calSystem: CalendarSystem): string {
-  if (!c.deadlineTs) return 'No deadline';
+  if (!c.deadlineTs) return tr('No deadline');
   const d = Math.ceil((c.deadlineTs - Date.now()) / 86400000);
-  if (d < 0) return `${Math.abs(d)}d over`;
-  if (d === 0) return 'Today';
-  if (d === 1) return 'Tomorrow';
-  if (d <= 14) return `${d}d left`;
+  if (d < 0) return tr('{d}d over', { d: Math.abs(d) });
+  if (d === 0) return tr('Today');
+  if (d === 1) return tr('Tomorrow');
+  if (d <= 14) return tr('{d}d left', { d });
   const dt = new Date(c.deadlineTs);
-  if (calSystem === 'shamsi') { const s = getShamsiDateParts(dt); return `${SHAMSI_MONTHS[s.month - 1].slice(0, 3)} ${s.day}`; }
-  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (calSystem === 'shamsi') { const s = getShamsiDateParts(dt); return monthDay(SHAMSI_MONTHS_SHORT[s.month - 1], s.day); }
+  return gregorianDate(dt);
 }
 // Cadence-aware one-liner — what this challenge's progress MEANS right now.
 function rosterStatus(c: Challenge, chain: ReturnType<typeof computeChain>): string {
-  if (c.current >= c.target) return 'Line held.';
+  if (c.current >= c.target) return tr('Line held.');
   const cadence = c.cadence ?? 'cumulative';
-  if (cadence === 'daily') return chain.current > 0 ? `${chain.current}-day chain` : (c.current > 0 ? 'Chain broken' : 'Start the chain');
-  if (cadence === 'oneshot') return 'One and done';
-  return `${c.current} of ${c.target} ${c.unit}`;
+  if (cadence === 'daily') return chain.current > 0 ? tr('{current}-day chain', { current: chain.current }) : (c.current > 0 ? tr('Chain broken') : tr('Start the chain'));
+  if (cadence === 'oneshot') return tr('One and done');
+  return tr('{current} of {target} {unit}', { current: c.current, target: c.target, unit: c.unit });
 }
 
 // ── ROSTER CARD ──────────────────────────────────────────────────────────
@@ -673,7 +671,7 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
   const knife = !done && daysLeft !== null && daysLeft >= 0 && daysLeft <= 3;
   const resurrected = !!c.resurrectedBefore;  // brought back from the dead once
   const metaCol = done ? c.color : knife ? theme.danger : hexToRgba(theme.textMain, isDark ? 0.74 : 0.82);
-  const meta = `${rosterStatus(c, chain)}${done ? '' : ` · ${rosterDeadline(c, calSystem)}`}`;
+  const meta = `${rosterStatus(c, chain)}${done ? '' : `${DOT}${rosterDeadline(c, calSystem)}`}`;
 
   const fill = useSharedValue(0);   // 0→pct, drives the bar + the counting %
   const press = useSharedValue(0);  // finger-down scale
@@ -711,7 +709,7 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
     opacity: interpolate(sheen.value, [0, 0.12, 0.88, 1], [0, 0.08, 0.08, 0]),
     transform: [{ translateX: interpolate(sheen.value, [0, 1], [-180, 460]) }, { rotate: '18deg' }],
   }));
-  const pctProps = useAnimatedProps(() => ({ text: `${Math.round(fill.value * 100)}%`, defaultValue: `${Math.round(fill.value * 100)}%` } as any));
+  const pctProps = useAnimatedProps(() => ({ text: percentText(Math.round(fill.value * 100)), defaultValue: percentText(Math.round(fill.value * 100)) } as any));
 
   return (
     <Reanimated.View
@@ -724,9 +722,10 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
         onPressOut={() => { press.value = withTiming(0, { duration: 170 }); }}
       >
         <Reanimated.View style={[{ height: 92, borderRadius: 16, overflow: 'hidden', backgroundColor: hexToRgba(c.color, isDark ? 0.07 : 0.09), justifyContent: 'center' }, cardStyle]}>
-          {/* progress fill — scaleX from the left edge (UI-thread, no layout) */}
-          <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', transformOrigin: 'left' }, fillStyle]}>
-            <LinearGradient colors={[hexToRgba(c.color, ROSTER_LO), hexToRgba(c.color, ROSTER_HI)] as [string, string]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+          {/* progress fill — scaleX from the leading edge (UI-thread, no layout).
+              Transforms and gradients are physical, so both flip by hand in RTL. */}
+          <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', transformOrigin: IS_RTL ? 'right' : 'left' }, fillStyle]}>
+            <LinearGradient colors={[hexToRgba(c.color, ROSTER_LO), hexToRgba(c.color, ROSTER_HI)] as [string, string]} start={{ x: IS_RTL ? 1 : 0, y: 0 }} end={{ x: IS_RTL ? 0 : 1, y: 0 }} style={StyleSheet.absoluteFill} />
           </Reanimated.View>
           {/* hero: breathing wash + slow light sheen */}
           {hero && <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.color }, heroGlow]} />}
@@ -735,11 +734,11 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
           <View style={{ paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ flex: 1, paddingRight: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 4 }}>
-                <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, flex: 1, textAlign: titleRtl ? 'right' : 'left', writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{c.title}</Text>
+                <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, flex: 1, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{c.title}</Text>
                 {resurrected ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: hexToRgba(c.color, 0.18), paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
                     <Feather name="rotate-ccw" size={9} color={c.color} />
-                    <Text style={{ color: c.color, fontSize: 9, fontWeight: '900', letterSpacing: 1 }}>RISEN</Text>
+                    <Text style={{ color: c.color, fontSize: 9, fontWeight: '900', letterSpacing: 1 }}>{tr('RISEN')}</Text>
                   </View>
                 ) : null}
               </View>
@@ -748,8 +747,8 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
             {done ? <Feather name="check" size={26} color={c.color} /> : (
               <View style={{ alignItems: 'flex-end' }}>
                 <ReanimatedTextInput editable={false} pointerEvents="none" underlineColorAndroid="transparent" animatedProps={pctProps}
-                  style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -1, padding: 0, margin: 0, minWidth: 72, textAlign: 'right' }} />
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{c.current}/{c.target}</Text>
+                  style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -1, padding: 0, margin: 0, minWidth: 72, textAlign: IS_RTL ? 'left' : 'right' }} />
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{ratio(c.current, c.target)}</Text>
               </View>
             )}
           </View>
@@ -911,8 +910,8 @@ const CompletionCeremony = ({ visible, challenge, isFirst, wasResurrected, theme
         <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
         <CompletionBurst color={challenge.color} visible={visible} />
         <Animated.View style={{ opacity: fadeAnims[0], alignItems: 'center', marginBottom: 32 }}>
-          <Text style={{ fontSize: Math.min(90, width * 0.22), fontWeight: '900', color: challenge.color, letterSpacing: -4 }}>{displayNum}</Text>
-          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800', letterSpacing: 2, marginTop: 4, opacity: 0.7 }}>OF {challenge.target} {challenge.unit.toUpperCase()}</Text>
+          <Text style={{ fontSize: Math.min(90, width * 0.22), fontWeight: '900', color: challenge.color, letterSpacing: -4 }}>{num(displayNum)}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800', letterSpacing: 2, marginTop: 4, opacity: 0.7 }}>{tr('OF {target} {unit}', { target: challenge.target, unit: challenge.unit.toUpperCase() })}</Text>
         </Animated.View>
 
         {/* Wax seal removed entirely — even with no inner glyph, the
@@ -932,10 +931,10 @@ const CompletionCeremony = ({ visible, challenge, isFirst, wasResurrected, theme
             {!typingDone ? <Text style={{ color: theme.textSub, opacity: 0.5 }}>▌</Text> : null}
           </Text>
         </Animated.View>
-        {typingDone && challenge.reward && (<Animated.View style={{ opacity: fadeAnims[3], marginTop: 24, padding: 16, borderWidth: 1, borderColor: theme.border, borderRadius: 8 }}><Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginBottom: 4, opacity: 0.7 }}>REWARD</Text><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700', opacity: 0.85 }}>{challenge.reward}</Text></Animated.View>)}
+        {typingDone && challenge.reward && (<Animated.View style={{ opacity: fadeAnims[3], marginTop: 24, padding: 16, borderWidth: 1, borderColor: theme.border, borderRadius: 8 }}><Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginBottom: 4, opacity: 0.7 }}>{tr('REWARD')}</Text><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700', opacity: 0.85 }}>{challenge.reward}</Text></Animated.View>)}
         <Animated.View style={{ position: 'absolute', bottom: 60, opacity: btnAnim, transform: [{ translateY: btnAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
           <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onDone(); }} hitSlop={{ top: 20, bottom: 20, left: 40, right: 40 }}>
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900', letterSpacing: 2.5 }}>CONTINUE</Text>
+            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900', letterSpacing: 2.5 }}>{tr('CONTINUE')}</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -956,15 +955,15 @@ const AchievementsScreen = ({ visible, achievements, theme, onClose, onTrigger }
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, paddingBottom: 16 }}>
-          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>Dossier</Text>
+          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Dossier')}</Text>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={22} color={theme.textSub} /></TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
           {unlocked.length === 0 ? (
             <View style={{ alignItems: 'center', paddingTop: 80, paddingHorizontal: 24 }}>
               <Feather name="award" size={36} color={theme.textSub} style={{ opacity: 0.18, marginBottom: 18 }} />
-              <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', textAlign: 'center', marginBottom: 6 }}>Empty so far.</Text>
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 18, opacity: 0.85 }}>Achievements appear here as you earn them. Their names won’t be shown until you do.</Text>
+              <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', textAlign: 'center', marginBottom: 6 }}>{tr('Empty so far.')}</Text>
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 18, opacity: 0.85 }}>{tr('Achievements appear here as you earn them. Their names won’t be shown until you do.')}</Text>
             </View>
           ) : (
             <>
@@ -972,16 +971,16 @@ const AchievementsScreen = ({ visible, achievements, theme, onClose, onTrigger }
                   caption, anchoring the screen as a destination rather
                   than a settings list. */}
               <View style={{ alignItems: 'center', paddingVertical: 12, marginBottom: 22 }}>
-                <Text style={{ fontSize: 56, fontWeight: '900', color: theme.textMain, letterSpacing: -2, fontVariant: ['tabular-nums'] }}>{unlocked.length}</Text>
+                <Text style={{ fontSize: 56, fontWeight: '900', color: theme.textMain, letterSpacing: -2, fontVariant: ['tabular-nums'] }}>{num(unlocked.length)}</Text>
                 <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginTop: 4, opacity: 0.7 }}>
-                  OF {ACHIEVEMENT_DEFS.length} EARNED
+                  {tr('OF {count} EARNED', { count: ACHIEVEMENT_DEFS.length })}
                 </Text>
               </View>
               {/* Surface-card rows with 44×44 monogram tiles. Tap to
                   replay narration. */}
               {unlocked.map(a => {
                 const unlockedDate = a.unlockedAt
-                  ? new Date(a.unlockedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase()
+                  ? gregorianDate(new Date(a.unlockedAt), { year: true }).toUpperCase()
                   : '';
                 return (
                   <TouchableOpacity
@@ -1014,7 +1013,7 @@ const AchievementsScreen = ({ visible, achievements, theme, onClose, onTrigger }
               })}
               {lockedCount > 0 ? (
                 <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', textAlign: 'center', marginTop: 24, opacity: 0.4, letterSpacing: 0.5 }}>
-                  {lockedCount} more, hidden until earned.
+                  {tr('{lockedCount} more, hidden until earned.', { lockedCount })}
                 </Text>
               ) : null}
             </>
@@ -1079,7 +1078,7 @@ const EarnedButton = ({ theme, allMet, unlocked, sovereign, onPress }: { theme: 
         }}
       >
         <Feather name={icon} size={15} color={fg} />
-        <Text style={{ fontSize: 13, fontWeight: '900', letterSpacing: 3, color: fg }}>{unlocked ? 'UNLOCKED' : 'UNLOCK'}</Text>
+        <Text style={{ fontSize: 13, fontWeight: '900', letterSpacing: 3, color: fg }}>{unlocked ? tr('UNLOCKED') : tr('UNLOCK')}</Text>
       </TouchableOpacity>
     </Animated.View>
   );
@@ -1172,9 +1171,9 @@ const UnlockCeremony = ({ theme, onDone }: { theme: any; onDone: () => void }) =
             <CompletionBurst color={GREEN} visible={burst} />
           </View>
           <Reanimated.View style={[{ alignItems: 'center' }, revealStyle]}>
-            <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 4, color: theme.textSub, marginBottom: 16 }}>ACCESS EARNED</Text>
-            <Text style={{ fontSize: 44, fontWeight: '900', letterSpacing: -1.5, color: theme.textMain, textAlign: 'center' }}>Challenges.</Text>
-            <Text style={{ fontSize: 13, fontWeight: '500', fontStyle: 'italic', color: theme.textSub, marginTop: 12, textAlign: 'center' }}>earned, not given.</Text>
+            <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 4, color: theme.textSub, marginBottom: 16 }}>{tr('ACCESS EARNED')}</Text>
+            <Text style={{ fontSize: 44, fontWeight: '900', letterSpacing: -1.5, color: theme.textMain, textAlign: 'center' }}>{tr('Challenges.')}</Text>
+            <Text style={{ fontSize: 13, fontWeight: '500', fontStyle: 'italic', color: theme.textSub, marginTop: 12, textAlign: 'center' }}>{tr('earned, not given.')}</Text>
           </Reanimated.View>
         </Reanimated.View>
       </Reanimated.View>
@@ -1227,18 +1226,18 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
   // 4 active tasks (lib/unlockTriggers.ts); Strength on dayConqueredEver — a
   // fully conquered day (every scheduled habit done) with 3+ habits
   // (isDayConquered in lib/habitScore.ts).
-  const focusHint = deepWorkUnlocked ? undefined : 'This requires four active tasks to unlock.';
-  const promiseHint = promiseUnlocked ? undefined : 'This requires four active tasks to unlock.';
-  const habitHint = strengthUnlocked ? undefined : 'This requires completing every habit on a day with three or more to unlock.';
+  const focusHint = deepWorkUnlocked ? undefined : tr('This requires four active tasks to unlock.');
+  const promiseHint = promiseUnlocked ? undefined : tr('This requires four active tasks to unlock.');
+  const habitHint = strengthUnlocked ? undefined : tr('This requires completing every habit on a day with three or more to unlock.');
 
   // One row per condition — mirrors the original Bar's display + met logic. A
   // locked feature's condition can never count as met: its bar stays empty and
   // shows the hint, so the gate holds until the user unlocks that feature.
   const conds = [
-    { key: 'focus',   label: 'Deep work',      pct: focusPct,   display: `${Math.round(Math.min(focusHrs, LOCK_FOCUS_HOURS) * 10) / 10} / ${LOCK_FOCUS_HOURS} hrs`,            met: !focusHint && focusPct >= 1,     over: focusHint ? 0 : focusOver,     locked: !!focusHint,   hint: focusHint },
-    { key: 'tasks',   label: 'Tasks done',     pct: tasksPct,   display: `${Math.min(tasksDone, LOCK_TASKS)} / ${LOCK_TASKS}`,                     met: tasksPct >= 1,                   over: tasksOver,                     locked: false,         hint: undefined as string | undefined },
-    { key: 'habit',   label: 'Habit strength', pct: habitPct,   display: `${Math.min(habitScore, LOCK_HABIT_SCORE)} / ${LOCK_HABIT_SCORE}`,         met: !habitHint && habitPct >= 1,     over: habitHint ? 0 : habitOver,     locked: !!habitHint,   hint: habitHint },
-    { key: 'promise', label: 'Promises kept',  pct: promisePct, display: `${Math.min(promisesKept, LOCK_PROMISES_KEPT)} / ${LOCK_PROMISES_KEPT}`,  met: !promiseHint && promisePct >= 1, over: promiseHint ? 0 : promiseOver, locked: !!promiseHint, hint: promiseHint },
+    { key: 'focus',   label: tr('Deep work'),      pct: focusPct,   display: tr('{hours} / {total} hrs', { hours: Math.round(Math.min(focusHrs, LOCK_FOCUS_HOURS) * 10) / 10, total: LOCK_FOCUS_HOURS }),            met: !focusHint && focusPct >= 1,     over: focusHint ? 0 : focusOver,     locked: !!focusHint,   hint: focusHint },
+    { key: 'tasks',   label: tr('Tasks done'),     pct: tasksPct,   display: ratio(Math.min(tasksDone, LOCK_TASKS), LOCK_TASKS, ' / '),                     met: tasksPct >= 1,                   over: tasksOver,                     locked: false,         hint: undefined as string | undefined },
+    { key: 'habit',   label: tr('Habit strength'), pct: habitPct,   display: ratio(Math.min(habitScore, LOCK_HABIT_SCORE), LOCK_HABIT_SCORE, ' / '),         met: !habitHint && habitPct >= 1,     over: habitHint ? 0 : habitOver,     locked: !!habitHint,   hint: habitHint },
+    { key: 'promise', label: tr('Promises kept'),  pct: promisePct, display: ratio(Math.min(promisesKept, LOCK_PROMISES_KEPT), LOCK_PROMISES_KEPT, ' / '),  met: !promiseHint && promisePct >= 1, over: promiseHint ? 0 : promiseOver, locked: !!promiseHint, hint: promiseHint },
   ];
   const metCount = conds.filter(c => c.met).length;
   const allMet = metCount === 4;
@@ -1331,8 +1330,8 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 32, paddingVertical: 48, flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
         <View style={{ alignItems: 'center' }}>
-          <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 3, color: theme.textSub, marginBottom: 6 }}>EARN ACCESS</Text>
-          <Text style={{ fontSize: 13, color: theme.textSub, lineHeight: 20 }}>Four conditions, met at once.</Text>
+          <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 3, color: theme.textSub, marginBottom: 6 }}>{tr('EARN ACCESS')}</Text>
+          <Text style={{ fontSize: 13, color: theme.textSub, lineHeight: 20 }}>{tr('Four conditions, met at once.')}</Text>
           <View style={{ width: size, height: size, marginVertical: 28, alignItems: 'center', justifyContent: 'center' }}>
             <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
               <Circle cx={size / 2} cy={size / 2} r={r} stroke={hexToRgba(theme.textMain, 0.1)} strokeWidth={stroke} fill="none" />
@@ -1342,7 +1341,7 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
                 strokeDashoffset={ringAnim.interpolate({ inputRange: [0, 1], outputRange: [circ, circ * (1 - frac)] })}
               />
             </Svg>
-            <Text style={{ fontSize: 40, fontWeight: '900', color: theme.textMain, fontVariant: ['tabular-nums'] }}>{displayCount}<Text style={{ fontSize: 18, fontWeight: '800', color: theme.textSub }}> / 4</Text></Text>
+            <Text style={{ fontSize: 40, fontWeight: '900', color: theme.textMain, fontVariant: ['tabular-nums'] }}>{num(displayCount)}<Text style={{ fontSize: 18, fontWeight: '800', color: theme.textSub }}>{IS_FA ? ' از ۴' : ' / 4'}</Text></Text>
           </View>
           <View style={{ alignSelf: 'stretch', gap: 18 }}>
             {conds.map((c, i) => {
@@ -1362,7 +1361,7 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
                     </View>
                     <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: c.met ? theme.textMain : theme.textSub }}>{c.label}</Text>
                     {/* count stays capped at the requirement — the overshoot is never shown */}
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: c.met ? '#10B981' : theme.textSub, fontVariant: ['tabular-nums'] }}>{c.locked ? 'Locked' : c.display}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: c.met ? '#10B981' : theme.textSub, fontVariant: ['tabular-nums'] }}>{c.locked ? tr('Locked') : c.display}</Text>
                   </View>
                   {/* hairline + amethyst overreach (Sovereign hint): only AFTER all four are met, push one past its requirement */}
                   <View style={{ height: 8, justifyContent: 'center' }}>
@@ -1471,12 +1470,12 @@ const ChallengeTeaser = ({ theme, revealAt, onReveal }: { theme: any; revealAt: 
   const msLeft = revealAt != null ? Math.max(0, revealAt - now) : null;
   const pad = (n: number) => String(n).padStart(2, '0');
   const text = msLeft == null ? '--:--:--'
-    : `${pad(Math.floor(msLeft / 3_600_000))}:${pad(Math.floor((msLeft % 3_600_000) / 60_000))}:${pad(Math.floor((msLeft % 60_000) / 1000))}`;
+    : num(`${pad(Math.floor(msLeft / 3_600_000))}:${pad(Math.floor((msLeft % 3_600_000) / 60_000))}:${pad(Math.floor((msLeft % 60_000) / 1000))}`);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40 }}>
-        <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 4, color: theme.textSub, marginBottom: 18 }}>UNLOCKS IN</Text>
+        <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 4, color: theme.textSub, marginBottom: 18 }}>{tr('UNLOCKS IN')}</Text>
         <Text style={{ fontSize: 52, fontWeight: '900', letterSpacing: 1, color: theme.textMain, fontVariant: ['tabular-nums'] }}>{text}</Text>
       </View>
     </SafeAreaView>
@@ -1509,9 +1508,9 @@ const GraveyardScreen = ({ visible, challenges, theme, onClose, onTap, onDelete 
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
         <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>Graveyard.</Text>
+            <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Graveyard.')}</Text>
             <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 6 }}>
-              {challenges.length === 0 ? 'Nothing buried yet.' : `${challenges.length} buried · remembered, not deleted`}
+              {challenges.length === 0 ? tr('Nothing buried yet.') : tr('{count} buried · remembered, not deleted', { count: challenges.length })}
             </Text>
           </View>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
@@ -1523,12 +1522,12 @@ const GraveyardScreen = ({ visible, challenges, theme, onClose, onTap, onDelete 
           {challenges.length === 0 ? (
             <View style={{ alignItems: 'center', paddingTop: 90, paddingHorizontal: 24 }}>
               <Feather name="moon" size={34} color={theme.textSub} style={{ opacity: 0.16, marginBottom: 18 }} />
-              <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', textAlign: 'center', marginBottom: 6 }}>The graveyard is empty.</Text>
-              <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '500', textAlign: 'center', lineHeight: 19, opacity: 0.9 }}>What you bury rests here. Not deleted — remembered.</Text>
+              <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', textAlign: 'center', marginBottom: 6 }}>{tr('The graveyard is empty.')}</Text>
+              <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '500', textAlign: 'center', lineHeight: 19, opacity: 0.9 }}>{tr('What you bury rests here. Not deleted — remembered.')}</Text>
             </View>
           ) : (
             challenges.map(c => {
-              const buriedDate = c.buriedAt ? new Date(c.buriedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+              const buriedDate = c.buriedAt ? gregorianDate(new Date(c.buriedAt), { year: true }) : '';
               const msg = getDeadMessage(c);
               const pct = Math.round(Math.min(1, c.current / c.target) * 100);
               const titleRtl = isRtl(c.title);
@@ -1547,7 +1546,7 @@ const GraveyardScreen = ({ visible, challenges, theme, onClose, onTap, onDelete 
                     <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: muted }} />
                     <Text
                       numberOfLines={1}
-                      style={{ flex: 1, color: theme.textMain, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, opacity: 0.92, textAlign: titleRtl ? 'right' : 'left', writingDirection: titleRtl ? 'rtl' : 'ltr' }}
+                      style={{ flex: 1, color: theme.textMain, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, opacity: 0.92, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}
                     >
                       {c.title}
                     </Text>
@@ -1564,10 +1563,10 @@ const GraveyardScreen = ({ visible, challenges, theme, onClose, onTap, onDelete 
                     <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: muted, borderRadius: 2 }} />
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>Reached {pct}% · {c.current}/{c.target} {c.unit}</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: c.current, target: c.target, unit: c.unit })}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                      <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', opacity: 0.8 }}>Bring it back</Text>
-                      <Feather name="arrow-right" size={13} color={theme.textSub} />
+                      <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', opacity: 0.8 }}>{tr('Bring it back')}</Text>
+                      <Feather name={dirIcon('arrow-right')} size={13} color={theme.textSub} />
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -1611,13 +1610,13 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
         <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
         <View style={[styles.bottomSheet, { backgroundColor: theme.surface, borderColor: theme.border, paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
           <View style={[styles.modalDragHandle, { backgroundColor: theme.border }]} />
-          <Text style={[styles.modalSectionTitle, { color: theme.textMain }]}>Link Habits</Text>
-          <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 20, lineHeight: 19 }}>Completing a linked habit can advance this challenge. Choose whether it does, and by how much.</Text>
+          <Text style={[styles.modalSectionTitle, { color: theme.textMain }]}>{tr('Link Habits')}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 20, lineHeight: 19 }}>{tr('Completing a linked habit can advance this challenge. Choose whether it does, and by how much.')}</Text>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             {active.length === 0 ? (
               <View style={{ alignItems: 'center', paddingVertical: 30 }}>
                 <Feather name="activity" size={32} color={theme.textSub} style={{ opacity: 0.3, marginBottom: 12 }} />
-                <Text style={{ color: theme.textSub, fontSize: 14, textAlign: 'center' }}>No active habits yet.</Text>
+                <Text style={{ color: theme.textSub, fontSize: 14, textAlign: 'center' }}>{tr('No active habits yet.')}</Text>
               </View>
             ) : active.map(h => {
               const link = linkFor(h.id);
@@ -1640,24 +1639,24 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
                     <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 10 }}>
                       <View style={{ height: 1, backgroundColor: theme.border, opacity: 0.6 }} />
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }}>Auto-advance on completion</Text>
+                        <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }}>{tr('Auto-advance on completion')}</Text>
                         <Switch value={link.autoAdvance} onValueChange={(v) => setAuto(h.id, v)} trackColor={{ true: h.color }} thumbColor="#FFF" />
                       </View>
                       {link.autoAdvance ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>Advances by</Text>
+                          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Advances by')}</Text>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                             <TouchableOpacity onPress={() => bumpIncrement(h.id, -1)} disabled={link.increment <= 1} style={{ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', alignItems: 'center', opacity: link.increment <= 1 ? 0.4 : 1 }}>
                               <Feather name="minus" size={14} color={theme.textMain} />
                             </TouchableOpacity>
-                            <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', minWidth: 28, textAlign: 'center' }}>{link.increment}</Text>
+                            <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', minWidth: 28, textAlign: 'center' }}>{num(link.increment)}</Text>
                             <TouchableOpacity onPress={() => bumpIncrement(h.id, 1)} disabled={link.increment >= LINK_INCREMENT_MAX} style={{ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', alignItems: 'center', opacity: link.increment >= LINK_INCREMENT_MAX ? 0.4 : 1 }}>
                               <Feather name="plus" size={14} color={theme.textMain} />
                             </TouchableOpacity>
                           </View>
                         </View>
                       ) : (
-                        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', opacity: 0.8, fontStyle: 'italic' }}>Linked for reference — won’t move this challenge.</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', opacity: 0.8, fontStyle: 'italic' }}>{tr('Linked for reference — won’t move this challenge.')}</Text>
                       )}
                     </View>
                   ) : null}
@@ -1667,8 +1666,8 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
             <View style={{ height: 20 }} />
           </ScrollView>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10 }}>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.textSub, fontWeight: '800' }}>Cancel</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => { if (challenge) { onSave(challenge.id, links); onClose(); } }} style={[styles.saveBtn, { backgroundColor: theme.textMain }]}><Text style={[styles.saveBtnText, { color: theme.bg }]}>Save Links</Text></TouchableOpacity>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.textSub, fontWeight: '800' }}>{tr('Cancel')}</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => { if (challenge) { onSave(challenge.id, links); onClose(); } }} style={[styles.saveBtn, { backgroundColor: theme.textMain }]}><Text style={[styles.saveBtnText, { color: theme.bg }]}>{tr('Save Links')}</Text></TouchableOpacity>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -1697,35 +1696,35 @@ const ReviewModal = ({ visible, challenge, theme, insets, calSystem, onResurrect
         <View style={[styles.bottomSheet, { backgroundColor: theme.surface, borderColor: theme.border, maxHeight: '92%', paddingBottom: Math.max(insets.bottom, 20) }]}>
           <View style={[styles.modalDragHandle, { backgroundColor: theme.border }]} />
           <View style={{ marginBottom: 22 }}>
-            <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, textAlign: titleRtl ? 'right' : 'left', writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{isPermanent ? 'This one didn’t make it.' : 'The deadline passed. Your call.'}</Text>
+            <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
+            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{isPermanent ? tr('This one didn’t make it.') : tr('The deadline passed. Your call.')}</Text>
           </View>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             {/* What happened — its own quiet words, the stake you set, how far it got. */}
             <View style={{ backgroundColor: theme.bg, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 18, marginBottom: 20 }}>
               <Text style={{ color: theme.textSub, fontSize: 13.5, fontWeight: '500', fontStyle: 'italic', lineHeight: 20, marginBottom: 14 }}>{msg.text}</Text>
               {challenge.punishment ? (
-                <Text style={{ color: '#F59E0B', fontSize: 12, fontWeight: '700', marginBottom: 14 }}>On the line: {challenge.punishment}</Text>
+                <Text style={{ color: '#F59E0B', fontSize: 12, fontWeight: '700', marginBottom: 14 }}>{tr('On the line: {punishment}', { punishment: challenge.punishment })}</Text>
               ) : null}
               <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
                 <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: theme.textSub, borderRadius: 2 }} />
               </View>
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>Reached {pct}% · {challenge.current}/{challenge.target} {challenge.unit}</Text>
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
             </View>
             {!isPermanent && (
               <>
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 12 }}>BRING IT BACK — PICK A NEW DEADLINE</Text>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 12 }}>{tr('BRING IT BACK — PICK A NEW DEADLINE')}</Text>
                 <CalendarPicker value={newTs} onChange={setNewTs} theme={theme} calSystem={calSystem} />
                 <TouchableOpacity disabled={!newTs} onPress={() => { if (newTs) { onResurrect(challenge.id, newTs); onClose(); } }} style={[styles.saveBtn, { backgroundColor: newTs ? L3_COLOR : theme.border, alignItems: 'center', marginTop: 14, marginBottom: 12, paddingVertical: 16 }]}>
-                  <Text style={{ color: newTs ? '#FFF' : theme.textSub, fontWeight: '800', fontSize: 15 }}>Resurrect</Text>
-                  <Text style={{ color: newTs ? 'rgba(255,255,255,0.65)' : theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>One more attempt.</Text>
+                  <Text style={{ color: newTs ? '#FFF' : theme.textSub, fontWeight: '800', fontSize: 15 }}>{tr('Resurrect')}</Text>
+                  <Text style={{ color: newTs ? 'rgba(255,255,255,0.65)' : theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('One more attempt.')}</Text>
                 </TouchableOpacity>
               </>
             )}
             {!buried && (
               <TouchableOpacity onPress={() => { onBury(challenge.id); onClose(); }} style={[styles.saveBtn, { backgroundColor: hexToRgba(L1_COLOR, isDark ? 0.08 : 0.06), borderWidth: 1, borderColor: hexToRgba(L1_COLOR, 0.22), alignItems: 'center', paddingVertical: 16, marginBottom: 20 }]}>
-                <Text style={{ color: L1_COLOR, fontWeight: '800', fontSize: 15 }}>Bury it</Text>
-                <Text style={{ color: hexToRgba(L1_COLOR, 0.5), fontSize: 11, fontWeight: '600', marginTop: 2 }}>Move to the graveyard — remembered, not gone.</Text>
+                <Text style={{ color: L1_COLOR, fontWeight: '800', fontSize: 15 }}>{tr('Bury it')}</Text>
+                <Text style={{ color: hexToRgba(L1_COLOR, 0.5), fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('Move to the graveyard — remembered, not gone.')}</Text>
               </TouchableOpacity>
             )}
           </ScrollView>
@@ -1746,7 +1745,7 @@ const SoftDeleteOverlay = ({ visible, title, subtitle, confirmLabel, cancelLabel
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onCancel}>
       <View style={{ flex: 1, backgroundColor: isDark ? 'rgba(0,0,0,0.93)' : 'rgba(255,255,255,0.94)', justifyContent: 'center', alignItems: 'center', padding: 44 }}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 2, color: theme.textSub, marginBottom: 22 }}>HOLD ON</Text>
+      <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 2, color: theme.textSub, marginBottom: 22 }}>{tr('HOLD ON')}</Text>
       <Text
         style={{
           fontSize: 19, fontWeight: '800', color: theme.textMain,
@@ -1779,16 +1778,16 @@ const GraveyardBuryOverlay = ({ visible, challenge, onConfirm, onCancel, theme }
     <Animated.View style={{ position: 'absolute', inset: 0, backgroundColor: theme.bg, zIndex: 300, opacity: fadeAnim }}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 36 }}>
-        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2.5, marginBottom: 22 }}>BURY THIS</Text>
-        <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 24, fontWeight: '800', letterSpacing: -0.5, marginBottom: 10, textAlign: titleRtl ? 'right' : 'left', writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2.5, marginBottom: 22 }}>{tr('BURY THIS')}</Text>
+        <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 24, fontWeight: '800', letterSpacing: -0.5, marginBottom: 10, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
         <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '500', fontStyle: 'italic', lineHeight: 21, marginBottom: 28 }}>{msg.text}</Text>
         <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
           <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: theme.textSub, borderRadius: 2 }} />
         </View>
-        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>Reached {pct}% · {challenge.current}/{challenge.target} {challenge.unit}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', opacity: 0.8, marginBottom: 44 }}>It moves to the graveyard. You can still find it there.</Text>
-        <TouchableOpacity onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 200); onConfirm(); }} style={{ paddingVertical: 16, borderWidth: 1, borderColor: hexToRgba(L1_COLOR, 0.35), borderRadius: 12, alignItems: 'center', marginBottom: 14 }}><Text style={{ color: L1_COLOR, fontSize: 14, fontWeight: '800', letterSpacing: 0.5 }}>Bury it</Text></TouchableOpacity>
-        <TouchableOpacity onPress={onCancel} style={{ paddingVertical: 12, alignItems: 'center' }}><Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>Leave it</Text></TouchableOpacity>
+        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', opacity: 0.8, marginBottom: 44 }}>{tr('It moves to the graveyard. You can still find it there.')}</Text>
+        <TouchableOpacity onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 200); onConfirm(); }} style={{ paddingVertical: 16, borderWidth: 1, borderColor: hexToRgba(L1_COLOR, 0.35), borderRadius: 12, alignItems: 'center', marginBottom: 14 }}><Text style={{ color: L1_COLOR, fontSize: 14, fontWeight: '800', letterSpacing: 0.5 }}>{tr('Bury it')}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={onCancel} style={{ paddingVertical: 12, alignItems: 'center' }}><Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Leave it')}</Text></TouchableOpacity>
       </SafeAreaView>
     </Animated.View>
   );
@@ -1814,21 +1813,21 @@ const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkInco
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, paddingBottom: 16 }}>
-          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>Achieved</Text>
+          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Achieved')}</Text>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={22} color={theme.textSub} /></TouchableOpacity>
         </View>
         {achieved.length === 0 ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><Feather name="award" size={48} color={theme.textSub} style={{ marginBottom: 16, opacity: 0.3 }} /><Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>Nothing completed yet.</Text></View>
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><Feather name="award" size={48} color={theme.textSub} style={{ marginBottom: 16, opacity: 0.3 }} /><Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Nothing completed yet.')}</Text></View>
         ) : (
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 60) }} showsVerticalScrollIndicator={false}>
             {achieved.map((c, idx) => {
               const isExp = expanded === c.id;
-              const ad = c.achievedAt ? new Date(c.achievedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+              const ad = c.achievedAt ? gregorianDate(new Date(c.achievedAt)) : '';
               return (<View key={c.id} style={{ marginBottom: 12 }}>
                 <TouchableOpacity activeOpacity={0.85} onPress={() => setExpanded(isExp ? null : c.id)} style={{ padding: 20, borderRadius: 18, borderWidth: 1, borderColor: hexToRgba(c.color, 0.38), backgroundColor: theme.surface, borderLeftWidth: 3, borderLeftColor: c.color }}>
                   {idx < 3 && (
                     <View style={{ position: 'absolute', top: 16, right: 16, width: 22, height: 22, borderRadius: 11, backgroundColor: hexToRgba(PODIUM[idx], 0.15), borderWidth: 1, borderColor: hexToRgba(PODIUM[idx], 0.4), justifyContent: 'center', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 11, fontWeight: '900', color: PODIUM[idx] }}>{idx + 1}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '900', color: PODIUM[idx] }}>{num(idx + 1)}</Text>
                     </View>
                   )}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
@@ -1848,7 +1847,7 @@ const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkInco
                       <Text
                         style={{
                           color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 0.2,
-                          textAlign: isRtl(c.title) ? 'right' : 'left',
+                          textAlign: textAlignFor(isRtl(c.title)),
                           writingDirection: isRtl(c.title) ? 'rtl' : 'ltr',
                         }}
                         numberOfLines={1}
@@ -1857,8 +1856,8 @@ const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkInco
                       </Text>
                     </View>
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', marginBottom: 8 }}><Text style={{ color: c.color, fontSize: 28, fontWeight: '900', letterSpacing: -1.5 }}>{c.current}</Text><Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>/{c.target} {c.unit}</Text></View>
-                  <Text style={{ color: c.color, fontSize: 9, fontWeight: '900' }}>{ad ? 'COMPLETED ' + ad : 'COMPLETED'}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', marginBottom: 8 }}><Text style={{ color: c.color, fontSize: 28, fontWeight: '900', letterSpacing: -1.5 }}>{num(c.current)}</Text><Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{IS_FA ? ` از ${num(c.target)}` : `/${c.target}`} {c.unit}</Text></View>
+                  <Text style={{ color: c.color, fontSize: 9, fontWeight: '900' }}>{ad ? `${tr('COMPLETED')} ${ad}` : tr('COMPLETED')}</Text>
                 </TouchableOpacity>
                 {isExp && <View style={{ flexDirection: 'row', gap: 8, marginTop: 6, paddingHorizontal: 2 }}>
                   {/* Edit button removed — editing a completed challenge
@@ -1870,9 +1869,9 @@ const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkInco
                     style={{ flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}
                   >
                     <Feather name="rotate-ccw" size={12} color={theme.textSub} />
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>Undo</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>{tr('Undo')}</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => { setExpanded(null); onMoveToTrash(c); }} style={{ flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(244,63,94,0.3)', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}><Feather name="trash-2" size={12} color={L1_COLOR} /><Text style={{ color: L1_COLOR, fontSize: 11, fontWeight: '800' }}>Trash</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => { setExpanded(null); onMoveToTrash(c); }} style={{ flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(244,63,94,0.3)', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}><Feather name="trash-2" size={12} color={L1_COLOR} /><Text style={{ color: L1_COLOR, fontSize: 11, fontWeight: '800' }}>{tr('Trash')}</Text></TouchableOpacity>
                 </View>}
               </View>);
             })}
@@ -1884,9 +1883,9 @@ const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkInco
         <SoftDeleteOverlay
           visible={!!undoTarget}
           title={undoTarget?.title || ''}
-          subtitle={undoTarget ? `Last log undone. Goes back to ${Math.max(0, (undoTarget.current || 0) - 1)} / ${undoTarget.target} ${undoTarget.unit}.` : undefined}
-          confirmLabel="UNDO IT."
-          cancelLabel="Keep it."
+          subtitle={undoTarget ? tr('Last log undone. Goes back to {current} / {target} {unit}.', { current: Math.max(0, (undoTarget.current || 0) - 1), target: undoTarget.target, unit: undoTarget.unit }) : undefined}
+          confirmLabel={tr('UNDO IT.')}
+          cancelLabel={tr('Keep it.')}
           onConfirm={() => {
             if (undoTarget) {
               setExpanded(null);
@@ -1932,10 +1931,10 @@ const DetailLogStrip = React.memo(({ last30, color, theme, loggedCount }: {
   <View>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
       <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>
-        LAST 30 DAYS
+        {tr('LAST 30 DAYS')}
       </Text>
       <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.6 }}>
-        {loggedCount} logged
+        {tr('{loggedCount} logged', { loggedCount })}
       </Text>
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -1965,12 +1964,12 @@ const DetailDescription = React.memo(({ description, theme }: {
   return (
     <View>
       <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>
-        DESCRIPTION
+        {tr('DESCRIPTION')}
       </Text>
       <Text
         style={{
           color: theme.textMain, fontSize: 15, lineHeight: 23, fontWeight: '500',
-          textAlign: rtl ? 'right' : 'left',
+          textAlign: textAlignFor(rtl),
           writingDirection: rtl ? 'rtl' : 'ltr',
         }}
       >
@@ -1987,7 +1986,7 @@ const DetailMilestones = React.memo(({ milestones, color, theme, onToggle }: {
   return (
     <View>
       <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>
-        MILESTONES
+        {tr('MILESTONES')}
       </Text>
       {milestones.map((m, idx) => {
         const mRtl = isRtl(m.text);
@@ -1996,7 +1995,7 @@ const DetailMilestones = React.memo(({ milestones, color, theme, onToggle }: {
           <TouchableOpacity
             key={m.id}
             onPress={() => onToggle(m.id)}
-            style={{ flexDirection: mRtl ? 'row-reverse' : 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: theme.border }}
+            style={{ flexDirection: rowFor(mRtl), alignItems: 'center', paddingVertical: 10, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: theme.border }}
             activeOpacity={0.7}
           >
             <View style={{
@@ -2006,8 +2005,8 @@ const DetailMilestones = React.memo(({ milestones, color, theme, onToggle }: {
               borderColor: m.completed ? color : theme.border,
               backgroundColor: m.completed ? color : 'transparent',
               justifyContent: 'center', alignItems: 'center',
-              marginRight: mRtl ? 0 : 14,
-              marginLeft: mRtl ? 14 : 0,
+              marginRight: mRtl !== IS_RTL ? 0 : 14,
+              marginLeft: mRtl !== IS_RTL ? 14 : 0,
             }}>
               {m.completed && <Feather name="check" size={11} color="#FFF" />}
             </View>
@@ -2015,7 +2014,7 @@ const DetailMilestones = React.memo(({ milestones, color, theme, onToggle }: {
               color: m.completed ? theme.textSub : theme.textMain,
               fontSize: 15, fontWeight: '500', flex: 1,
               textDecorationLine: m.completed ? 'line-through' : 'none',
-              textAlign: mRtl ? 'right' : 'left',
+              textAlign: textAlignFor(mRtl),
               writingDirection: mRtl ? 'rtl' : 'ltr',
             }}>
               {m.text}
@@ -2030,7 +2029,7 @@ const DetailMilestones = React.memo(({ milestones, color, theme, onToggle }: {
 // Source tags for non-manual ledger entries. Manual/bulk logs are the user's
 // own taps, so they read plain (no tag); habit + deep-work advances earn a
 // quiet label so the history shows where the progress came from.
-const LEDGER_SOURCE_LABEL: Record<LedgerSource, string> = { manual: '', bulk: '', habit: 'Habit', deepwork: 'Deep work' };
+const LEDGER_SOURCE_LABEL: Record<LedgerSource, string> = { manual: '', bulk: '', habit: tr('Habit'), deepwork: tr('Deep work') };
 
 const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
   ledger: LedgerEntry[]; theme: any; calSystem: CalendarSystem; color: string;
@@ -2043,9 +2042,9 @@ const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
   return (
     <View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>HISTORY</Text>
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('HISTORY')}</Text>
         <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.6 }}>
-          {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+          {tr(entries.length === 1 ? '{count} entry' : '{count} entries', { count: entries.length })}
         </Text>
       </View>
       {shown.map((e, i) => {
@@ -2054,7 +2053,7 @@ const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
         return (
           <View key={e.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: i === shown.length - 1 ? 0 : 1, borderBottomColor: theme.border }}>
             <Text style={{ color: positive ? color : theme.textSub, fontSize: 15, fontWeight: '900', minWidth: 40 }}>
-              {positive ? '+' : ''}{e.delta}
+              {signed(e.delta)}
             </Text>
             <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600', flex: 1 }}>
               {formatLedgerStamp(e.ts, calSystem)}
@@ -2066,7 +2065,7 @@ const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
         );
       })}
       {hidden > 0 ? (
-        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', opacity: 0.5, marginTop: 10 }}>+{hidden} earlier</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', opacity: 0.5, marginTop: 10 }}>{tr('+{hidden} earlier', { hidden })}</Text>
       ) : null}
     </View>
   );
@@ -2187,11 +2186,11 @@ const ChallengeDetailView = ({
   // count (not literal '0' — that was the regression that made the
   // detail view flash 0% / 0/X on open).
   const countAnimProps = useAnimatedProps(() => {
-    const v = String(Math.round(sharedCount.value));
+    const v = num(Math.round(sharedCount.value));
     return { text: v, defaultValue: v } as any;
   });
   const percentAnimProps = useAnimatedProps(() => {
-    const p = String(Math.round((sharedCount.value / target) * 100));
+    const p = num(Math.round((sharedCount.value / target) * 100));
     return { text: p, defaultValue: p } as any;
   }, [target]);
 
@@ -2345,18 +2344,18 @@ const ChallengeDetailView = ({
 
   // Deadline label — same logic as the card; sentence case, calendar-aware.
   const deadlineLabel = (() => {
-    if (!challenge.deadlineTs) return 'No deadline';
+    if (!challenge.deadlineTs) return tr('No deadline');
     const days = Math.ceil((challenge.deadlineTs - Date.now()) / 86400000);
-    if (days < 0) return `${Math.abs(days)}d overdue`;
-    if (days === 0) return 'Today';
-    if (days === 1) return 'Tomorrow';
-    if (days <= 14) return `${days} days left`;
+    if (days < 0) return tr('{days}d overdue', { days: Math.abs(days) });
+    if (days === 0) return tr('Today');
+    if (days === 1) return tr('Tomorrow');
+    if (days <= 14) return tr('{days} days left', { days });
     const dt = new Date(challenge.deadlineTs);
     if (calSystem === 'shamsi') {
       const s = getShamsiDateParts(dt);
-      return `${SHAMSI_MONTHS[s.month - 1]} ${s.day}`;
+      return monthDay(SHAMSI_MONTHS[s.month - 1], s.day);
     }
-    return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return gregorianDate(dt);
   })();
 
   // Note edit window — entries older than this become read-only, so the journal
@@ -2416,8 +2415,8 @@ const ChallengeDetailView = ({
               already provide the visual separation. */}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 }}>
             <TouchableOpacity onPress={onClose} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Feather name="chevron-left" size={22} color={theme.textMain} />
-              <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>Challenges</Text>
+              <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
+              <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Challenges')}</Text>
             </TouchableOpacity>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               {/* Trash lives here in the view now — delete used to be buried at
@@ -2426,7 +2425,7 @@ const ChallengeDetailView = ({
                 <Feather name="trash-2" size={15} color={L1_COLOR} />
               </TouchableOpacity>
               <TouchableOpacity onPress={onEdit} style={{ backgroundColor: theme.surface, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
-                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 13 }}>Edit</Text>
+                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 13 }}>{tr('Edit')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -2468,23 +2467,23 @@ const ChallengeDetailView = ({
                     />
                   </Svg>
                   <View style={{ position: 'absolute', alignItems: 'center' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <View style={{ flexDirection: rowFor(false), alignItems: 'baseline', gap: 2 }}>
                       <ReanimatedTextInput
                         editable={false}
-                        defaultValue={String(percent)}
+                        defaultValue={num(percent)}
                         animatedProps={percentAnimProps}
                         style={{ color: theme.textMain, fontSize: 36, fontWeight: '800', letterSpacing: -1.5, padding: 0, textAlign: 'center', minWidth: 60 }}
                       />
-                      <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700', marginLeft: 2 }}>%</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{IS_FA ? '٪' : '%'}</Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 2 }}>
                       <ReanimatedTextInput
                         editable={false}
-                        defaultValue={String(challenge.current)}
+                        defaultValue={num(challenge.current)}
                         animatedProps={countAnimProps}
                         style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', padding: 0, textAlign: 'center', minWidth: 24 }}
                       />
-                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}> / {challenge.target}</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>{IS_FA ? ` از ${num(challenge.target)}` : ` / ${challenge.target}`}</Text>
                     </View>
                   </View>
                 </View>
@@ -2528,7 +2527,7 @@ const ChallengeDetailView = ({
                   flexDirection: 'row', gap: 8, marginTop: 22,
                 }}>
                   <Feather name="check" size={16} color={challenge.color} />
-                  <Text style={{ color: challenge.color, fontSize: 13, fontWeight: '700', letterSpacing: 1.5 }}>COMPLETE</Text>
+                  <Text style={{ color: challenge.color, fontSize: 13, fontWeight: '700', letterSpacing: 1.5 }}>{tr('COMPLETE')}</Text>
                 </View>
               ) : (
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 22 }}>
@@ -2554,7 +2553,7 @@ const ChallengeDetailView = ({
                       }}
                     >
                       <Feather name="plus" size={20} color="#FFF" />
-                      <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '700', letterSpacing: 1.5 }}>LOG ONE</Text>
+                      <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '700', letterSpacing: 1.5 }}>{tr('LOG ONE')}</Text>
                     </View>
                   </GestureDetector>
                 </View>
@@ -2596,7 +2595,7 @@ const ChallengeDetailView = ({
                 read-only so the log reads as a record. */}
             <View style={cardStyle}>
               <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>
-                NOTES
+                {tr('NOTES')}
               </Text>
               {notes.length > 0 ? notes.map(entry => {
                 const isEditing = editingNoteId === entry.id;
@@ -2611,7 +2610,7 @@ const ChallengeDetailView = ({
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                           {isEditable ? (
                             <TouchableOpacity onPress={() => startEdit(entry.id, entry.text)} hitSlop={10}>
-                              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>Edit</Text>
+                              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{tr('Edit')}</Text>
                             </TouchableOpacity>
                           ) : (
                             <Feather name="lock" size={11} color={theme.textSub} style={{ opacity: 0.4 }} />
@@ -2645,16 +2644,16 @@ const ChallengeDetailView = ({
                             fontSize: 15, fontWeight: '500', lineHeight: 22,
                             paddingVertical: 8, paddingHorizontal: 0,
                             minHeight: 60, textAlignVertical: 'top',
-                            textAlign: isRtl(editingText) ? 'right' : 'left',
+                            textAlign: inputAlignFor(inputIsRtl(editingText)),
                             writingDirection: isRtl(editingText) ? 'rtl' : 'ltr',
                           }}
                         />
                         <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
                           <TouchableOpacity onPress={cancelEdit} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: theme.border }}>
-                            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>Cancel</Text>
+                            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Cancel')}</Text>
                           </TouchableOpacity>
                           <TouchableOpacity onPress={saveEdit} disabled={!editingText.trim()} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: editingText.trim() ? theme.textMain : theme.border }}>
-                            <Text style={{ color: editingText.trim() ? theme.bg : theme.textSub, fontSize: 12, fontWeight: '700' }}>Save</Text>
+                            <Text style={{ color: editingText.trim() ? theme.bg : theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Save')}</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -2662,7 +2661,7 @@ const ChallengeDetailView = ({
                       <Text
                         style={{
                           color: theme.textMain, fontSize: 15, fontWeight: '500', lineHeight: 22,
-                          textAlign: isRtl(entry.text) ? 'right' : 'left',
+                          textAlign: textAlignFor(isRtl(entry.text)),
                           writingDirection: isRtl(entry.text) ? 'rtl' : 'ltr',
                         }}
                       >
@@ -2673,7 +2672,7 @@ const ChallengeDetailView = ({
                 );
               }) : (
                 <Text style={{ color: theme.textSub, fontSize: 13, fontStyle: 'italic', opacity: 0.6, marginBottom: 12 }}>
-                  No notes yet.
+                  {tr('No notes yet.')}
                 </Text>
               )}
 
@@ -2689,7 +2688,7 @@ const ChallengeDetailView = ({
                   onBlur={() => { noteFocusedRef.current = false; }}
                   onContentSizeChange={() => { if (noteFocusedRef.current) scrollNotesIntoView(); }}
                   multiline
-                  placeholder={notes.length === 0 ? 'Why this matters. From you to you.' : 'Add a note for today…'}
+                  placeholder={notes.length === 0 ? tr('Why this matters. From you to you.') : tr('Add a note for today…')}
                   placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                   style={{
                     color: theme.textMain,
@@ -2698,7 +2697,7 @@ const ChallengeDetailView = ({
                     minHeight: 44, textAlignVertical: 'top',
                     flex: 1,
                     borderBottomWidth: 1, borderBottomColor: theme.border,
-                    textAlign: isRtl(newNote) ? 'right' : 'left',
+                    textAlign: inputAlignFor(inputIsRtl(newNote)),
                     writingDirection: isRtl(newNote) ? 'rtl' : 'ltr',
                   }}
                 />
@@ -2752,7 +2751,7 @@ const LedgerRow = ({ item, theme, note, voided, onToggle, onRemove }: { item: St
         <Text style={{ fontSize: 15, fontWeight: '600', color: settled ? theme.textSub : theme.textMain, textDecorationLine: settled ? 'line-through' : 'none' }}>{item.text}</Text>
         {note ? <Text style={{ fontSize: 11, fontWeight: '600', fontStyle: 'italic', color: voided ? LEDGER_VOID : theme.textSub, marginTop: 2 }}>{note}</Text> : null}
       </View>
-      {item.done && !voided ? <Text style={{ fontSize: 9, fontWeight: '900', letterSpacing: 1.5, color }}>{item.kind === 'reward' ? 'CLAIMED' : 'PAID'}</Text> : null}
+      {item.done && !voided ? <Text style={{ fontSize: 9, fontWeight: '900', letterSpacing: 1.5, color }}>{item.kind === 'reward' ? tr('CLAIMED') : tr('PAID')}</Text> : null}
       <TouchableOpacity onPress={onRemove} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} activeOpacity={0.6}>
         <Feather name="x" size={16} color={theme.textSub} />
       </TouchableOpacity>
@@ -2791,20 +2790,20 @@ const LedgerModal = ({ visible, theme, insets, onClose }: { visible: boolean; th
     if (!stake.sourceId) return null;
     const ch = challenges.find(c => c.id === stake.sourceId);
     if (!ch) return null;
-    if (ch.deadState === 'achieved') return { note: 'Came back — no punishment owed.', voided: true };
-    if (ch.deadState === 'active' && ch.resurrectedBefore) return { note: 'On trial — resurrected, not yet settled.', voided: false };
+    if (ch.deadState === 'achieved') return { note: tr('Came back — no punishment owed.'), voided: true };
+    if (ch.deadState === 'active' && ch.resurrectedBefore) return { note: tr('On trial — resurrected, not yet settled.'), voided: false };
     return null;
   };
 
-  const section = (title: string, sub: string, color: string, items: Stake[]) => {
+  const section = (kind: 'reward' | 'punishment', title: string, unsettled: (left: number) => string, color: string, items: Stake[]) => {
     if (!items.length) return null;
     const left = items.filter(i => !i.done).length;
     return (
       <Reanimated.View layout={LinearTransition.springify().damping(20)} style={{ marginBottom: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14, marginBottom: 2 }}>
-          <Feather name={title === 'REWARDS' ? 'gift' : 'alert-triangle'} size={12} color={color} />
+          <Feather name={kind === 'reward' ? 'gift' : 'alert-triangle'} size={12} color={color} />
           <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 1.5, color: theme.textMain }}>{title}</Text>
-          <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textSub }}>· {left ? `${left} ${sub}` : 'all settled'}</Text>
+          <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textSub }}>· {left ? unsettled(left) : tr('all settled')}</Text>
         </View>
         {items.map(it => {
           const n = it.kind === 'punishment' ? punishNote(it) : null;
@@ -2821,8 +2820,8 @@ const LedgerModal = ({ visible, theme, insets, onClose }: { visible: boolean; th
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={{ paddingHorizontal: 24, paddingTop: 12, paddingBottom: 16, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={{ fontSize: 30, fontWeight: '900', letterSpacing: -1, color: theme.textMain }}>The Ledger</Text>
-              <Text style={{ fontSize: 13, fontWeight: '500', color: theme.textSub, marginTop: 4 }}>Promises to keep, and debts to pay.</Text>
+              <Text style={{ fontSize: 30, fontWeight: '900', letterSpacing: -1, color: theme.textMain }}>{tr('The Ledger')}</Text>
+              <Text style={{ fontSize: 13, fontWeight: '500', color: theme.textSub, marginTop: 4 }}>{tr('Promises to keep, and debts to pay.')}</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
               <Feather name="x" size={26} color={theme.textMain} />
@@ -2831,14 +2830,14 @@ const LedgerModal = ({ visible, theme, insets, onClose }: { visible: boolean; th
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {empty ? (
               <View style={{ alignItems: 'center', paddingVertical: 72 }}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: theme.textMain }}>The slate is clean.</Text>
-                <Text style={{ fontSize: 13, color: theme.textSub, marginTop: 6 }}>Set a stake below.</Text>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: theme.textMain }}>{tr('The slate is clean.')}</Text>
+                <Text style={{ fontSize: 13, color: theme.textSub, marginTop: 6 }}>{tr('Set a stake below.')}</Text>
               </View>
             ) : (
               <>
-                {section('REWARDS', 'to claim', LEDGER_REWARD, rewards)}
-                {section('PUNISHMENTS', 'to pay', LEDGER_PUNISH, punishments)}
-                {allSettled ? <Text style={{ fontSize: 12, fontWeight: '700', fontStyle: 'italic', color: theme.textSub, textAlign: 'center', marginTop: 20 }}>Every debt paid, every prize claimed.</Text> : null}
+                {section('reward', tr('REWARDS'), (left) => tr('{left} to claim', { left }), LEDGER_REWARD, rewards)}
+                {section('punishment', tr('PUNISHMENTS'), (left) => tr('{left} to pay', { left }), LEDGER_PUNISH, punishments)}
+                {allSettled ? <Text style={{ fontSize: 12, fontWeight: '700', fontStyle: 'italic', color: theme.textSub, textAlign: 'center', marginTop: 20 }}>{tr('Every debt paid, every prize claimed.')}</Text> : null}
               </>
             )}
           </ScrollView>
@@ -2851,14 +2850,14 @@ const LedgerModal = ({ visible, theme, insets, onClose }: { visible: boolean; th
                   <TouchableOpacity key={k} onPress={() => setKind(k)} activeOpacity={0.8}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: active ? c : theme.border, backgroundColor: active ? hexToRgba(c, 0.14) : 'transparent' }}>
                     <Feather name={k === 'reward' ? 'gift' : 'alert-triangle'} size={13} color={active ? c : theme.textSub} />
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: active ? c : theme.textSub }}>{k === 'reward' ? 'Reward' : 'Punishment'}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: active ? c : theme.textSub }}>{k === 'reward' ? tr('Reward') : tr('Punishment')}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <TextInput value={text} onChangeText={setText} onSubmitEditing={add} returnKeyType="done"
-                placeholder={kind === 'reward' ? 'A reward worth earning…' : 'A debt worth avoiding…'} placeholderTextColor={theme.textSub}
+                placeholder={kind === 'reward' ? tr('A reward worth earning…') : tr('A debt worth avoiding…')} placeholderTextColor={theme.textSub}
                 style={{ flex: 1, fontSize: 15, fontWeight: '600', color: theme.textMain, backgroundColor: theme.surface, borderRadius: 12, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14, paddingVertical: 12 }} />
               <TouchableOpacity onPress={add} activeOpacity={0.85} disabled={!text.trim()}
                 style={{ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: text.trim() ? (kind === 'reward' ? LEDGER_REWARD : LEDGER_PUNISH) : theme.border }}>
@@ -3307,7 +3306,7 @@ export default function ChallengesScreen() {
   const handleSaveChallenge = useCallback(async () => {
     if (!title.trim() || !targetV.trim()) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const data = { title, description, target: parseInt(targetV) || 100, unit: unit || 'Units', noteEntries, note: undefined, deadlineTs, urgencyStyle, reward, punishment, milestones, color, icon };
+    const data = { title, description, target: parseInt(targetV) || 100, unit: unit || tr('Units'), noteEntries, note: undefined, deadlineTs, urgencyStyle, reward, punishment, milestones, color, icon };
     const currentChallenges = useAppStore.getState().challenges as Challenge[];
     const wantsCapsule = capsuleEnabled && capsuleMessage.trim().length > 0;
 
@@ -3329,7 +3328,7 @@ export default function ChallengesScreen() {
       const existingNote = (useAppStore.getState().notes as Note[]).find(n => n.id === noteId);
       const capsuleNote: Note = {
         id: noteId,
-        title: `Finish line — ${title.trim()}`,
+        title: tr('Finish line — {title}', { title: title.trim() }),
         group: 'capsules',
         content: capsuleMessage.trim(),
         color,
@@ -3527,8 +3526,8 @@ export default function ChallengesScreen() {
     // calendar use and other surfaces; the tab header is the only
     // place we want them shortened.
     const d = new Date();
-    if (calSystem === 'shamsi') { const s = getShamsiDateParts(d); return `${WDAYS_FA[(d.getDay() + 1) % 7]}, ${SHAMSI_MONTHS[s.month - 1].slice(0, 3)} ${s.day}`; }
-    return `${WDAYS_EN[d.getDay()]}, ${GREG_MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+    if (calSystem === 'shamsi') { const s = getShamsiDateParts(d); return withWeekday(WEEKDAYS[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[s.month - 1], s.day)); }
+    return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
   }, [calSystem]);
 
   // Stable detail-view callbacks. Reading the target id via the
@@ -3616,11 +3615,11 @@ export default function ChallengesScreen() {
           {/* ── HEADER ── */}
           <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View>
-              <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>Challenges.</Text>
+              <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Challenges.')}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{todayLabel}</Text>
                 <TouchableOpacity onPress={toggleCalendar} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-                  <Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: '900', letterSpacing: 0.5 }}>• {calSystem === 'shamsi' ? 'SHAMSI' : 'GREGORIAN'}</Text>
+                  <Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: '900', letterSpacing: 0.5 }}>• {calSystem === 'shamsi' ? tr('SHAMSI') : tr('GREGORIAN')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -3667,10 +3666,10 @@ export default function ChallengesScreen() {
                     <Feather name="book" size={17} color={theme.textMain} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 14, fontWeight: '800', color: theme.textMain, letterSpacing: -0.2 }}>The Ledger</Text>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: theme.textSub, marginTop: 1 }}>{stakes.length === 0 ? 'Tap to set a stake' : ledgerUnsettled > 0 ? `${ledgerUnsettled} to settle` : 'All settled'}</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: theme.textMain, letterSpacing: -0.2 }}>{tr('The Ledger')}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: theme.textSub, marginTop: 1 }}>{stakes.length === 0 ? tr('Tap to set a stake') : ledgerUnsettled > 0 ? tr('{ledgerUnsettled} to settle', { ledgerUnsettled }) : tr('All settled')}</Text>
                   </View>
-                  <Feather name="chevron-right" size={20} color={theme.textSub} />
+                  <Feather name={dirIcon('chevron-right')} size={20} color={theme.textSub} />
                 </TouchableOpacity>
               ) : null}
               {activeChallenges.length === 0 ? (
@@ -3681,8 +3680,8 @@ export default function ChallengesScreen() {
                 // friendlier entry point on a fresh tab.
                 <View style={{ alignItems: 'center', paddingTop: 80, paddingHorizontal: 32 }}>
                   <Feather name="target" size={36} color={theme.textSub} style={{ opacity: 0.18, marginBottom: 20 }} />
-                  <Text style={{ color: theme.textMain, fontSize: 17, fontWeight: '900', textAlign: 'center', letterSpacing: -0.3, marginBottom: 8 }}>No lines drawn.</Text>
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', textAlign: 'center', lineHeight: 19, marginBottom: 28, opacity: 0.85 }}>A line has a target, a deadline, and a record. You hold it, or you don’t.</Text>
+                  <Text style={{ color: theme.textMain, fontSize: 17, fontWeight: '900', textAlign: 'center', letterSpacing: -0.3, marginBottom: 8 }}>{tr('No lines drawn.')}</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', textAlign: 'center', lineHeight: 19, marginBottom: 28, opacity: 0.85 }}>{tr('A line has a target, a deadline, and a record. You hold it, or you don’t.')}</Text>
                   {/* Two CTAs — preset is primary because most first-time
                       users don't know what to commit to yet. The blank-form
                       path stays a click away as the secondary action. */}
@@ -3691,13 +3690,13 @@ export default function ChallengesScreen() {
                     style={{ paddingHorizontal: 24, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}
                   >
                     <Feather name="grid" size={14} color={theme.bg} />
-                    <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 1 }}>BROWSE PRESETS</Text>
+                    <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 1 }}>{tr('BROWSE PRESETS')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={handleOpenAddSheet}
                     hitSlop={{ top: 10, bottom: 10, left: 20, right: 20 }}
                   >
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>or draw your own →</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>{tr('or draw your own →')}</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -3744,7 +3743,7 @@ export default function ChallengesScreen() {
                       hitSlop={{ top: 10, bottom: 10, left: 20, right: 20 }}
                     >
                       <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', opacity: 0.5, letterSpacing: 1 }}>
-                        Trash · {trashChallenges.length}
+                        {tr('Trash · {count}', { count: trashChallenges.length })}
                       </Text>
                     </TouchableOpacity>
                   ) : null}
@@ -3771,8 +3770,8 @@ export default function ChallengesScreen() {
                     encounters one consistent gesture across tabs. */}
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: theme.border }}>
                   <TouchableOpacity onPress={() => setAddEditOpen(false)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Feather name="chevron-left" size={22} color={theme.textMain} />
-                    <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>Cancel</Text>
+                    <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
+                    <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Cancel')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={handleSaveChallenge}
@@ -3780,7 +3779,7 @@ export default function ChallengesScreen() {
                     style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: title.trim() && targetV.trim() ? theme.textMain : theme.border }}
                   >
                     <Text style={{ color: title.trim() && targetV.trim() ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13 }}>
-                      {editingChallenge ? 'Save' : 'Create'}
+                      {editingChallenge ? tr('Save') : tr('Create')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -3805,33 +3804,33 @@ export default function ChallengesScreen() {
                     <Feather name="grid" size={16} color={theme.textMain} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>Start from a preset</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', marginTop: 2 }}>Curated and ready — one preset at a time.</Text>
+                    <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Start from a preset')}</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', marginTop: 2 }}>{tr('Curated and ready — one preset at a time.')}</Text>
                   </View>
-                  <Feather name="chevron-right" size={18} color={theme.textSub} />
+                  <Feather name={dirIcon('chevron-right')} size={18} color={theme.textSub} />
                 </TouchableOpacity>
               ) : null}
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>WHAT IS IT</Text>
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>{tr('WHAT IS IT')}</Text>
               <TextInput
                 style={[
                   styles.inputTitle,
                   {
                     color: theme.textMain,
-                    textAlign: isRtl(title) ? 'right' : 'left',
+                    textAlign: inputAlignFor(inputIsRtl(title)),
                     writingDirection: isRtl(title) ? 'rtl' : 'ltr',
                   },
                 ]}
-                placeholder="Name your challenge"
+                placeholder={tr('Name your challenge')}
                 placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                 value={title}
                 onChangeText={setTitle}
               />
 
               <View style={{ flexDirection: 'row', gap: 12, marginBottom: 24 }}>
-                <TextInput style={[styles.inputSub, { color: theme.textMain, flex: 1 }]} placeholder="Target (e.g. 100)" placeholderTextColor={theme.isDark ? theme.textSub : theme.border} value={targetV} onChangeText={setTargetV} keyboardType="numeric" />
+                <TextInput style={[styles.inputSub, { color: theme.textMain, flex: 1 }]} placeholder={tr('Target (e.g. 100)')} placeholderTextColor={theme.isDark ? theme.textSub : theme.border} value={num(targetV)} onChangeText={(v) => setTargetV(toLatinDigits(v))} keyboardType="numeric" />
                 <TextInput
-                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: isRtl(unit) ? 'right' : 'left', writingDirection: isRtl(unit) ? 'rtl' : 'ltr' }]}
-                  placeholder="Unit (e.g. Hours)"
+                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: inputAlignFor(inputIsRtl(unit)), writingDirection: isRtl(unit) ? 'rtl' : 'ltr' }]}
+                  placeholder={tr('Unit (e.g. Hours)')}
                   placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                   value={unit}
                   onChangeText={setUnit}
@@ -3842,7 +3841,7 @@ export default function ChallengesScreen() {
                   copy. Notes (the dated journal entries) are intentionally
                   NOT in this sheet anymore — they live in the detail view
                   where the user does the actual writing/reading. */}
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>DESCRIPTION</Text>
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('DESCRIPTION')}</Text>
               <TextInput
                 style={{
                   color: theme.textMain,
@@ -3856,17 +3855,17 @@ export default function ChallengesScreen() {
                   marginBottom: 24,
                   borderBottomWidth: 1,
                   borderBottomColor: theme.border,
-                  textAlign: isRtl(description) ? 'right' : 'left',
+                  textAlign: inputAlignFor(inputIsRtl(description)),
                   writingDirection: isRtl(description) ? 'rtl' : 'ltr',
                 }}
-                placeholder="What is this challenge about?"
+                placeholder={tr('What is this challenge about?')}
                 placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                 value={description}
                 onChangeText={setDescription}
                 multiline
               />
 
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>SCHEDULE</Text>
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>{tr('SCHEDULE')}</Text>
 
               {/* Selected deadline — prominent header. The previous
                   toggle ("Set Deadline & Reminders") gated all this
@@ -3876,16 +3875,16 @@ export default function ChallengesScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 14 }}>
                 <View>
                   <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '700', letterSpacing: -0.5 }}>
-                    {deadlineTs ? formatDeadlineFull(deadlineTs, calSystem) : 'No deadline'}
+                    {deadlineTs ? formatDeadlineFull(deadlineTs, calSystem) : tr('No deadline')}
                   </Text>
                   {deadlineTs ? (
                     <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 2 }}>
                       {(() => {
                         const days = Math.ceil((deadlineTs - Date.now()) / 86400000);
-                        if (days < 0) return `${Math.abs(days)} days overdue`;
-                        if (days === 0) return 'Today';
-                        if (days === 1) return 'Tomorrow';
-                        return `In ${days} days`;
+                        if (days < 0) return tr('{days} days overdue', { days: Math.abs(days) });
+                        if (days === 0) return tr('Today');
+                        if (days === 1) return tr('Tomorrow');
+                        return tr('In {days} days', { days });
                       })()}
                     </Text>
                   ) : null}
@@ -3898,7 +3897,7 @@ export default function ChallengesScreen() {
                     }}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
-                    <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '700' }}>Clear</Text>
+                    <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '700' }}>{tr('Clear')}</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -3954,7 +3953,7 @@ export default function ChallengesScreen() {
               >
                 <Feather name={calOpen ? 'chevron-down' : 'chevron-right'} size={14} color={theme.textSub} />
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>
-                  {calOpen ? 'Hide calendar' : 'Pick exact date'}
+                  {calOpen ? tr('Hide calendar') : tr('Pick exact date')}
                 </Text>
               </TouchableOpacity>
 
@@ -3976,15 +3975,15 @@ export default function ChallengesScreen() {
                   data field on Challenge stays so getUrgencyLevel can
                   still consult it if a future surface needs to override. */}
 
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, marginTop: 20 }}>STAKES</Text>
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, marginTop: 20 }}>{tr('STAKES')}</Text>
               <View style={{ flexDirection: 'row', gap: 12, marginBottom: 24 }}>
                 <TextInput
-                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: isRtl(reward) ? 'right' : 'left', writingDirection: isRtl(reward) ? 'rtl' : 'ltr' }]}
-                  placeholder="Reward" placeholderTextColor={theme.isDark ? theme.textSub : theme.border} value={reward} onChangeText={setReward}
+                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: inputAlignFor(inputIsRtl(reward)), writingDirection: isRtl(reward) ? 'rtl' : 'ltr' }]}
+                  placeholder={tr('Reward')} placeholderTextColor={theme.isDark ? theme.textSub : theme.border} value={reward} onChangeText={setReward}
                 />
                 <TextInput
-                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: isRtl(punishment) ? 'right' : 'left', writingDirection: isRtl(punishment) ? 'rtl' : 'ltr' }]}
-                  placeholder="Consequence" placeholderTextColor={theme.isDark ? theme.textSub : theme.border} value={punishment} onChangeText={setPunishment}
+                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: inputAlignFor(inputIsRtl(punishment)), writingDirection: isRtl(punishment) ? 'rtl' : 'ltr' }]}
+                  placeholder={tr('Consequence')} placeholderTextColor={theme.isDark ? theme.textSub : theme.border} value={punishment} onChangeText={setPunishment}
                 />
               </View>
 
@@ -3993,11 +3992,11 @@ export default function ChallengesScreen() {
                   for every challenge created after one exists. */}
               {milestonesUnlocked ? (
               <Reanimated.View entering={FadeIn.duration(300)}>
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>MILESTONES</Text>
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>{tr('MILESTONES')}</Text>
               {milestones.map((m, i) => {
                 const mRtl = isRtl(m.text);
                 return (
-                <View key={m.id} style={{ flexDirection: mRtl ? 'row-reverse' : 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                <View key={m.id} style={{ flexDirection: rowFor(mRtl), alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
                   {/* Tap the row body to toggle completion. The X
                       stays as a separate hit target for removal so a
                       user can't accidentally trash a milestone while
@@ -4007,9 +4006,9 @@ export default function ChallengesScreen() {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                       setMilestones(p => p.map((x, j) => j === i ? { ...x, completed: !x.completed } : x));
                     }}
-                    style={{ flexDirection: mRtl ? 'row-reverse' : 'row', alignItems: 'center', flex: 1, paddingVertical: 4 }}
+                    style={{ flexDirection: rowFor(mRtl), alignItems: 'center', flex: 1, paddingVertical: 4 }}
                   >
-                    <View style={{ width: 18, height: 18, borderRadius: 5, borderWidth: 2, justifyContent: 'center', alignItems: 'center', borderColor: m.completed ? color : theme.border, backgroundColor: m.completed ? color : 'transparent', marginRight: mRtl ? 0 : 12, marginLeft: mRtl ? 12 : 0 }}>
+                    <View style={{ width: 18, height: 18, borderRadius: 5, borderWidth: 2, justifyContent: 'center', alignItems: 'center', borderColor: m.completed ? color : theme.border, backgroundColor: m.completed ? color : 'transparent', marginRight: mRtl !== IS_RTL ? 0 : 12, marginLeft: mRtl !== IS_RTL ? 12 : 0 }}>
                       {m.completed && <Feather name="check" size={10} color="#FFF" />}
                     </View>
                     <Text
@@ -4017,7 +4016,7 @@ export default function ChallengesScreen() {
                         color: m.completed ? theme.textSub : theme.textMain,
                         fontWeight: '700', flex: 1, fontSize: 13,
                         textDecorationLine: m.completed ? 'line-through' : 'none',
-                        textAlign: mRtl ? 'right' : 'left',
+                        textAlign: textAlignFor(mRtl),
                         writingDirection: mRtl ? 'rtl' : 'ltr',
                       }}
                     >
@@ -4033,8 +4032,8 @@ export default function ChallengesScreen() {
               {milestones.length > 0 && <View style={{ height: 14 }} />}
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 24 }}>
                 <TextInput
-                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: isRtl(newMs) ? 'right' : 'left', writingDirection: isRtl(newMs) ? 'rtl' : 'ltr' }]}
-                  placeholder="Add milestone..." placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
+                  style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: inputAlignFor(inputIsRtl(newMs)), writingDirection: isRtl(newMs) ? 'rtl' : 'ltr' }]}
+                  placeholder={tr('Add milestone...')} placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                   value={newMs} onChangeText={setNewMs} onSubmitEditing={addMs} returnKeyType="done"
                 />
                 <TouchableOpacity onPress={addMs} style={{ backgroundColor: theme.textMain, borderRadius: 10, paddingHorizontal: 14, justifyContent: 'center' }}><Feather name="plus" size={16} color={theme.bg} /></TouchableOpacity>
@@ -4057,16 +4056,16 @@ export default function ChallengesScreen() {
                 <Reanimated.View entering={FadeIn.duration(300)}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, marginTop: 8 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>SEAL A MESSAGE FOR THE FINISH LINE</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('SEAL A MESSAGE FOR THE FINISH LINE')}</Text>
                     </View>
                     <Switch value={capsuleEnabled} onValueChange={(v) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCapsuleEnabled(v); }} trackColor={{ true: theme.textMain }} thumbColor="#FFF" />
                   </View>
                   {capsuleEnabled && (
                     <View style={{ marginBottom: 24 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', lineHeight: 16, marginBottom: 10, fontStyle: 'italic' }}>From past you to future you. Opens the moment you cross the line.</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', lineHeight: 16, marginBottom: 10, fontStyle: 'italic' }}>{tr('From past you to future you. Opens the moment you cross the line.')}</Text>
                       <TextInput
                         style={[styles.inputSub, { color: theme.textMain, minHeight: 96, textAlignVertical: 'top', fontStyle: 'normal' }]}
-                        placeholder="What do you want to read at the finish?"
+                        placeholder={tr('What do you want to read at the finish?')}
                         placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                         value={capsuleMessage}
                         onChangeText={setCapsuleMessage}
@@ -4077,7 +4076,7 @@ export default function ChallengesScreen() {
                 </Reanimated.View>
               )}
 
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12, marginTop: 8 }}>AESTHETICS</Text>
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12, marginTop: 8 }}>{tr('AESTHETICS')}</Text>
               {/* Color picker — shared component (components/ColorPicker), premium palette. */}
               <ColorPicker colors={CHALLENGE_PALETTE} value={color} onChange={setColor} ringColor={theme.textMain} borderColor={theme.border} style={{ marginBottom: 16 }} />
               {/* Icon picker — horizontal scroll. Uses the gesture-handler-
@@ -4132,7 +4131,7 @@ export default function ChallengesScreen() {
                     style={{ paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: linkedHabitsIsNew ? '#3B82F6' : theme.border, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}
                   >
                     <Feather name="link-2" size={14} color={theme.textSub} />
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>Link Habits</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Link Habits')}</Text>
                     {linkedHabitsIsNew ? (
                       <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#3B82F6' }} />
                     ) : null}
@@ -4150,7 +4149,7 @@ export default function ChallengesScreen() {
                     style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(244,63,94,0.3)', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}
                   >
                     <Feather name="trash-2" size={14} color={L1_COLOR} />
-                    <Text style={{ color: L1_COLOR, fontSize: 12, fontWeight: '700' }}>Move to Trash</Text>
+                    <Text style={{ color: L1_COLOR, fontSize: 12, fontWeight: '700' }}>{tr('Move to Trash')}</Text>
                   </TouchableOpacity>
                 </View>
               ) : null}
@@ -4174,14 +4173,14 @@ export default function ChallengesScreen() {
           <BottomSheetModal ref={storageSheetRef} snapPoints={['85%']} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
-                <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>Trash.</Text>
+                <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Trash.')}</Text>
                 <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginTop: 4, opacity: 0.8 }}>
-                  AUTO-PURGE AFTER 30 DAYS
+                  {tr('AUTO-PURGE AFTER 30 DAYS')}
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
                 {trashChallenges.length > 0 && (
-                  <TouchableOpacity onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); setPurgeAllVisible(true); }} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: L1_COLOR, fontWeight: '800', fontSize: 14 }}>Purge all</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); setPurgeAllVisible(true); }} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: L1_COLOR, fontWeight: '800', fontSize: 14 }}>{tr('Purge all')}</Text></TouchableOpacity>
                 )}
                 <TouchableOpacity onPress={() => storageSheetRef.current?.dismiss()} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={24} color={theme.textMain} /></TouchableOpacity>
               </View>
@@ -4190,7 +4189,7 @@ export default function ChallengesScreen() {
               {trashChallenges.length === 0 ? (
                 <View style={{ alignItems: 'center', paddingTop: 60 }}>
                   <Feather name="trash-2" size={32} color={theme.textSub} style={{ opacity: 0.18, marginBottom: 14 }} />
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Empty.</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Empty.')}</Text>
                 </View>
               ) : trashChallenges.map(c => {
                 const dl = c.deletedAt ? Math.max(0, 30 - Math.floor((Date.now() - c.deletedAt) / 86400000)) : 30;
@@ -4201,18 +4200,18 @@ export default function ChallengesScreen() {
                       <Text
                         style={{
                           color: theme.textSub, fontSize: 13, fontWeight: '800', flex: 1,
-                          textAlign: isRtl(c.title) ? 'right' : 'left',
+                          textAlign: textAlignFor(isRtl(c.title)),
                           writingDirection: isRtl(c.title) ? 'rtl' : 'ltr',
                         }}
                         numberOfLines={1}
                       >
                         {c.title}
                       </Text>
-                      <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 1 }}>{dl + 'D'}</Text>
+                      <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 1 }}>{IS_FA ? tr('{sealingDaysLeft}d', { sealingDaysLeft: dl }) : dl + 'D'}</Text>
                     </View>
                     <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TouchableOpacity onPress={() => restoreFromTrash(c.id)} style={{ flex: 1, paddingVertical: 9, borderRadius: 9, borderWidth: 1, borderColor: theme.border, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}><Feather name="corner-up-left" size={12} color={theme.textSub} /><Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>Restore</Text></TouchableOpacity>
-                      <TouchableOpacity onPress={() => requestDeleteForever(c)} style={{ flex: 1, paddingVertical: 9, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(244,63,94,0.25)', backgroundColor: 'rgba(244,63,94,0.05)', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}><Feather name="x" size={12} color={L1_COLOR} /><Text style={{ color: L1_COLOR, fontSize: 11, fontWeight: '800' }}>Delete Forever</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={() => restoreFromTrash(c.id)} style={{ flex: 1, paddingVertical: 9, borderRadius: 9, borderWidth: 1, borderColor: theme.border, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}><Feather name="corner-up-left" size={12} color={theme.textSub} /><Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>{tr('Restore')}</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={() => requestDeleteForever(c)} style={{ flex: 1, paddingVertical: 9, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(244,63,94,0.25)', backgroundColor: 'rgba(244,63,94,0.05)', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}><Feather name="x" size={12} color={L1_COLOR} /><Text style={{ color: L1_COLOR, fontSize: 11, fontWeight: '800' }}>{tr('Delete Forever')}</Text></TouchableOpacity>
                     </View>
                   </View>
                 );
@@ -4267,20 +4266,20 @@ export default function ChallengesScreen() {
 
           {completionCeremony && <CompletionCeremony visible challenge={completionCeremony.challenge} isFirst={completionCeremony.isFirst} wasResurrected={completionCeremony.wasResurrected} theme={theme} onDone={() => setCompletionCeremony(null)} onAchievementQueue={handleAchievementQueue} />}
           {currentNarrator && <Modal visible animationType="fade" transparent={false}><NarratorCeremony moment={currentNarrator} theme={theme} onDone={() => setCurrentNarrator(null)} /></Modal>}
-          <SoftDeleteOverlay visible={softDeleteMode === 'trash'} title={softDeleteTarget?.title || ''} subtitle="You're sure?" confirmLabel="GONE." cancelLabel="Not yet." onConfirm={confirmTrash} onCancel={() => { setSoftDeleteTarget(null); setSoftDeleteMode(null); }} theme={theme} />
-          <SoftDeleteOverlay visible={softDeleteMode === 'forever'} title={softDeleteTarget?.title || ''} subtitle={"This cannot be undone.\nThis challenge will not be remembered."} confirmLabel="ERASE IT." cancelLabel="KEEP IT." onConfirm={confirmDeleteForever} onCancel={() => { setSoftDeleteTarget(null); setSoftDeleteMode(null); }} theme={theme} />
-          <SoftDeleteOverlay visible={purgeAllVisible} title="Purge all trash" subtitle={"Every challenge in the trash will be erased.\nThis cannot be undone."} confirmLabel="PURGE ALL." cancelLabel="KEEP THEM." onConfirm={confirmPurgeAll} onCancel={() => setPurgeAllVisible(false)} theme={theme} />
+          <SoftDeleteOverlay visible={softDeleteMode === 'trash'} title={softDeleteTarget?.title || ''} subtitle={tr("You're sure?")} confirmLabel={tr('GONE.')} cancelLabel={tr('Not yet.')} onConfirm={confirmTrash} onCancel={() => { setSoftDeleteTarget(null); setSoftDeleteMode(null); }} theme={theme} />
+          <SoftDeleteOverlay visible={softDeleteMode === 'forever'} title={softDeleteTarget?.title || ''} subtitle={tr('This cannot be undone.\nThis challenge will not be remembered.')} confirmLabel={tr('ERASE IT.')} cancelLabel={tr('KEEP IT.')} onConfirm={confirmDeleteForever} onCancel={() => { setSoftDeleteTarget(null); setSoftDeleteMode(null); }} theme={theme} />
+          <SoftDeleteOverlay visible={purgeAllVisible} title={tr('Purge all trash')} subtitle={tr('Every challenge in the trash will be erased.\nThis cannot be undone.')} confirmLabel={tr('PURGE ALL.')} cancelLabel={tr('KEEP THEM.')} onConfirm={confirmPurgeAll} onCancel={() => setPurgeAllVisible(false)} theme={theme} />
           {/* One-preset-at-a-time warning — raised from any entry point that tries to open
               the picker while a preset is already running. A Modal (not a zIndex overlay)
               so it stacks above the add sheet, which the gorhom picker itself can't. */}
           <Modal visible={presetLimitWarning} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPresetLimitWarning(false)}>
             <View style={{ flex: 1, backgroundColor: theme.isDark ? 'rgba(0,0,0,0.93)' : 'rgba(255,255,255,0.94)', justifyContent: 'center', alignItems: 'center', padding: 44 }}>
               <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
-              <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 2, color: theme.textSub, marginBottom: 22 }}>ONE AT A TIME</Text>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: theme.textMain, textAlign: 'center', letterSpacing: -0.3, marginBottom: 10 }}>You already have a preset going.</Text>
-              <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500', textAlign: 'center', lineHeight: 20, marginBottom: 34 }}>Finish it or drop it before taking another. Your own challenges have no limit.</Text>
+              <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 2, color: theme.textSub, marginBottom: 22 }}>{tr('ONE AT A TIME')}</Text>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: theme.textMain, textAlign: 'center', letterSpacing: -0.3, marginBottom: 10 }}>{tr('You already have a preset going.')}</Text>
+              <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500', textAlign: 'center', lineHeight: 20, marginBottom: 34 }}>{tr('Finish it or drop it before taking another. Your own challenges have no limit.')}</Text>
               <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPresetLimitWarning(false); }} style={{ paddingHorizontal: 34, paddingVertical: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 12 }}>
-                <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800', letterSpacing: 1 }}>GOT IT</Text>
+                <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800', letterSpacing: 1 }}>{tr('GOT IT')}</Text>
               </TouchableOpacity>
             </View>
           </Modal>
@@ -4298,7 +4297,7 @@ export default function ChallengesScreen() {
               <View style={{ flex: 1, backgroundColor: theme.isDark ? 'rgba(0,0,0,0.93)' : 'rgba(255,255,255,0.93)', justifyContent: 'center', alignItems: 'center', padding: 36 }}>
                 <TouchableOpacity activeOpacity={1} style={StyleSheet.absoluteFill} onPress={() => setCustomLogChallenge(null)} />
                 <View style={{ width: '100%', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 10, color: theme.textSub, letterSpacing: 2, marginBottom: 18 }}>LOG CUSTOM AMOUNT</Text>
+                  <Text style={{ fontSize: 10, color: theme.textSub, letterSpacing: 2, marginBottom: 18 }}>{tr('LOG CUSTOM AMOUNT')}</Text>
                   <Text
                     style={{
                       fontSize: 20, fontWeight: '900', color: theme.textMain,
@@ -4309,15 +4308,15 @@ export default function ChallengesScreen() {
                     {customLogChallenge.title}
                   </Text>
                   <Text style={{ fontSize: 11, color: theme.textSub, marginBottom: 28, textAlign: 'center' }}>
-                    {customLogChallenge.current} / {customLogChallenge.target} {customLogChallenge.unit}
+                    {ratio(customLogChallenge.current, customLogChallenge.target, ' / ')} {customLogChallenge.unit}
                   </Text>
                   <TextInput
                     autoFocus
                     style={{ width: '100%', maxWidth: 280, height: 56, borderRadius: 10, borderWidth: 1, textAlign: 'center', fontSize: 22, fontWeight: '900', backgroundColor: theme.bg, color: theme.textMain, borderColor: theme.border, marginBottom: 18 }}
-                    value={customLogValue}
-                    onChangeText={v => setCustomLogValue(v.replace(/[^0-9]/g, ''))}
+                    value={num(customLogValue)}
+                    onChangeText={v => setCustomLogValue(toLatinDigits(v).replace(/[^0-9]/g, ''))}
                     keyboardType="numeric"
-                    placeholder="0"
+                    placeholder={num('0')}
                     placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                   />
                   <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
@@ -4333,7 +4332,7 @@ export default function ChallengesScreen() {
                       disabled={!parseInt(customLogValue)}
                       style={{ paddingHorizontal: 24, paddingVertical: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 4, opacity: parseInt(customLogValue) ? 1 : 0.4 }}
                     >
-                      <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '900', letterSpacing: 2 }}>SUBTRACT</Text>
+                      <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '900', letterSpacing: 2 }}>{tr('SUBTRACT')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => {
@@ -4347,14 +4346,14 @@ export default function ChallengesScreen() {
                       disabled={!parseInt(customLogValue)}
                       style={{ paddingHorizontal: 24, paddingVertical: 14, borderWidth: 1, borderColor: customLogChallenge.color, borderRadius: 4, backgroundColor: parseInt(customLogValue) ? hexToRgba(customLogChallenge.color, 0.12) : 'transparent', opacity: parseInt(customLogValue) ? 1 : 0.4 }}
                     >
-                      <Text style={{ color: customLogChallenge.color, fontSize: 12, fontWeight: '900', letterSpacing: 2 }}>ADD</Text>
+                      <Text style={{ color: customLogChallenge.color, fontSize: 12, fontWeight: '900', letterSpacing: 2 }}>{tr('ADD')}</Text>
                     </TouchableOpacity>
                   </View>
                   <TouchableOpacity
                     onPress={() => { setCustomLogChallenge(null); setCustomLogValue(''); }}
                     hitSlop={{ top: 15, bottom: 15, left: 30, right: 30 }}
                   >
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>CANCEL</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>{tr('CANCEL')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>

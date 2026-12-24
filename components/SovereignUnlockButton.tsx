@@ -14,6 +14,7 @@ import { Animated, Easing, Text, TouchableOpacity } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
+import { tr } from '../lib/i18n';
 
 const AMETHYST = '#A855F7';
 const AMETHYST_BRIGHT = '#E9D5FF';
@@ -89,7 +90,7 @@ export function SovereignUnlockButton({ onPress }: { onPress: () => void }) {
       >
         <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
           style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 17, borderRadius: 14 }}>
-          <Text style={{ fontSize: 13, fontWeight: '900', letterSpacing: 3, color: '#FFFFFF', textShadowColor: AMETHYST_BRIGHT, textShadowRadius: 8 }}>UNLOCK</Text>
+          <Text style={{ fontSize: 13, fontWeight: '900', letterSpacing: 3, color: '#FFFFFF', textShadowColor: AMETHYST_BRIGHT, textShadowRadius: 8 }}>{tr('UNLOCK')}</Text>
         </LinearGradient>
         {size.w > 0 && (
           <Svg pointerEvents="none" width={size.w + PAD * 2} height={size.h + PAD * 2} style={{ position: 'absolute', left: -PAD, top: -PAD }}>

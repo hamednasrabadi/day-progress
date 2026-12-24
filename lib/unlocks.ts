@@ -21,6 +21,7 @@
  */
 
 import { useAppStore } from '../store/useAppStore';
+import { tr } from './i18n';
 
 // ── Feature IDs ──────────────────────────────────────────────────────────
 // Every feature gated by a progressive unlock. SCREAMING_SNAKE constants so
@@ -73,27 +74,27 @@ export type FeatureGroup = 'Tasks' | 'Notes' | 'Challenges' | 'Habits';
 export type FeatureMeta = { name: string; description: string; group: FeatureGroup };
 
 export const FEATURE_META: Record<string, FeatureMeta> = {
-  [FEATURE_IDS.SUBTASKS]:           { name: 'Sub-tasks',          description: 'Break a task into smaller checkable steps.',         group: 'Tasks' },
-  [FEATURE_IDS.PROMISE]:            { name: 'Promise',            description: 'Mark a task as a commitment — kept or broken, on the record.', group: 'Tasks' },
-  [FEATURE_IDS.DEEP_WORK]:          { name: 'Deep Work',          description: 'Run a focused, timed session toward one thing.',     group: 'Tasks' },
-  [FEATURE_IDS.RECURRING]:          { name: 'Recurring',          description: 'Tasks that come back on a schedule.',                group: 'Tasks' },
-  [FEATURE_IDS.PROJECTS]:           { name: 'Projects',           description: 'Group related tasks into folders.',                  group: 'Tasks' },
-  [FEATURE_IDS.ADHD_MODE]:          { name: 'ADHD Mode',          description: 'See one task at a time when the list feels like too much.', group: 'Tasks' },
+  [FEATURE_IDS.SUBTASKS]:           { name: tr('Sub-tasks'),          description: tr('Break a task into smaller checkable steps.'),         group: 'Tasks' },
+  [FEATURE_IDS.PROMISE]:            { name: tr('Promise'),            description: tr('Mark a task as a commitment — kept or broken, on the record.'), group: 'Tasks' },
+  [FEATURE_IDS.DEEP_WORK]:          { name: tr('Deep Work'),          description: tr('Run a focused, timed session toward one thing.'),     group: 'Tasks' },
+  [FEATURE_IDS.RECURRING]:          { name: tr('Recurring'),          description: tr('Tasks that come back on a schedule.'),                group: 'Tasks' },
+  [FEATURE_IDS.PROJECTS]:           { name: tr('Projects'),           description: tr('Group related tasks into folders.'),                  group: 'Tasks' },
+  [FEATURE_IDS.ADHD_MODE]:          { name: tr('ADHD Mode'),          description: tr('See one task at a time when the list feels like too much.'), group: 'Tasks' },
 
-  [FEATURE_IDS.DIARY]:              { name: 'Diary',              description: 'A private, chronological journal.',                  group: 'Notes' },
-  [FEATURE_IDS.MOOD_TAGGING]:       { name: 'Mood Tagging',       description: 'Tag how a diary entry felt.',                        group: 'Notes' },
-  [FEATURE_IDS.HIGHLIGHT_COLORS]:   { name: 'Highlight Colors',   description: 'Highlight passages inside your notes.',              group: 'Notes' },
-  [FEATURE_IDS.SEALING]:            { name: 'Sealing',            description: 'Lock a note until a future date.',                   group: 'Notes' },
+  [FEATURE_IDS.DIARY]:              { name: tr('Diary'),              description: tr('A private, chronological journal.'),                  group: 'Notes' },
+  [FEATURE_IDS.MOOD_TAGGING]:       { name: tr('Mood Tagging'),       description: tr('Tag how a diary entry felt.'),                        group: 'Notes' },
+  [FEATURE_IDS.HIGHLIGHT_COLORS]:   { name: tr('Highlight Colors'),   description: tr('Highlight passages inside your notes.'),              group: 'Notes' },
+  [FEATURE_IDS.SEALING]:            { name: tr('Sealing'),            description: tr('Lock a note until a future date.'),                   group: 'Notes' },
 
-  [FEATURE_IDS.CHALLENGES_TAB]:     { name: 'Challenges',         description: 'Long-run goals with a deadline and a target.',       group: 'Challenges' },
-  [FEATURE_IDS.MILESTONES]:         { name: 'Milestones',         description: 'Break a challenge into marked checkpoints.',          group: 'Challenges' },
-  [FEATURE_IDS.LINKED_HABITS]:      { name: 'Linked Habits',      description: 'Let a habit feed a challenge\'s progress.',          group: 'Challenges' },
-  [FEATURE_IDS.CAPSULE_LOCK]:       { name: 'Capsule Finish',     description: 'Seal a message that opens when you finish.',          group: 'Challenges' },
+  [FEATURE_IDS.CHALLENGES_TAB]:     { name: tr('Challenges'),         description: tr('Long-run goals with a deadline and a target.'),       group: 'Challenges' },
+  [FEATURE_IDS.MILESTONES]:         { name: tr('Milestones'),         description: tr('Break a challenge into marked checkpoints.'),          group: 'Challenges' },
+  [FEATURE_IDS.LINKED_HABITS]:      { name: tr('Linked Habits'),      description: tr("Let a habit feed a challenge's progress."),          group: 'Challenges' },
+  [FEATURE_IDS.CAPSULE_LOCK]:       { name: tr('Capsule Finish'),     description: tr('Seal a message that opens when you finish.'),          group: 'Challenges' },
 
-  [FEATURE_IDS.PACT]:               { name: 'Pact',               description: 'A tiered commitment across several habits.',          group: 'Habits' },
-  [FEATURE_IDS.COMPLETION_NOTES]:   { name: 'Completion Notes',   description: 'Jot a note each time you complete a habit.',          group: 'Habits' },
-  [FEATURE_IDS.STRENGTH_SCORE]:     { name: 'Strength Score',     description: 'A rolling measure of how consistent you are.',        group: 'Habits' },
-  [FEATURE_IDS.WEEKLY_REVIEW]:      { name: 'Weekly Review',      description: 'Close out each week with a written reflection, saved to Notes.', group: 'Habits' },
+  [FEATURE_IDS.PACT]:               { name: tr('Pact'),               description: tr('A tiered commitment across several habits.'),          group: 'Habits' },
+  [FEATURE_IDS.COMPLETION_NOTES]:   { name: tr('Completion Notes'),   description: tr('Jot a note each time you complete a habit.'),          group: 'Habits' },
+  [FEATURE_IDS.STRENGTH_SCORE]:     { name: tr('Strength Score'),     description: tr('A rolling measure of how consistent you are.'),        group: 'Habits' },
+  [FEATURE_IDS.WEEKLY_REVIEW]:      { name: tr('Weekly Review'),      description: tr('Close out each week with a written reflection, saved to Notes.'), group: 'Habits' },
 };
 
 // Display order for the depth map — grouped by tab, matching the prompt.

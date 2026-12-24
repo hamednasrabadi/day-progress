@@ -20,6 +20,7 @@ import { hexToRgba } from '../lib/timelineTheme';
 import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle } from '../lib/rtl';
 import { useAppStore } from '../store/useAppStore';
 import { useFocusEffect } from 'expo-router';
+import { tr } from '../lib/i18n';
 
 type Category = 'custom' | 'task' | 'habit' | 'challenge';
 
@@ -90,11 +91,11 @@ export function IntentComposer({
   const collapse = () => { Keyboard.dismiss(); setOpen(false); setCat('custom'); setDraft(''); };
 
   const CATS: { key: Category; label: string }[] = [
-    { key: 'custom', label: 'Custom' },
-    { key: 'task', label: 'Task' },
-    { key: 'habit', label: 'Habit' },
+    { key: 'custom', label: tr('Custom') },
+    { key: 'task', label: tr('Task') },
+    { key: 'habit', label: tr('Habit') },
   ];
-  if (goalUnlocked) CATS.push({ key: 'challenge', label: 'Goal' });
+  if (goalUnlocked) CATS.push({ key: 'challenge', label: tr('Goal') });
 
   const sourceItems =
     cat === 'task' ? availableTasks.map(t => ({ id: t.id, label: t.text, color: t.color, type: 'task' as const }))
@@ -102,9 +103,9 @@ export function IntentComposer({
     : cat === 'challenge' ? availableChallenges.map(c => ({ id: c.id, label: c.title, color: c.color, type: 'challenge' as const }))
     : [];
 
-  const emptyHint = cat === 'task' ? 'No active tasks. Add one in Tasks, or use Custom.'
-    : cat === 'habit' ? 'No active habits.'
-    : 'No active goals.';
+  const emptyHint = cat === 'task' ? tr('No active tasks. Add one in Tasks, or use Custom.')
+    : cat === 'habit' ? tr('No active habits.')
+    : tr('No active goals.');
 
   // ── Collapsed: a slim "Add an intent" button — keeps the block compact. ──
   if (!open) {
@@ -114,7 +115,7 @@ export function IntentComposer({
         style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: theme.border }}
       >
         <Feather name="plus" size={16} color={theme.textMain} />
-        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>Add an intent</Text>
+        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Add an intent')}</Text>
       </TouchableOpacity>
     );
   }
@@ -124,7 +125,7 @@ export function IntentComposer({
     <View style={{ gap: 12 }}>
       <TouchableOpacity onPress={collapse} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
         <Feather name="chevron-down" size={17} color={theme.textMain} />
-        <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800' }}>What&apos;s today for?</Text>
+        <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800' }}>{tr("What's today for?")}</Text>
       </TouchableOpacity>
 
       {/* Category selector — Custom / Task / Habit / Goal (Goal gated). */}
@@ -148,7 +149,7 @@ export function IntentComposer({
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder="What's today for?"
+            placeholder={tr("What's today for?")}
             placeholderTextColor={theme.textSub}
             maxLength={maxLabelLen}
             autoFocus

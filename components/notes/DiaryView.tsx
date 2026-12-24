@@ -22,24 +22,23 @@ import { Feather } from '@expo/vector-icons';
 import type { Note, CalendarSystem } from '../../store/useAppStore';
 import { MarkdownContent } from './MarkdownContent';
 import { AudioPlayer } from './AudioPlayer';
-import { isRtl } from '../../lib/rtl';
+import { isRtl, textAlignFor } from '../../lib/rtl';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
+import { IS_FA, tr } from '../../lib/i18n';
+import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, WEEKDAYS, clockTime, dayMonth, withWeekday } from '../../lib/i18n/dates';
 
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }) as string;
 
 // Mirror of the mood lookup in notes.tsx — small enough to duplicate rather than
 // thread through props. Keep in sync if the picker palette changes.
 const MOOD_LOOKUP: Record<string, { label: string; icon: any; color: string }> = {
-  'heart':      { label: 'Loved',  icon: 'heart',      color: '#F472B6' },
-  'sun':        { label: 'Bright', icon: 'sun',        color: '#FACC15' },
-  'cloud':      { label: 'Calm',   icon: 'cloud',      color: '#60A5FA' },
-  'cloud-rain': { label: 'Rough',  icon: 'cloud-rain', color: '#94A3B8' },
-  'moon':       { label: 'Heavy',  icon: 'moon',       color: '#A78BFA' },
+  'heart':      { label: tr('Loved'),  icon: 'heart',      color: '#F472B6' },
+  'sun':        { label: tr('Bright'), icon: 'sun',        color: '#FACC15' },
+  'cloud':      { label: tr('Calm'),   icon: 'cloud',      color: '#60A5FA' },
+  'cloud-rain': { label: tr('Rough'),  icon: 'cloud-rain', color: '#94A3B8' },
+  'moon':       { label: tr('Heavy'),  icon: 'moon',       color: '#A78BFA' },
 };
 
-const GREGORIAN_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const SHAMSI_MONTHS = ['Farvardin','Ordibehesht','Khordad','Tir','Mordad','Shahrivar','Mehr','Aban','Azar','Dey','Bahman','Esfand'];
-const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
 // Same g2j the rest of notes.tsx uses — duplicated here so DiaryView is drop-in
 // without coupling to the parent file's helpers.
@@ -69,29 +68,29 @@ function formatHeaderDate(ms: number, cal: CalendarSystem): string {
   const target = startOfDay(ms);
   const diffDays = Math.round((today - target) / 86400000);
   const d = new Date(ms);
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays > 0 && diffDays < 7) return DAY_NAMES[d.getDay()];
+  if (diffDays === 0) return tr('Today');
+  if (diffDays === 1) return tr('Yesterday');
+  if (diffDays > 0 && diffDays < 7) return WEEKDAYS[d.getDay()];
   if (cal === 'shamsi') {
     const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
     const sameYear = jy === g2j(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate())[0];
-    return sameYear ? `${jd} ${SHAMSI_MONTHS[jm - 1]}` : `${jd} ${SHAMSI_MONTHS[jm - 1]} ${jy}`;
+    return dayMonth(jd, SHAMSI_MONTHS[jm - 1], sameYear ? undefined : jy);
   }
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return sameYear
-    ? `${d.getDate()} ${GREGORIAN_MONTHS[d.getMonth()]}`
-    : `${d.getDate()} ${GREGORIAN_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    ? dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()])
+    : dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()], d.getFullYear());
 }
 
 function formatTimeOfDay(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return clockTime(new Date(ms), undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 function greeting(): string {
   const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 12) return tr('Good morning');
+  if (h < 18) return tr('Good afternoon');
+  return tr('Good evening');
 }
 
 // "Tuesday, 12 Jun" — the dateline under the greeting.
@@ -99,9 +98,9 @@ function longToday(cal: CalendarSystem): string {
   const d = new Date();
   if (cal === 'shamsi') {
     const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    return `${DAY_NAMES[d.getDay()]}, ${jd} ${SHAMSI_MONTHS[jm - 1]}`;
+    return withWeekday(WEEKDAYS[d.getDay()], dayMonth(jd, SHAMSI_MONTHS[jm - 1]));
   }
-  return `${DAY_NAMES[d.getDay()]}, ${d.getDate()} ${GREGORIAN_MONTHS[d.getMonth()]}`;
+  return withWeekday(WEEKDAYS[d.getDay()], dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()]));
 }
 
 export function DiaryView({
@@ -153,15 +152,15 @@ export function DiaryView({
       <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 34 }}>
         <Feather name={isFiltered ? 'search' : 'book-open'} size={50} color={C.faint} style={{ opacity: 0.5, marginBottom: 18 }} />
         <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 22, marginBottom: 8 }}>
-          {isFiltered ? 'No matches.' : 'Your diary is empty.'}
+          {isFiltered ? tr('No matches.') : tr('Your diary is empty.')}
         </Text>
         <Text style={{ color: C.sub, fontSize: 14, fontWeight: '500', textAlign: 'center', lineHeight: 21, marginBottom: 26 }}>
-          {isFiltered ? 'Try a different search.' : 'Start with one line about today. Future-you will be glad you did.'}
+          {isFiltered ? tr('Try a different search.') : tr('Start with one line about today. Future-you will be glad you did.')}
         </Text>
         {!isFiltered && (
           <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onCreate(); }}
             style={{ backgroundColor: C.accent, paddingHorizontal: 26, paddingVertical: 14, borderRadius: 100 }}>
-            <Text style={{ color: onAccent, fontSize: 14, fontWeight: '900', letterSpacing: 0.3 }}>Write today&apos;s entry</Text>
+            <Text style={{ color: onAccent, fontSize: 14, fontWeight: '900', letterSpacing: 0.3 }}>{tr("Write today's entry")}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -186,8 +185,8 @@ export function DiaryView({
               style={{ backgroundColor: C.raised, borderRadius: 22, borderWidth: 1, borderColor: C.line, paddingVertical: 22, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
             >
               <View style={{ flex: 1 }}>
-                <Text style={{ color: C.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 8 }}>Today</Text>
-                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 20 }}>{hasTodayEntry ? 'Add another moment' : 'What’s on your mind?'}</Text>
+                <Text style={{ color: C.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 8 }}>{tr('Today')}</Text>
+                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 20 }}>{hasTodayEntry ? tr('Add another moment') : tr('What’s on your mind?')}</Text>
               </View>
               <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 12 }}>
                 <Feather name="edit-3" size={18} color={onAccent} />
@@ -201,7 +200,7 @@ export function DiaryView({
           <View style={{ marginTop: 26, marginBottom: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
               <Feather name="rotate-ccw" size={13} color={C.sub} />
-              <Text style={{ color: C.sub, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>On this day</Text>
+              <Text style={{ color: C.sub, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>{tr('On this day')}</Text>
               <View style={{ flex: 1, height: 1, backgroundColor: C.line, marginLeft: 4 }} />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 4 }}>
@@ -213,13 +212,13 @@ export function DiaryView({
                   <Pressable key={note.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpen(note); }}
                     style={{ width: 240, backgroundColor: C.raised, borderRadius: 18, borderWidth: 1, borderColor: C.line, paddingVertical: 16, paddingHorizontal: 18 }}>
                     <Text style={{ color: C.accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 6 }}>
-                      {yearsAgo === 1 ? '1 year ago' : `${yearsAgo} years ago`}
+                      {yearsAgo === 1 ? tr('1 year ago') : tr('{yearsAgo} years ago', { yearsAgo })}
                     </Text>
                     {note.title ? (
-                      <Text numberOfLines={1} style={{ fontFamily: SERIF, color: C.ink, fontSize: 15, marginBottom: 4, textAlign: titleRtl ? 'right' : 'left', writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{note.title}</Text>
+                      <Text numberOfLines={1} style={{ fontFamily: SERIF, color: C.ink, fontSize: 15, marginBottom: 4, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{note.title}</Text>
                     ) : null}
                     {snippet ? (
-                      <Text numberOfLines={2} style={{ fontFamily: SERIF, color: C.sub, fontSize: 13, lineHeight: 19, textAlign: snippetRtl ? 'right' : 'left', writingDirection: snippetRtl ? 'rtl' : 'ltr' }}>{snippet}</Text>
+                      <Text numberOfLines={2} style={{ fontFamily: SERIF, color: C.sub, fontSize: 13, lineHeight: 19, textAlign: textAlignFor(snippetRtl), writingDirection: snippetRtl ? 'rtl' : 'ltr' }}>{snippet}</Text>
                     ) : null}
                   </Pressable>
                 );
@@ -258,12 +257,12 @@ export function DiaryView({
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: note.title ? 6 : (note.content ? 10 : 0) }}>
                     <Text style={{ fontFamily: SERIF, color: C.sub, fontSize: 13 }}>{timeStr}</Text>
                     {note.isLocked && <Feather name="lock" size={11} color={C.faint} />}
-                    {m ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>· {m.label}</Text> : null}
+                    {m ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{IS_FA ? '' : '· '}{m.label}</Text> : null}
                   </View>
                   {note.title ? (() => {
                     const titleRtl = isRtl(lineDirectionText(note.title || ''));
                     return (
-                      <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 19, marginBottom: note.content ? 6 : 0, textAlign: titleRtl ? 'right' : 'left', writingDirection: titleRtl ? 'rtl' : 'ltr' }} numberOfLines={2}>{note.title}</Text>
+                      <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 19, marginBottom: note.content ? 6 : 0, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }} numberOfLines={2}>{note.title}</Text>
                     );
                   })() : null}
                   {note.content ? (
@@ -289,11 +288,11 @@ export function DiaryView({
                           {display.map((line, li) => {
                             const lineRtl = isRtl(lineDirectionText(line));
                             return (
-                              <Text key={li} numberOfLines={single ? 4 : 2} style={{ fontFamily: SERIF, color: C.ink, fontSize: 16, lineHeight: 25, textAlign: lineRtl ? 'right' : 'left', writingDirection: lineRtl ? 'rtl' : 'ltr' }}>{line}</Text>
+                              <Text key={li} numberOfLines={single ? 4 : 2} style={{ fontFamily: SERIF, color: C.ink, fontSize: 16, lineHeight: 25, textAlign: textAlignFor(lineRtl), writingDirection: lineRtl ? 'rtl' : 'ltr' }}>{line}</Text>
                             );
                           })}
                           {hasMore ? (
-                            <Text style={{ fontFamily: SERIF, color: C.faint, fontSize: 16, lineHeight: 22, textAlign: isRtl(lineDirectionText(display[0] || '')) ? 'right' : 'left' }}>…</Text>
+                            <Text style={{ fontFamily: SERIF, color: C.faint, fontSize: 16, lineHeight: 22, textAlign: textAlignFor(isRtl(lineDirectionText(display[0] || ''))) }}>…</Text>
                           ) : null}
                         </View>
                       );

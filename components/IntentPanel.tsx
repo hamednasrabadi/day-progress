@@ -30,10 +30,12 @@ import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { Theme } from '../lib/timelineTheme';
 import { hexToRgba } from '../lib/timelineTheme';
-import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle } from '../lib/rtl';
+import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle, dirIcon } from '../lib/rtl';
 import { useAppStore } from '../store/useAppStore';
 import { IntentComposer } from './IntentComposer';
 import { playSfx } from '../lib/sounds';
+import { num, tr } from '../lib/i18n';
+import { WEEKDAYS_SHORT } from '../lib/i18n/dates';
 
 // Matches the Timeline original — intent labels stay short and directive.
 const INTENT_LABEL_MAX = 200;
@@ -49,19 +51,17 @@ function addDaysStr(dateStr: string, n: number): string {
 }
 
 // Weekday labels for a YYYY-MM-DD string, used to title the +2 / +3 day chips
-// (e.g. "WED") and the add-modal copy (e.g. "Wed"). Fixed English arrays so the
-// label is predictable regardless of device locale — the Habits day strip
+// (e.g. "WED") and the add-modal copy (e.g. "Wed"). They follow the UI language, so
+// the label is predictable regardless of device locale — the Habits day strip
 // renders Gregorian weekday abbreviations the same way. UTC construction for
 // the same DST-proofing as addDaysStr above.
-const WEEKDAY_ABBR = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
 function weekdayAbbr(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return WEEKDAY_ABBR[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return WEEKDAYS_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()].toUpperCase();
 }
-const WEEKDAY_TITLE = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 function weekdayTitle(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return WEEKDAY_TITLE[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return WEEKDAYS_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
 export function IntentPanel({
@@ -138,11 +138,11 @@ export function IntentPanel({
   const selectedDayIntentsDoneCount = useMemo(() => selectedDayIntents.filter(i => i.completed).length, [selectedDayIntents]);
 
   // Header label / empty-state word for the active block.
-  const activeDayLabel = isTodaySelected ? 'TODAY'
-    : selectedDateStr === tomorrowDateStr ? 'TOMORROW'
+  const activeDayLabel = isTodaySelected ? tr('TODAY')
+    : selectedDateStr === tomorrowDateStr ? tr('TOMORROW')
     : weekdayAbbr(selectedDateStr);
-  const activeDayWord = isTodaySelected ? 'today'
-    : selectedDateStr === tomorrowDateStr ? 'tomorrow'
+  const activeDayWord = isTodaySelected ? tr('today')
+    : selectedDateStr === tomorrowDateStr ? tr('tomorrow')
     : weekdayTitle(selectedDateStr);
 
   // ── Handlers ──
@@ -177,7 +177,9 @@ export function IntentPanel({
         }}>
           <View style={{ marginBottom: 12 }}>
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 }}>
-              {activeDayLabel}{selectedDayIntents.length > 0 ? `  ·  ${selectedDayIntentsDoneCount}/${selectedDayIntents.length}` : ''}
+              {selectedDayIntents.length > 0
+                ? tr('{day}  ·  {done}/{total}', { day: activeDayLabel, done: selectedDayIntentsDoneCount, total: selectedDayIntents.length })
+                : activeDayLabel}
             </Text>
           </View>
           {/* Inline composer — the always-on add surface (promoted from the Lab
@@ -187,7 +189,7 @@ export function IntentPanel({
           </View>
           {selectedDayIntents.length === 0 ? (
             <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', fontStyle: 'italic', opacity: 0.7, marginTop: 2 }}>
-              {isTodaySelected ? 'Nothing set yet.' : `Nothing set for ${activeDayWord} yet.`}
+              {isTodaySelected ? tr('Nothing set yet.') : tr('Nothing set for {activeDayWord} yet.', { activeDayWord })}
             </Text>
           ) : (
             selectedDayIntents.map((it, idx) => {
@@ -239,7 +241,7 @@ export function IntentPanel({
                   {it.pushCount > 0 && !it.completed && (
                     <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: hexToRgba('#F59E0B', 0.12) }}>
                       <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>
-                        ↑{it.pushCount}
+                        ↑{num(it.pushCount)}
                       </Text>
                     </View>
                   )}
@@ -257,7 +259,7 @@ export function IntentPanel({
                       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                       style={{ paddingHorizontal: 4, paddingVertical: 2 }}
                     >
-                      <Feather name="arrow-right" size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
+                      <Feather name={dirIcon('arrow-right')} size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
                     </TouchableOpacity>
                   )}
                   {!it.completed && isFutureInWindow && (
@@ -266,7 +268,7 @@ export function IntentPanel({
                       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                       style={{ paddingHorizontal: 4, paddingVertical: 2 }}
                     >
-                      <Feather name="arrow-left" size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
+                      <Feather name={dirIcon('arrow-left')} size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
                     </TouchableOpacity>
                   )}
                 </TouchableOpacity>
@@ -287,7 +289,7 @@ export function IntentPanel({
         }}>
           <View style={{ marginBottom: 10 }}>
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 }}>
-              YESTERDAY  ·  {selectedDayIntentsDoneCount}/{selectedDayIntents.length}
+              {tr('YESTERDAY  ·  {done}/{total}', { done: selectedDayIntentsDoneCount, total: selectedDayIntents.length })}
             </Text>
           </View>
           {selectedDayIntents.map((it, idx) => {
@@ -332,7 +334,7 @@ export function IntentPanel({
                 </Text>
                 {it.pushCount > 0 && !it.completed && (
                   <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: hexToRgba('#F59E0B', 0.12) }}>
-                    <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>↑{it.pushCount}</Text>
+                    <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>↑{num(it.pushCount)}</Text>
                   </View>
                 )}
                 {sourceIcon && (
@@ -347,7 +349,7 @@ export function IntentPanel({
                     hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                     style={{ paddingHorizontal: 4, paddingVertical: 2 }}
                   >
-                    <Feather name="arrow-right" size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
+                    <Feather name={dirIcon('arrow-right')} size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
                   </TouchableOpacity>
                 )}
               </TouchableOpacity>
@@ -369,7 +371,7 @@ export function IntentPanel({
         }}>
           <View style={{ marginBottom: 10 }}>
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 }}>
-              WAS INTENDED  ·  {selectedDayIntentsDoneCount}/{selectedDayIntents.length}
+              {tr('WAS INTENDED  ·  {done}/{total}', { done: selectedDayIntentsDoneCount, total: selectedDayIntents.length })}
             </Text>
           </View>
           {selectedDayIntents.map((it, idx) => {
@@ -428,10 +430,10 @@ export function IntentPanel({
         const item = intents.find(i => i.id === intentDetailId);
         if (!item) return null;
         const sourceLabel =
-          item.sourceType === 'task' ? 'TASK'
-          : item.sourceType === 'habit' ? 'HABIT'
-          : item.sourceType === 'challenge' ? 'GOAL'
-          : 'CUSTOM';
+          item.sourceType === 'task' ? tr('TASK')
+          : item.sourceType === 'habit' ? tr('HABIT')
+          : item.sourceType === 'challenge' ? tr('GOAL')
+          : tr('CUSTOM');
         return (
           <Modal visible transparent animationType="fade" onRequestClose={() => setIntentDetailId(null)}>
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
@@ -440,12 +442,12 @@ export function IntentPanel({
                   <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.5 }}>{sourceLabel}</Text>
                   {item.completed && (
                     <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: hexToRgba(theme.textMain, 0.1) }}>
-                      <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>DONE</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{tr('DONE')}</Text>
                     </View>
                   )}
                   {item.pushCount > 0 && !item.completed && (
                     <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: hexToRgba('#F59E0B', 0.12) }}>
-                      <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>↑{item.pushCount}</Text>
+                      <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>↑{num(item.pushCount)}</Text>
                     </View>
                   )}
                 </View>
@@ -463,17 +465,17 @@ export function IntentPanel({
                   const stepBtn = { width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: theme.border, alignItems: 'center' as const, justifyContent: 'center' as const };
                   return (
                     <View style={{ marginBottom: 18, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: theme.border }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.4, marginBottom: 10 }}>ADVANCES THIS GOAL BY</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.4, marginBottom: 10 }}>{tr('ADVANCES THIS GOAL BY')}</Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', flex: 1 }}>when you check it off</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', flex: 1 }}>{tr('when you check it off')}</Text>
                         {inc === 0 ? (
                           <TouchableOpacity onPress={() => setInc(1)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
-                            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800' }}>Off</Text>
+                            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr('Off')}</Text>
                           </TouchableOpacity>
                         ) : (
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                             <TouchableOpacity onPress={() => setInc(inc - 1)} style={stepBtn}><Feather name="minus" size={16} color={theme.textMain} /></TouchableOpacity>
-                            <Text style={{ color: theme.textMain, fontSize: 15, fontWeight: '900', minWidth: 34, textAlign: 'center' }}>+{inc}</Text>
+                            <Text style={{ color: theme.textMain, fontSize: 15, fontWeight: '900', minWidth: 34, textAlign: 'center' }}>+{num(inc)}</Text>
                             <TouchableOpacity onPress={() => setInc(inc + 1)} style={stepBtn}><Feather name="plus" size={16} color={theme.textMain} /></TouchableOpacity>
                           </View>
                         )}
@@ -486,7 +488,7 @@ export function IntentPanel({
                     onPress={() => setIntentDetailId(null)}
                     style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
                   >
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900' }}>Cancel</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900' }}>{tr('Cancel')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => {
@@ -497,7 +499,7 @@ export function IntentPanel({
                     }}
                     style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
                   >
-                    <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '900' }}>Edit</Text>
+                    <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '900' }}>{tr('Edit')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => {
@@ -509,7 +511,7 @@ export function IntentPanel({
                     }}
                     style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: hexToRgba('#F43F5E', 0.4), alignItems: 'center' }}
                   >
-                    <Text style={{ color: '#F43F5E', fontSize: 12, fontWeight: '900' }}>Delete</Text>
+                    <Text style={{ color: '#F43F5E', fontSize: 12, fontWeight: '900' }}>{tr('Delete')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -526,9 +528,9 @@ export function IntentPanel({
             <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setIntentEditId(null)} />
             <Animated.View style={[{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 16, paddingBottom: Math.max(insetsBottom, 12) + 16, paddingHorizontal: 24 }, sheetBottomPadStyle]}>
               <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-              <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }}>Edit intent.</Text>
+              <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }}>{tr('Edit intent.')}</Text>
               <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 18 }}>
-                Keep it short and directive.
+                {tr('Keep it short and directive.')}
               </Text>
               {/* Input + overlay counter — counter floats over the input's
                   bottom-right so the keyboard can't hide it. maxHeight caps
@@ -538,7 +540,7 @@ export function IntentPanel({
                 <TextInput
                   value={intentEditDraft}
                   onChangeText={setIntentEditDraft}
-                  placeholder="What's the intent?"
+                  placeholder={tr("What's the intent?")}
                   placeholderTextColor={theme.textSub}
                   multiline
                   autoFocus
@@ -563,7 +565,7 @@ export function IntentPanel({
                     color: INTENT_LABEL_MAX - intentEditDraft.length <= 20 ? '#F43F5E' : theme.textSub,
                     fontSize: 10, fontWeight: '800',
                   }}>
-                    {INTENT_LABEL_MAX - intentEditDraft.length}
+                    {num(INTENT_LABEL_MAX - intentEditDraft.length)}
                   </Text>
                 </View>
               </View>
@@ -572,7 +574,7 @@ export function IntentPanel({
                   onPress={() => { setIntentEditId(null); setIntentEditDraft(''); }}
                   style={{ flex: 1, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
                 >
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>Cancel</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   disabled={!intentEditDraft.trim()}
@@ -586,7 +588,7 @@ export function IntentPanel({
                   }}
                   style={{ flex: 2, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, alignItems: 'center', opacity: intentEditDraft.trim() ? 1 : 0.4 }}
                 >
-                  <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>Save</Text>
+                  <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Save')}</Text>
                 </TouchableOpacity>
               </View>
             </Animated.View>
@@ -605,10 +607,10 @@ export function IntentPanel({
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
               <View style={{ backgroundColor: theme.surface, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: theme.border }}>
                 <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: '900', letterSpacing: -0.4, marginBottom: 10 }}>
-                  Three days running.
+                  {tr('Three days running.')}
                 </Text>
                 <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', lineHeight: 19, marginBottom: 18 }}>
-                  &quot;{item.label}&quot; keeps slipping. Sometimes the answer isn&apos;t tomorrow — drop it, change it, or do it now.
+                  {tr('"{label}" keeps slipping. Sometimes the answer isn\'t tomorrow — drop it, change it, or do it now.', { label: item.label })}
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <TouchableOpacity
@@ -619,7 +621,7 @@ export function IntentPanel({
                     }}
                     style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: hexToRgba('#F43F5E', 0.4), alignItems: 'center' }}
                   >
-                    <Text style={{ color: '#F43F5E', fontSize: 12, fontWeight: '900' }}>Drop</Text>
+                    <Text style={{ color: '#F43F5E', fontSize: 12, fontWeight: '900' }}>{tr('Drop')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => {
@@ -631,7 +633,7 @@ export function IntentPanel({
                     }}
                     style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
                   >
-                    <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '900' }}>Keep</Text>
+                    <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '900' }}>{tr('Keep')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -646,7 +648,7 @@ export function IntentPanel({
           <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
             <View style={{ backgroundColor: theme.surface, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: theme.border }}>
               <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: '900', letterSpacing: -0.4, marginBottom: 10 }}>
-                Drop this intent?
+                {tr('Drop this intent?')}
               </Text>
               <Text style={[{ color: theme.textSub, fontSize: 13, fontWeight: '600', lineHeight: 19, marginBottom: 18 }, rtlTextStyle(confirmDrop.label)]}>
                 {confirmDrop.label.length > 60 ? confirmDrop.label.slice(0, 60) + '…' : confirmDrop.label}
@@ -656,7 +658,7 @@ export function IntentPanel({
                   onPress={() => setConfirmDrop(null)}
                   style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
                 >
-                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900' }}>Cancel</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900' }}>{tr('Cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => {
@@ -666,7 +668,7 @@ export function IntentPanel({
                   }}
                   style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: hexToRgba('#F43F5E', 0.4), alignItems: 'center' }}
                 >
-                  <Text style={{ color: '#F43F5E', fontSize: 12, fontWeight: '900' }}>Drop</Text>
+                  <Text style={{ color: '#F43F5E', fontSize: 12, fontWeight: '900' }}>{tr('Drop')}</Text>
                 </TouchableOpacity>
               </View>
             </View>

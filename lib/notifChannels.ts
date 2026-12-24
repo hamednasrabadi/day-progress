@@ -13,6 +13,7 @@
 import * as Notifications from 'expo-notifications';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import { Platform } from 'react-native';
+import { tr } from './i18n';
 
 export const HABIT_CHANNEL_ID    = 'notif_pop_v4';   // habits.tsx already references this id
 export const TASK_CHANNEL_ID     = 'task-reminders';
@@ -40,14 +41,14 @@ export async function ensureAppChannels(): Promise<void> {
   // triggers still resolve to a real channel after this code lands.
   await notifee.createChannel({
     id: HABIT_CHANNEL_ID,
-    name: 'Habit reminders',
+    name: tr('Habit reminders'),
     importance: AndroidImportance.HIGH,
     sound: 'pop',
   });
 
   // Tasks — fired by expo-notifications.
   await Notifications.setNotificationChannelAsync(TASK_CHANNEL_ID, {
-    name: 'Task reminders',
+    name: tr('Task reminders'),
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
   });
@@ -56,7 +57,7 @@ export async function ensureAppChannels(): Promise<void> {
   // unlock date arrives. Single shot per capsule, MAX importance because it's
   // a "moment" notification (your past self is talking to you).
   await Notifications.setNotificationChannelAsync(CAPSULE_CHANNEL_ID, {
-    name: 'Time capsule unlocks',
+    name: tr('Time capsule unlocks'),
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
   });
@@ -64,7 +65,7 @@ export async function ensureAppChannels(): Promise<void> {
   // Quick "remind me" reminders. MAX importance because a user setting a
   // 5-minute timer wants the OS to interrupt them — it's the whole point.
   await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
-    name: 'Reminders',
+    name: tr('Reminders'),
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
   });
@@ -72,7 +73,7 @@ export async function ensureAppChannels(): Promise<void> {
   // Challenge deadlines — fired by expo-notifications. MAX importance: the
   // whole point of a commitment is that the deadline pressure reaches you.
   await Notifications.setNotificationChannelAsync(CHALLENGE_CHANNEL_ID, {
-    name: 'Challenge deadlines',
+    name: tr('Challenge deadlines'),
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
   });
@@ -82,7 +83,7 @@ export async function ensureAppChannels(): Promise<void> {
   // killed mid-session. HIGH importance: a completed focus block should surface.
   await notifee.createChannel({
     id: DEEPWORK_CHANNEL_ID,
-    name: 'Deep Work timer',
+    name: tr('Deep Work timer'),
     importance: AndroidImportance.HIGH,
     sound: 'default',
   });
