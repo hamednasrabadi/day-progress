@@ -1,42 +1,32 @@
 /**
- * MarkdownContent — shared inline-markdown renderer for note bodies.
- *
- * Handles the same formatting that notes.tsx's RichTextContent does, but as a
- * standalone component so DiaryView can render entries with the same syntax
- * users type into the editor — bold (**text**), highlights (==text== or
- * =={color}text==), and URLs. Block-level elements supported:
+ * MarkdownContent — the one renderer for note bodies: the reader, opened
+ * capsules, old versions and diary search. Bold (**text**), highlights (==text==
+ * or =={color}text==), and URLs. Block-level elements supported:
  *
  *   "# heading"   → larger weight + size
  *   "- bullet"    → bulleted list item
- *   "[ ] todo"    → unchecked checkbox (readonly here; tap-to-toggle lives
- *                   in RichTextContent because it requires write access to
- *                   note state)
+ *   "[ ] todo"    → checkbox, tappable when onToggleCheckbox is passed
  *   "[x] done"    → checked checkbox, struck through
- *
- * Diary uses this; the regular-notes reader uses its own variant in notes.tsx
- * because that one hands users tap-to-toggle interactivity.
  */
 
 import React from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, TouchableOpacity, View } from 'react-native';
 import { Text } from '../../lib/typography';
 import { Feather } from '@expo/vector-icons';
 import { HIGHLIGHT_ALPHA, resolveHighlightColor, lineDirectionText } from '../../lib/notesRichText';
 import { isRtl, rowFor, textAlignFor } from '../../lib/rtl';
+import { hexToRgba } from './shared';
 
 type Theme = {
   textMain: string;
   textSub: string;
-  surface?: string;
 };
 
-function hexToRgba(hex: string, alpha: number): string {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${alpha})`;
-}
+// `page` is the full-screen reader, `list` an entry inside a longer list.
+const SIZES = {
+  page: { font: 18, line: 30, heading: 24, headingLine: 30, headingTop: 8, headingBottom: 4, box: 18, boxTop: 6, checkTop: 6, bulletTop: 4, gutter: 8 },
+  list: { font: 16, line: 25, heading: 20, headingLine: 31, headingTop: 6, headingBottom: 2, box: 16, boxTop: 3, checkTop: 4, bulletTop: 2, gutter: 6 },
+};
 
 // Wrap any case-insensitive match of `highlight` inside `content` with a
 // search-match style. Returns an array of Text nodes — plain text segments
@@ -67,8 +57,9 @@ function withSearchHighlight(content: string, highlight: string | undefined, the
   return out;
 }
 
-// Recursive inline parser — same shape as the one in notes.tsx so syntax is
-// 1:1 between editor preview and diary view.
+// Recursive inline parser: matches the FIRST of URL, **bold**, =={color}text==,
+// ==text== and parses what is inside again, so formats combine. URLs come first,
+// colored highlights before plain ones (so the {color} prefix wins).
 function parseInline(content: string, accent: string, theme: Theme, highlight?: string): React.ReactNode[] {
   const pattern = /(https?:\/\/[^\s]+)|\*\*([\s\S]+?)\*\*|==\{([^}]+)\}([\s\S]+?)==|==([\s\S]+?)==/g;
   const out: React.ReactNode[] = [];
@@ -108,69 +99,60 @@ function parseInline(content: string, accent: string, theme: Theme, highlight?: 
   return out;
 }
 
-export function MarkdownContent({
-  text, theme, accent, fontSize = 14, lineHeight = 21, color, numberOfLines, highlight,
+export const MarkdownContent = React.memo(function MarkdownContent({
+  text, theme, accent, size = 'page', color, highlight, onToggleCheckbox,
 }: {
   text: string;
   theme: Theme;
   accent: string;
-  fontSize?: number;
-  lineHeight?: number;
+  size?: keyof typeof SIZES;
+  /** Body text colour; headings always use theme.textMain. */
   color?: string;
-  numberOfLines?: number;
-  // Optional case-insensitive substring to highlight inside rendered text
-  // — used for diary search hits. Passed through to leaf Text segments at
-  // parse time so it survives markdown spans without breaking the parser.
+  /** Case-insensitive search text to mark inside the rendered words. */
   highlight?: string;
+  /** Gets the line number of the tapped checkbox. */
+  onToggleCheckbox?: (lineIndex: number) => void;
 }) {
-  const lines = text.split('\n');
-  const visibleLines = numberOfLines ? lines.slice(0, numberOfLines) : lines;
+  const S = SIZES[size];
   const baseColor = color || theme.textMain;
 
   return (
     <View>
-      {visibleLines.map((line, i) => {
-        const isCheckbox = line.startsWith('[ ] ');
-        const isChecked = line.startsWith('[x] ') || line.startsWith('[X] ');
+      {text.split('\n').map((line, i) => {
+        const isChecked = /^\[[xX]\] /.test(line);
+        const isCheckbox = isChecked || line.startsWith('[ ] ');
         const isBullet = line.startsWith('- ');
         const isHeading = line.startsWith('# ');
-        // Strip highlight inner content before direction detection so a
-        // mixed-language line ("==quote== چیزی") doesn't flip direction
-        // because of the highlight's foreign content.
+        // Judged on the words, not on markers or a highlight's colour name.
         const isLineRtl = isRtl(lineDirectionText(line));
-
-        let content = line;
-        if (isCheckbox || isChecked) content = content.slice(4);
-        else if (isBullet || isHeading) content = content.slice(2);
-
-        const parsed = parseInline(content, accent, theme, highlight);
-        // Direction set ONCE on the outer Text via baseStyle. Inner spans
-        // inherit. No wrapping View on plain/heading lines — keeping it
-        // simple is what made the prior version work for mixed-content notes.
+        const parsed = parseInline(line.slice(isCheckbox ? 4 : isBullet || isHeading ? 2 : 0), accent, theme, highlight);
+        // Direction is set ONCE, on the line's outer Text. Inner spans inherit it;
+        // setting it per span breaks mixed-language lines.
         const baseStyle = {
-          fontSize: isHeading ? fontSize + 4 : fontSize,
-          fontWeight: (isHeading ? '900' : '500') as '500' | '900',
-          color: isHeading ? theme.textMain : baseColor,
-          lineHeight: isHeading ? lineHeight + 6 : lineHeight,
+          fontSize: S.font,
+          fontWeight: '500' as const,
+          color: baseColor,
+          lineHeight: S.line,
           textAlign: textAlignFor(isLineRtl),
           writingDirection: (isLineRtl ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
         };
 
         if (isHeading) {
-          return <Text key={i} style={[baseStyle, { marginTop: i > 0 ? 6 : 0, marginBottom: 2 }]}>{parsed}</Text>;
+          return <Text key={i} style={[baseStyle, { fontSize: S.heading, fontWeight: '900', lineHeight: S.headingLine, color: theme.textMain, marginTop: size === 'list' && i === 0 ? 0 : S.headingTop, marginBottom: S.headingBottom }]}>{parsed}</Text>;
         }
-        if (isCheckbox || isChecked) {
+        if (isCheckbox) {
+          const box = <Feather name={isChecked ? 'check-square' : 'square'} size={S.box} color={isChecked ? accent : theme.textSub} style={{ marginTop: S.boxTop, marginHorizontal: S.gutter, opacity: isChecked ? 1 : 0.6 }} />;
           return (
-            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: 4 }}>
-              <Feather name={isChecked ? 'check-square' : 'square'} size={fontSize} color={isChecked ? accent : theme.textSub} style={{ marginTop: 3, marginHorizontal: 6, opacity: isChecked ? 1 : 0.6 }} />
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: S.checkTop }}>
+              {onToggleCheckbox ? <TouchableOpacity onPress={() => onToggleCheckbox(i)} hitSlop={10}>{box}</TouchableOpacity> : box}
               <Text style={[baseStyle, { flex: 1, color: isChecked ? theme.textSub : baseColor, textDecorationLine: isChecked ? 'line-through' : 'none' }]}>{parsed}</Text>
             </View>
           );
         }
         if (isBullet) {
           return (
-            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: 2 }}>
-              <Text style={[baseStyle, { marginHorizontal: 6, fontWeight: '900' }]}>•</Text>
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: S.bulletTop }}>
+              <Text style={[baseStyle, { marginHorizontal: S.gutter, fontWeight: '900' }]}>•</Text>
               <Text style={[baseStyle, { flex: 1 }]}>{parsed}</Text>
             </View>
           );
@@ -179,4 +161,4 @@ export function MarkdownContent({
       })}
     </View>
   );
-}
+});

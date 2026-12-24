@@ -2,36 +2,32 @@ import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { deleteAsync, documentDirectory, writeAsStringAsync } from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
-import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
-import * as Linking from "expo-linking";
 import * as Sharing from "expo-sharing";
 import * as LocalAuthentication from "expo-local-authentication";
-import * as Notifications from "expo-notifications";
-import { CAPSULE_CHANNEL_ID } from "../../lib/notifChannels";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
+import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
 import { DiaryView } from "../../components/notes/DiaryView";
+import { MarkdownContent } from "../../components/notes/MarkdownContent";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
-import { AudioPlayer } from "../../components/notes/AudioPlayer";
 import { NoteAttachments } from "../../components/notes/NoteAttachments";
+import { NoteEditor } from "../../components/notes/NoteEditor";
+import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
-import { useVoiceRecorder } from "../../components/notes/useVoiceRecorder";
-import { CalendarPicker } from "../../components/CalendarPicker";
-import { isRtl, rtlInputStyle, rtlTextStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from "../../lib/rtl";
+import { MOOD_OPTIONS, artAccent, formatDisplayDate, getTheme, hexToRgba, type Theme } from "../../components/notes/shared";
+import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
 import { getUnlockMoment } from "../../lib/capsule";
-import { entryDateOf, entryTime, pickEntryDate, toYmd } from "../../lib/diaryDate";
-import { Selection, TextEdit, toggleBlock, toggleInline } from "../../lib/markdownEdit";
-import { deleteNotesForever, deleteUnusedMedia, keepMediaFile } from "../../lib/noteFiles";
-import { mediaUris } from "../../lib/noteMedia";
-import { g2j, j2g, shamsiMonthLength } from "../../lib/shamsi";
+import { entryDateOf, entryTime } from "../../lib/diaryDate";
+import { emptyFields, fieldsOf } from "../../lib/noteFields";
+import { deleteNotesForever } from "../../lib/noteFiles";
+import { saveNote, scheduleCapsule } from "../../lib/noteSave";
+import { g2j } from "../../lib/shamsi";
 import {
   AppState,
   BackHandler,
   Keyboard,
-  LayoutAnimation,
   Modal,
   Platform,
   Animated as RNAnimated,
@@ -45,92 +41,26 @@ import {
 } from "react-native";
 import { Text, TextInput } from "../../lib/typography";
 import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
-import ImageViewer from "react-native-image-zoom-viewer";
 import Animated, { FadeInDown, FadeIn } from "react-native-reanimated";
-import { KeyboardAwareScrollView, KeyboardProvider } from "react-native-keyboard-controller";
-import { PALETTE, DEFAULT_COLOR } from "../../lib/palette";
-import { ColorPicker } from "../../components/ColorPicker";
-import { FEATURE_IDS, useIsUnlocked, useDaysSinceInstall } from "../../lib/unlocks";
+import { DEFAULT_COLOR } from "../../lib/palette";
+import { FEATURE_IDS, useIsUnlocked } from "../../lib/unlocks";
 
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
-import { AudioMemo, CalendarSystem, Note, NoteSnapshot, NoteStatus, useAppStore } from "../../store/useAppStore";
-import { num, ratio, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, clockTime, dayMonth, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
+import { Note, NoteSnapshot, NoteStatus, useAppStore } from "../../store/useAppStore";
+import { tr } from '../../lib/i18n';
+import { SHAMSI_MONTHS_SHORT, WEEKDAYS, clockTime, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
 }
-
-// Note color palette now lives in lib/palette.ts (single source of truth).
-const artAccent = "#8B5CF6";
-
-function hexToRgba(hex: string, alpha: number): string {
-  const h = hex.replace("#", "");
-  const r = parseInt(h.substring(0, 2), 16);
-  const g = parseInt(h.substring(2, 4), 16);
-  const b = parseInt(h.substring(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-type Theme = { bg: string; surface: string; border: string; textMain: string; textSub: string; danger: string; success: string; focusText: string; accent: string; };
-function getTheme(mode: 'light' | 'dark' | 'blue' | 'sovereign'): Theme {
-  switch (mode) {
-    case 'sovereign':
-      return { bg: "#120A22", surface: "#1E1538", border: "#342856", textMain: "#EAE5F5", textSub: "#988BBC", danger: "#F43F5E", success: "#10B981", focusText: "#DED5F1", accent: "#A855F7" };
-    case 'blue':
-      return { bg: "#0B1A2B", surface: "#122A40", border: "#1E3A52", textMain: "#E8F0F8", textSub: "#7FA0BC", danger: "#F43F5E", success: "#10B981", focusText: "#D8E6F4", accent: "#8B5CF6" };
-    case 'dark':
-      return { bg: "#121214", surface: "#1C1C20", border: "#2C2C30", textMain: "#F4F4F5", textSub: "#8A8A92", danger: "#F43F5E", success: "#10B981", focusText: "#DDDDDD", accent: "#8B5CF6" };
-    default:
-      return { bg: "#F8F9FA", surface: "#FFFFFF", border: "#E5E5EA", textMain: "#111111", textSub: "#888888", danger: "#F43F5E", success: "#10B981", focusText: "#333333", accent: "#8B5CF6" };
-  }
-}
-
-
-// Days-in-month for both calendars. Powers the seal-modal dial — without
-// this, the dial happily let users pick e.g. February 31, which then rolled
-// over into March on save. Now the dial day caps at the real month length
-// and an overflow press wraps to day 1 of the next month.
-const daysInMonth = (y: number, m: number, cal: 'gregorian' | 'jalali'): number => {
-  if (cal === 'gregorian') {
-    // `new Date(y, m+1, 0)` rolls into the last day of month m.
-    return new Date(y, m + 1, 0).getDate();
-  }
-  return shamsiMonthLength(y, m + 1);
-};
-
-const formatDisplayDate = (ms: number, cal: CalendarSystem) => {
-  const d = new Date(ms);
-  if (cal === "shamsi") {
-    const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    return dayMonth(jd, SHAMSI_MONTHS[jm - 1], jy);
-  }
-  return dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()], d.getFullYear());
-};
-
-// A diary title that is still the auto-generated date ("24 Dec", "3 دی"), in
-// either calendar of the current UI language.
-const AUTO_DATE_TITLE = new RegExp(`^[\\d۰-۹]{1,2}\\s+(?:${[...GREGORIAN_MONTHS_SHORT, ...SHAMSI_MONTHS].join('|')})$`);
-
-const formatDuration = (millis: number) => {
-  const totalSeconds = Math.floor(millis / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
-};
 
 // The weekly-review group is saved by the Habits tab under a fixed key; every
 // other group name is the user's own text and is shown untouched.
 const groupLabel = (group: string) => (group === 'weekly review' ? tr(group) : group);
 
 const getDaysUntil = (ms: number) => Math.ceil((ms - Date.now()) / 86400000);
-
-// getUnlockMoment now lives in lib/capsule.ts (imported above) — the export
-// path needs the same answer, and a drifting twin predicate is how a capsule
-// could leak into an export early.
-const CAPSULE_NOTIF_PREFIX = 'capsule-unlock-';
 
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
 const makeLeftActions = (theme: Theme, status: NoteStatus) => (p: any, d: RNAnimated.AnimatedInterpolation<any>) => {
@@ -153,197 +83,6 @@ const makeRightActions = (theme: Theme, status: NoteStatus) => (p: any, d: RNAni
     </View>
   );
 };
-
-const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('Delete'), onCancel, onConfirm, theme, isSuccess = false }: any) => (
-  <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-    <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", padding: 24 }}>
-      <View style={{ backgroundColor: theme.surface, width: "100%", maxWidth: 340, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-        <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: isSuccess ? hexToRgba(artAccent, 0.15) : hexToRgba(theme.danger, 0.15), justifyContent: "center", alignItems: "center", marginBottom: 16 }}>
-          <Feather name={isSuccess ? "unlock" : "alert-triangle"} size={24} color={isSuccess ? artAccent : theme.danger} />
-        </View>
-        <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: "900", marginBottom: 8 }}>{title}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, marginBottom: 24 }}>{message}</Text>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <TouchableOpacity onPress={onCancel} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
-            <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 14 }}>{tr('Cancel')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={onConfirm} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: isSuccess ? artAccent : theme.danger }}>
-            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 14 }}>{destructiveLabel}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </View>
-  </Modal>
-);
-
-// AudioPlayer extracted to components/notes/AudioPlayer.tsx so DiaryView and
-// the regular editor share one implementation. Imported above.
-
-// Highlight palette — keys are the names users can type in markdown
-// (=={yellow}text== etc). Tuned to read on both dark and light backgrounds.
-// Single alpha (0.32) chosen by eye; saturated enough to stand out on dark,
-// not so bright as to wash out body text on light.
-// Diary mood options — five vibe icons + colors. Stored in note.mood as the
-// icon id. Choices intentionally avoid pure happy/sad framing (which feels
-// like a mood-tracker app); these are atmospheres you can scan past entries
-// by. Coloring uses the same alpha treatment as the highlight palette so
-// they feel native to the rest of the app.
-const MOOD_OPTIONS: { id: string; label: string; icon: string; color: string }[] = [
-  { id: 'heart',       label: tr('Loved'),  icon: 'heart',          color: '#F472B6' },
-  { id: 'sun',         label: tr('Bright'), icon: 'sun',            color: '#FACC15' },
-  { id: 'cloud',       label: tr('Calm'),   icon: 'cloud',          color: '#60A5FA' },
-  { id: 'cloud-rain',  label: tr('Rough'),  icon: 'cloud-rain',     color: '#94A3B8' },
-  { id: 'moon',        label: tr('Heavy'),  icon: 'moon',           color: '#A78BFA' },
-];
-const MOOD_BY_ID: Record<string, typeof MOOD_OPTIONS[number]> = MOOD_OPTIONS.reduce(
-  (acc, m) => { acc[m.id] = m; return acc; },
-  {} as Record<string, typeof MOOD_OPTIONS[number]>
-);
-
-const HIGHLIGHT_COLORS: Record<string, string> = {
-  yellow: '#FACC15',
-  green:  '#4ADE80',
-  blue:   '#60A5FA',
-  pink:   '#F472B6',
-  orange: '#FB923C',
-  purple: '#A78BFA',
-};
-const HIGHLIGHT_ALPHA = 0.32;
-const DEFAULT_HIGHLIGHT_COLOR = 'yellow';
-const HIGHLIGHT_NAMES = Object.keys(HIGHLIGHT_COLORS);
-
-function resolveHighlightColor(name?: string): string {
-  if (!name) return HIGHLIGHT_COLORS[DEFAULT_HIGHLIGHT_COLOR];
-  const trimmed = name.trim().toLowerCase();
-  if (HIGHLIGHT_COLORS[trimmed]) return HIGHLIGHT_COLORS[trimmed];
-  // Allow raw hex too (=={#FFEB3B}text==), forgiving of the leading hash.
-  if (/^#?[0-9a-f]{6}$/i.test(trimmed)) return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-  return HIGHLIGHT_COLORS[DEFAULT_HIGHLIGHT_COLOR];
-}
-
-// Recursive inline parser. Walks the string left-to-right matching the FIRST
-// of (URL, **bold**, =={color}highlight==, ==highlight==), and recurses into
-// the inner content of bold/highlight so the formats compose: a heading can
-// be highlighted, a highlight can be bold, a bold can be highlighted, etc.
-//
-// Nested Text inherits parent style in RN, so wrapping the heading line in a
-// big-font Text and putting parsed inline elements inside means a highlight
-// inside a heading naturally picks up the heading's font size and weight.
-const parseInlineFormatting = (content: string, color: string, theme: Theme): React.ReactNode[] => {
-  // One pass: try to match anything formatting-related. The order in the
-  // alternation matters — URLs first (most specific terminal pattern),
-  // colored highlights before plain ones (so the {color} prefix wins).
-  const pattern = /(https?:\/\/[^\s]+)|\*\*([\s\S]+?)\*\*|==\{([^}]+)\}([\s\S]+?)==|==([\s\S]+?)==/g;
-  const out: React.ReactNode[] = [];
-  let cursor = 0;
-  let key = 0;
-  let m: RegExpExecArray | null;
-  while ((m = pattern.exec(content)) !== null) {
-    if (m.index > cursor) {
-      out.push(<Text key={key++}>{content.slice(cursor, m.index)}</Text>);
-    }
-    if (m[1]) {
-      const url = m[1];
-      out.push(
-        <Text key={key++} style={{ color: color || artAccent, textDecorationLine: 'underline' }} onPress={() => Linking.openURL(url)}>
-          {url}
-        </Text>
-      );
-    } else if (m[2] !== undefined) {
-      // No nested writingDirection — inner Text components inherit the
-      // outer line's direction. Setting it per-span fights RN's BiDi
-      // resolution and was the actual cause of mixed-content paragraphs
-      // rendering inconsistently.
-      out.push(
-        <Text key={key++} style={{ fontWeight: '900' }}>
-          {parseInlineFormatting(m[2], color, theme)}
-        </Text>
-      );
-    } else if (m[3] !== undefined) {
-      const colorHex = resolveHighlightColor(m[3]);
-      out.push(
-        <Text key={key++} style={{ backgroundColor: hexToRgba(colorHex, HIGHLIGHT_ALPHA), color: theme.textMain }}>
-          {parseInlineFormatting(m[4], color, theme)}
-        </Text>
-      );
-    } else if (m[5] !== undefined) {
-      const colorHex = resolveHighlightColor();
-      out.push(
-        <Text key={key++} style={{ backgroundColor: hexToRgba(colorHex, HIGHLIGHT_ALPHA), color: theme.textMain }}>
-          {parseInlineFormatting(m[5], color, theme)}
-        </Text>
-      );
-    }
-    cursor = pattern.lastIndex;
-  }
-  if (cursor < content.length) {
-    out.push(<Text key={key++}>{content.slice(cursor)}</Text>);
-  }
-  return out;
-};
-
-const RichTextContent = React.memo(function RichTextContent({ text, color, isExpanded, theme, onToggleCheckbox }: any) {
-  const lines = text.split("\n");
-  const maxLines = isExpanded ? lines.length : 4;
-  const displayLines = lines.slice(0, maxLines);
-  const hasMore = lines.length > 4 && !isExpanded;
-
-  return (
-    <View style={{ marginTop: 2 }}>
-      {displayLines.map((line: string, i: number) => {
-        const isCheckbox = line.startsWith("[ ] ");
-        const isChecked = line.startsWith("[x] ") || line.startsWith("[X] ");
-        const isBullet = line.startsWith("- ");
-        const isHeading = line.startsWith("# ");
-        // lineDirectionText strips highlight INNER content before resolving
-        // direction, so a line like "==some english== چیزی" still reads RTL
-        // (the Persian outside the highlight wins). Otherwise the highlight's
-        // English would force the whole line LTR via the first-strong rule.
-        const isLineRtl = isRtl(lineDirectionText(line));
-
-        let content = line;
-        if (isCheckbox || isChecked) content = content.slice(4);
-        else if (isBullet || isHeading) content = content.slice(2);
-
-        const textElements = parseInlineFormatting(content, color, theme);
-
-        // Per-line direction is set ONCE on the outer Text via baseStyle.
-        // Inner spans (bold, highlight, plain) inherit it via RN's nested-Text
-        // style propagation. No View wrapper around plain/heading lines —
-        // Text alone is enough and is what worked in the prior version. The
-        // bullet/checkbox cases still use a View because they need
-        // flexDirection for the icon-then-text layout.
-        const baseStyle = { fontWeight: "500" as const, lineHeight: isExpanded ? 30 : 26, color: isExpanded ? theme.focusText : theme.textSub, fontSize: isExpanded ? 18 : 16, textAlign: textAlignFor(isLineRtl), writingDirection: (isLineRtl ? "rtl" : "ltr") as "rtl" | "ltr" };
-
-        if (isHeading) return <Text key={i} style={[baseStyle, { fontWeight: "900", fontSize: isExpanded ? 24 : 18, color: isExpanded ? theme.textMain : theme.textSub, marginTop: 8, marginBottom: 4 }]}>{textElements}</Text>;
-        if (isCheckbox || isChecked) {
-          return (
-            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: "flex-start", marginTop: 6 }}>
-              {onToggleCheckbox ? (
-                <TouchableOpacity onPress={() => onToggleCheckbox(i)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                  <Feather name={isChecked ? "check-square" : "square"} size={isExpanded ? 18 : 16} color={isChecked ? (color || artAccent) : theme.textSub} style={{ marginTop: isExpanded ? 6 : 3, marginHorizontal: 8, opacity: isChecked ? 1 : 0.6 }} />
-                </TouchableOpacity>
-              ) : (
-                <Feather name={isChecked ? "check-square" : "square"} size={isExpanded ? 18 : 16} color={isChecked ? (color || artAccent) : theme.textSub} style={{ marginTop: isExpanded ? 6 : 3, marginHorizontal: 8, opacity: isChecked ? 1 : 0.6 }} />
-              )}
-              <Text style={[baseStyle, { flex: 1, color: isChecked ? theme.textSub : isExpanded ? theme.focusText : theme.textSub, textDecorationLine: isChecked ? "line-through" : "none" }]}>{textElements}</Text>
-            </View>
-          );
-        }
-        if (isBullet) {
-          return (
-            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: "flex-start", marginTop: 4 }}>
-              <Text style={[baseStyle, { marginHorizontal: 8, fontWeight: "900" }]}>•</Text>
-              <Text style={[baseStyle, { flex: 1 }]}>{textElements}</Text>
-            </View>
-          );
-        }
-        return <Text key={i} style={baseStyle}>{textElements}</Text>;
-      })}
-      {hasMore && <Text style={{ color: theme.textSub, marginTop: 4, fontWeight: "800", textAlign: textAlignFor(isRtl(text)) }}>...</Text>}
-    </View>
-  );
-});
 
 // --- MONOLITH DESIGN ---
 const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule, onStatusChange, onDeleteForever }: any) {
@@ -430,12 +169,6 @@ const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule
   );
 });
 
-// Day on which SEALING unlocks — mirrors the daysSinceInstall >= 10 predicate
-// in lib/unlockTriggers.ts. Kept as a local const only to drive the locked
-// Seal pill's countdown; the trigger remains the single source of the actual
-// unlock. If the threshold ever moves, change it in BOTH places.
-const SEALING_UNLOCK_DAY = 10;
-
 const HighlightText = ({ text, highlight, style, theme }: { text: string; highlight: string; style: any; theme: Theme }) => {
   if (!highlight || highlight.length < 2) return <Text style={style}>{text}</Text>;
   const parts = text.split(new RegExp(`(${highlight.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
@@ -461,9 +194,7 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
   // outside the highlight is dominant) instead of LTR (which the raw `h` in
   // `==hello==` would otherwise force via the first-strong rule).
   const titleClean = stripInlineMarkdown(note.title || '');
-  const contentClean = lineDirectionText(note.content || '');
   const titleIsRtl = isRtl(titleClean);
-  const contentIsRtl = isRtl(contentClean);
 
   return (
     <View style={{ marginBottom: 12 }}>
@@ -555,9 +286,14 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
   );
 });
 
-// END OF PART 1
+const CAPSULE_TOASTS = [
+  tr('You kept your promise to wait.'),
+  tr('Time moved. So did you.'),
+  tr('The past version of you left this behind.'),
+  tr('Some things are worth the patience.'),
+  tr('Memory retrieved. Handle with care.'),
+];
 
-// ─── PART 2: MAIN SCREEN & ENGINE ───
 export default function NotesScreen() {
   const {
     notes,
@@ -579,19 +315,9 @@ export default function NotesScreen() {
   const [activeFilter, setActiveFilter] = useState<string>("$SYS_ALL");
 
   // ── Progressive unlock gates ──
-  // diary (3 notes) → the book-open toggle + diary mode; highlight (same
-  // trigger) → the H tool in the editor toolbar; mood (1 diary entry) → the
-  // mood chip in the diary editor; sealing (10 days) → the Seal pill. Each is
-  // absent when locked and fades in on first appearance.
+  // diary (3 notes) → the book-open toggle + diary mode, absent until then. The
+  // editor's own unlocks (highlight, mood, sealing) live in NoteEditor.
   const diaryUnlocked = useIsUnlocked(FEATURE_IDS.DIARY);
-  const highlightColorsUnlocked = useIsUnlocked(FEATURE_IDS.HIGHLIGHT_COLORS);
-  const moodTaggingUnlocked = useIsUnlocked(FEATURE_IDS.MOOD_TAGGING);
-  const sealingUnlocked = useIsUnlocked(FEATURE_IDS.SEALING);
-  // Drives the Sealed Messages teaser countdown. daysLeft <= 0 means the
-  // trigger is about to (or just did) flip sealingUnlocked, so the teaser
-  // stops rendering on that tick.
-  const daysSinceInstall = useDaysSinceInstall();
-  const sealingDaysLeft = Math.max(0, SEALING_UNLOCK_DAY - daysSinceInstall);
   // Diary mode: when true, the tab swaps the regular notes feed for the
   // chronological DiaryView. Diary entries are still notes (Note objects with
   // kind === 'diary'); the toggle just changes what's rendered and how new
@@ -623,24 +349,14 @@ export default function NotesScreen() {
   }, []);
 
   // Interaction States
-  const [viewingImages, setViewingImages] = useState<{ uris: string[]; index: number; } | null>(null);
+  const [viewingImages, setViewingImages] = useState<ViewedPhotos | null>(null);
   const [activeAudioUri, setActiveAudioUri] = useState<string | null>(null);
-  const [isEditorVisible, setIsEditorVisible] = useState(false);
-  const [editorReturnToReader, setEditorReturnToReader] = useState(false);
+  // `key` is new for every opening, so the editor always starts from scratch.
+  const [editor, setEditor] = useState<{ key: number; open: boolean; note: Note | null } | null>(null);
   const [readingNote, setReadingNote] = useState<Note | null>(null);
-  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   
   // Time Capsule States
-  const [isSealing, setIsSealing] = useState(false);
   const [readingCapsule, setReadingCapsule] = useState<Note | null>(null);
-  // Pending seal date held while the editor is open. null = no seal queued
-  // (commit will save a regular note). A timestamp = "the user has chosen
-  // this unlock date; the note will be sealed when Commit fires." Decoupling
-  // the seal config from the save action means the user can write/edit
-  // freely after picking the date, change their mind, or change the date,
-  // all without re-entering the modal multiple times.
-  const [pendingSealMs, setPendingSealMs] = useState<number | null>(null);
-
   // Version History
   const [historyNote, setHistoryNote] = useState<Note | null>(null);
   const [viewingSnapshot, setViewingSnapshot] = useState<NoteSnapshot | null>(null);
@@ -652,30 +368,7 @@ export default function NotesScreen() {
   const [groupModal, setGroupModal] = useState<{ group: string; action: "rename" | "delete" } | null>(null);
   const [renameText, setRenameText] = useState("");
   
-  // Custom Dial State (Dual Calendar)
-  const [calType, setCalType] = useState<'gregorian' | 'jalali'>('gregorian');
-  const [dial, setDial] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return { y: d.getFullYear(), m: d.getMonth(), d: d.getDate() };
-  });
-
-  // Memoized — only recomputes when the dial or calendar type changes, not on every render
-  const { targetMs, daysLeft, isPast } = useMemo(() => {
-    let ms = Date.now();
-    if (calType === 'gregorian') {
-      ms = new Date(dial.y, dial.m, dial.d).getTime();
-    } else {
-      const [gy, gm, gd] = j2g(dial.y, dial.m + 1, dial.d);
-      ms = new Date(gy, gm - 1, gd).getTime();
-    }
-    const todayStart = new Date().setHours(0, 0, 0, 0);
-    const targetStart = new Date(ms).setHours(0, 0, 0, 0);
-    const days = Math.ceil((targetStart - todayStart) / 86400000);
-    return { targetMs: ms, daysLeft: days, isPast: days <= 0 };
-  }, [dial, calType]);
-
-  const [confirmModal, setConfirmModal] = useState<{ title: string; message: string; label: string; isSuccess?: boolean; onConfirm: () => void; } | null>(null);
+  const [confirmModal, setConfirmModal] = useState<ConfirmRequest | null>(null);
 
   const storageSheetRef = useRef<BottomSheetModal>(null);
   // Close the storage when leaving this tab — a sheet shouldn't linger open across
@@ -684,84 +377,21 @@ export default function NotesScreen() {
   const [sheetIndex, setSheetIndex] = useState(-1);
   const [storageTab, setStorageTab] = useState<"archived" | "trash" | "capsules">("archived");
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [noteTitle, setNoteTitle] = useState("");
-  const [noteGroup, setNoteGroup] = useState("");
-  const [noteText, setNoteText] = useState("");
-  const [noteColor, setNoteColor] = useState(DEFAULT_COLOR);
-  const [showColors, setShowColors] = useState(false);
-  // Mirror of showColors for the highlight tool — a small palette pops up
-  // beneath the toolbar when the H button is tapped, lets the user pick
-  // which of the 6 highlighter colors to apply to the current selection.
-  const [showHighlightColors, setShowHighlightColors] = useState(false);
-  const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
-  // Set only for the render that carries a toolbar edit, so the cursor lands where
-  // the edit put it. The input owns its selection the rest of the time.
-  const [forcedSelection, setForcedSelection] = useState<Selection | undefined>();
-
-  const [editorImageUris, setEditorImageUris] = useState<string[]>([]);
-  const [editorAudio, setEditorAudio] = useState<AudioMemo[]>([]);
-  const [mediaCollapsed, setMediaCollapsed] = useState(false);
-  // URIs of files copied to documentDirectory THIS editor session that aren't
-  // yet committed to a saved note. If the user cancels the editor, these are
-  // deleted to prevent a slow storage leak. On save, the set is cleared (the
-  // URIs become part of the persisted note and are managed by deleteForever).
-  const dirtyMediaUrisRef = useRef<Set<string>>(new Set());
-  // Tracks whether the currently-open editor session is for a diary entry,
-  // so saveNote can stamp kind='diary' without requiring the parent button
-  // handler to plumb it through every save call (sealing, image-add, etc.).
-  const editingDiaryRef = useRef<boolean>(false);
-  // Entry date for diary entries — separate from createdAt so users can
-  // backdate ("yesterday I…" written today). null when not editing a diary
-  // entry. Persisted to note.entryDate on save.
-  const [editorEntryDate, setEditorEntryDate] = useState<number | null>(null);
-  // Mood — single emoji selected for a diary entry. Optional; null when
-  // not editing a diary entry or when the user hasn't picked one. Persisted
-  // to note.mood on save. Five-emoji palette (great → terrible) keeps
-  // the picker minimal and avoids the over-engineered Daylio-style mood
-  // analytics — that's not what we're building.
-  const [editorMood, setEditorMood] = useState<string | null>(null);
-  const [moodPickerVisible, setMoodPickerVisible] = useState(false);
-  const [datePickerVisible, setDatePickerVisible] = useState(false);
   // Long-press on a diary entry opens this action sheet — Edit / Delete.
   // Diary entries don't get archived; trashing is the only "remove" path
   // because diary is private memory, not project material that's worth
   // a separate archived state.
   const [diaryActionTarget, setDiaryActionTarget] = useState<Note | null>(null);
 
-  const recorder = useVoiceRecorder();
-  const cancelRecording = recorder.cancel;
 
   const renderBackdrop = useCallback((props: any) => <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.6} />, []);
 
-  useEffect(() => {
-    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const showSub = Keyboard.addListener(showEvent, () => { setIsKeyboardOpen(true); setShowColors(false); });
-    const hideSub = Keyboard.addListener(hideEvent, () => { setIsKeyboardOpen(false); });
-    return () => { showSub.remove(); hideSub.remove(); };
-  }, []);
-
-  const closeEditor = useCallback((savedNoteId?: string) => {
-    setIsEditorVisible(false);
-    // Reset pending seal — leaking a "will seal" intent into the next editor
-    // session would be the worst kind of footgun (user opens a new note, taps
-    // commit, gets an unexpected capsule).
-    setPendingSealMs(null);
-    cancelRecording();
-    // Files added this session but not kept, and files the saved note let go of.
-    deleteUnusedMedia(dirtyMediaUrisRef.current);
-    dirtyMediaUrisRef.current = new Set();
-    if (editorReturnToReader) {
-      // Reader is still mounted underneath — just refresh its data
-      const id = savedNoteId || editingId;
-      if (id) {
-        const fresh = useAppStore.getState().notes.find(n => n.id === id);
-        if (fresh) setReadingNote({ ...fresh });
-      }
-      setEditorReturnToReader(false);
-    }
-  }, [editorReturnToReader, editingId, cancelRecording]);
+  const closeEditor = (noteId: string) => {
+    setEditor((prev) => prev && { ...prev, open: false });
+    // The reader may still be mounted underneath: show it the saved note.
+    const saved = useAppStore.getState().notes.find((n) => n.id === noteId);
+    setReadingNote((prev) => (prev?.id === noteId && saved ? saved : prev));
+  };
 
   // ── Capsule notification reconciliation ─────────────────────────────────
   // On every focus, re-anchor each sealed note's unlock notification to the
@@ -811,20 +441,7 @@ export default function NotesScreen() {
             patch.status = 'active';
           }
           if (Object.keys(patch).length > 0) addOrUpdateNote({ ...note, ...patch });
-          const notifId = `${CAPSULE_NOTIF_PREFIX}${note.id}`;
-          // Cancel any stale schedule first — scheduleNotificationAsync with the
-          // same identifier replaces, but cancelling first means we never leave
-          // an orphan when the unlock has already passed.
-          try { await Notifications.cancelScheduledNotificationAsync(notifId); } catch {}
-          if (targetMs > Date.now()) {
-            try {
-              await Notifications.scheduleNotificationAsync({
-                identifier: notifId,
-                content: { title: tr('A message from your past self is ready.'), body: tr('A Time Capsule you sealed has been unlocked.'), sound: true },
-                trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(targetMs), channelId: CAPSULE_CHANNEL_ID },
-              });
-            } catch (e) { console.warn('[notes] failed to reschedule capsule unlock', note.id, e); }
-          }
+          await scheduleCapsule(note.id, targetMs);
         }
       } catch (e) { console.warn('[notes] capsule reconciliation failed', e); }
     })();
@@ -833,60 +450,19 @@ export default function NotesScreen() {
 
   useEffect(() => {
     const backAction = () => {
+      // The editor is its own window and answers Back itself.
+      if (editor?.open) return true;
       if (viewingSnapshot) { setViewingSnapshot(null); return true; }
       if (historyNote) { setHistoryNote(null); return true; }
       if (readingNote) { setReadingNote(null); return true; }
       if (readingCapsule) { setReadingCapsule(null); return true; }
       if (viewingImages) { setViewingImages(null); return true; }
-      if (isSealing) { setIsSealing(false); return true; }
-      if (isEditorVisible) { closeEditor(); return true; }
       if (sheetIndex >= 0) { storageSheetRef.current?.dismiss(); return true; }
       return false;
     };
     const backHandler = BackHandler.addEventListener("hardwareBackPress", backAction);
     return () => backHandler.remove();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetIndex, viewingImages, isEditorVisible, isSealing, readingCapsule, readingNote, historyNote, viewingSnapshot]);
-
-  const toggleCalendarDial = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (calType === 'gregorian') {
-        const [jy, jm, jd] = g2j(dial.y, dial.m + 1, dial.d);
-        setDial({ y: jy, m: jm - 1, d: jd });
-        setCalType('jalali');
-    } else {
-        const [gy, gm, gd] = j2g(dial.y, dial.m + 1, dial.d);
-        setDial({ y: gy, m: gm - 1, d: gd });
-        setCalType('gregorian');
-    }
-  };
-
-  const handleOpenSealModal = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    // If the user already picked a seal date this session, re-open the dial
-    // on THAT date instead of "tomorrow." Makes "tap the lit Sealing pill to
-    // edit the date" feel like edit-in-place rather than a fresh pick.
-    const base = pendingSealMs ? new Date(pendingSealMs) : (() => {
-      const t = new Date();
-      t.setDate(t.getDate() + 1);
-      return t;
-    })();
-    if (calType === 'gregorian') {
-      setDial({ y: base.getFullYear(), m: base.getMonth(), d: base.getDate() });
-    } else {
-      const [jy, jm, jd] = g2j(base.getFullYear(), base.getMonth() + 1, base.getDate());
-      setDial({ y: jy, m: jm - 1, d: jd });
-    }
-    setIsSealing(true);
-  };
-
-  const CAPSULE_TOASTS = [
-    tr('You kept your promise to wait.'),
-    tr('Time moved. So did you.'),
-    tr('The past version of you left this behind.'),
-    tr('Some things are worth the patience.'),
-    tr('Memory retrieved. Handle with care.'),
-  ];
+  }, [sheetIndex, viewingImages, editor, readingCapsule, readingNote, historyNote, viewingSnapshot]);
 
   const handleOpenCapsule = useCallback((note: Note) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
@@ -972,7 +548,7 @@ export default function NotesScreen() {
   const todayLabel = useMemo(() => {
     const d = new Date();
     if (calendarType === "shamsi") {
-      const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
+      const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
       return withWeekday(WEEKDAYS[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[jm - 1], jd));
     }
     return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
@@ -1061,35 +637,17 @@ export default function NotesScreen() {
       .slice(0, 12),
   [diaryNotes]);
 
-  // Format an entry's date the way the rest of the diary does (gregorian / shamsi).
-  const formatDiaryDate = useCallback((ms: number) => {
-    const d = new Date(ms);
-    if (calendarType === 'shamsi') {
-      const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-      return dayMonth(jd, SHAMSI_MONTHS[jm - 1]);
-    }
-    return dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()]);
-  }, [calendarType]);
-
   // Persist a mood-door entry. New → fresh diary Note + unlock ticks; edit →
   // merge onto the existing note so photos/audio/entryDate survive untouched.
   const persistDiaryEntry = useCallback((payload: { mood: string | null; content: string }) => {
-    const target = moodComposer?.initial ?? null;
+    const target = moodComposer?.initial;
+    const existing = target && useAppStore.getState().notes.find((n) => n.id === target.id);
     const now = Date.now();
-    const existing = target ? useAppStore.getState().notes.find(n => n.id === target.id) : null;
-    if (existing) {
-      addOrUpdateNote({ ...existing, content: payload.content, mood: payload.mood ?? undefined, kind: 'diary', updatedAt: now });
-    } else {
-      addOrUpdateNote({
-        id: now.toString(), title: '', content: payload.content, color: DEFAULT_COLOR,
-        createdAt: now, isPinned: false, isLocked: false, order: -now, status: 'active',
-        imageUris: [], audio: [], kind: 'diary', mood: payload.mood ?? undefined, entryDate: now,
-      });
-      const st = useAppStore.getState();
-      st.incrementTotalNotesCreated();
-      st.incrementDiaryEntriesCreated();
-    }
-  }, [moodComposer, addOrUpdateNote]);
+    saveNote(
+      { id: target?.id ?? now.toString(), diary: true, locked: false },
+      { ...(existing ? fieldsOf(existing) : { ...emptyFields(DEFAULT_COLOR), entryDate: now }), ...payload },
+    );
+  }, [moodComposer]);
 
   // Stable identity for the composer's `initial` so its open-time re-seed effect
   // doesn't re-fire every render and wipe what the user is typing mid-entry.
@@ -1186,188 +744,9 @@ export default function NotesScreen() {
     }, 50);
   }, [addOrUpdateNote]);
 
-  const pickImage = async (useCamera: boolean = false) => {
-    try {
-      const { status } = useCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== "granted") return;
-      let result = useCamera ? await ImagePicker.launchCameraAsync({ quality: 0.8 }) : await ImagePicker.launchImageLibraryAsync({ allowsMultipleSelection: true, quality: 0.8 });
-      if (!result.canceled && result.assets) {
-        const newUris: string[] = [];
-        for (const asset of result.assets) {
-          const permUri = await keepMediaFile(asset.uri, "img", "jpg");
-          newUris.push(permUri);
-          dirtyMediaUrisRef.current.add(permUri);
-        }
-        setEditorImageUris((p) => [...p, ...newUris]);
-      }
-    } catch (e) { console.warn(e); }
-  };
-
-  // The memo of the recording that is running, if any. It is part of the note, so
-  // Commit waits for it.
-  const finishRecording = async (): Promise<AudioMemo | null> => {
-    const take = await recorder.stop();
-    if (!take) return null;
-    dirtyMediaUrisRef.current.add(take.uri);
-    return { id: `a_${Date.now()}`, uri: take.uri, duration: formatDuration(take.seconds * 1000), name: tr('Voice Memo {count}', { count: editorAudio.length + 1 }) };
-  };
-
-  const toggleRecord = async () => {
-    if (!recorder.isRecording) { recorder.start(); return; }
-    const memo = await finishRecording();
-    if (memo) setEditorAudio((prev) => [...prev, memo]);
-  };
-
-  // newAsDiary: when opening a *new* entry from the diary toggle, the note is
-  // saved with kind === 'diary' and pre-titled with today's date so the user
-  // doesn't have to think about naming. Editing an existing note preserves
-  // its existing kind regardless of where the editor was opened from.
-  const openNoteSheet = useCallback((note?: Note, newAsDiary?: boolean) => {
-      Keyboard.dismiss(); setShowColors(false);
-      // Files to look at when the editor closes: what the note has now plus what
-      // this session adds. Those no saved note refers to by then are deleted.
-      dirtyMediaUrisRef.current = new Set(note ? mediaUris(note) : []);
-      setForcedSelection(undefined); setSelection({ start: 0, end: 0 });
-      if (note) {
-        setEditingId(note.id); setNoteTitle(note.title || ""); setNoteGroup(note.group || ""); setNoteText(note.content); setNoteColor(note.color); setEditorImageUris(note.imageUris || []); setEditorAudio(note.audio || []);
-        editingDiaryRef.current = note.kind === 'diary';
-        setEditorEntryDate(note.kind === 'diary' ? entryDateOf(note) : null);
-        setEditorMood(note.kind === 'diary' ? (note.mood ?? null) : null);
-      } else {
-        setEditingId(null);
-        editingDiaryRef.current = !!newAsDiary;
-        setEditorEntryDate(newAsDiary ? Date.now() : null);
-        setEditorMood(null);
-        if (newAsDiary) {
-          // Pre-title with today's display date so the diary entry's date is
-          // obvious in the editor too, not just in the chronological view.
-          const today = new Date();
-          const titleStr = calendarType === 'shamsi'
-            ? dayMonth(g2j(today.getFullYear(), today.getMonth() + 1, today.getDate())[2], SHAMSI_MONTHS[g2j(today.getFullYear(), today.getMonth() + 1, today.getDate())[1] - 1])
-            : dayMonth(today.getDate(), GREGORIAN_MONTHS_SHORT[today.getMonth()]);
-          setNoteTitle(titleStr);
-        } else {
-          setNoteTitle("");
-        }
-        setNoteGroup(newAsDiary ? "" : (activeFilter.startsWith("$SYS_") ? "" : activeFilter));
-        setNoteText(""); setNoteColor(DEFAULT_COLOR); setEditorImageUris([]); setEditorAudio([]);
-      }
-      setMediaCollapsed(false);
-      // Defensive: closeEditor already resets this, but mirroring on open
-      // means an editor session never accidentally inherits the previous
-      // session's seal-intent if something exotic skipped the close path.
-      setPendingSealMs(null);
-      setIsEditorVisible(true);
-    }, [activeFilter, calendarType]);
-
-  const saveNote = useCallback((sealed = false, targetTime = 0, lastMemo: AudioMemo | null = null): string | null => {
-      const audio = lastMemo ? [...editorAudio, lastMemo] : editorAudio;
-      if (!noteText.trim() && !noteTitle.trim() && editorImageUris.length === 0 && audio.length === 0) { closeEditor(); return null; }
-      const existing = editingId ? useAppStore.getState().notes.find((n) => n.id === editingId) : null;
-
-      const noteId = editingId || Date.now().toString();
-      // Preserve user's chosen group when sealing — only fall back to 'capsules'
-      // when the user hasn't named a group. This makes the capsule survive
-      // unlocking back into its original folder. (Bug fix: previously the user's
-      // group was silently dropped on every seal.)
-      const trimmedGroup = noteGroup.trim().toLowerCase();
-      // For sealed capsules, derive the calendar-date string from targetTime
-      // (which is local-midnight at the moment of sealing). Storing both means
-      // the reconciliation pass on focus can re-anchor unlockDate to local
-      // midnight in the user's CURRENT timezone if they've travelled since.
-      let unlockDateStr: string | undefined;
-      if (sealed === true && targetTime > 0) {
-        const d = new Date(targetTime);
-        unlockDateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      }
-      // Preserve diary-kind across edits; if the editor was opened from the
-      // diary toggle for a NEW entry, editingDiaryRef.current === true.
-      const isDiary = (existing?.kind === 'diary') || editingDiaryRef.current;
-      const newNote: Note = {
-        id: noteId,
-        title: noteTitle.trim(),
-        group: sealed ? (trimmedGroup || 'capsules') : trimmedGroup,
-        content: noteText.trim(),
-        color: noteColor,
-        createdAt: existing?.createdAt ?? Date.now(),
-        isPinned: existing?.isPinned ?? false,
-        isLocked: existing?.isLocked ?? activeFilter === "$SYS_LOCKED",
-        order: existing?.order ?? -Date.now(),
-        status: existing?.status ?? "active",
-        imageUris: editorImageUris,
-        audio,
-        isSealed: sealed === true,
-        unlockDate: sealed === true ? targetTime : undefined,
-        unlockDateStr,
-        kind: isDiary ? 'diary' : existing?.kind,
-        // Mood: only diary entries carry it. For diary entries, persist the
-        // current editor pick (or null if cleared). For regular notes,
-        // preserve whatever was there (defensive — mood shouldn't exist on
-        // non-diary notes but legacy data might).
-        mood: isDiary ? (editorMood ?? undefined) : existing?.mood,
-        // entryDate only applies to diary entries — preserves any backdating
-        // the user did via the date chip in the editor.
-        entryDate: isDiary ? (editorEntryDate ?? (existing ? entryDateOf(existing) : Date.now())) : existing?.entryDate,
-      };
-      addOrUpdateNote(newNote);
-      // Unlock counters — only NEW notes tick (editing an existing note is not
-      // a creation). A new diary entry is still a note, so it ticks BOTH
-      // totalNotesCreated and diaryEntriesCreated. Counters are monotonic.
-      if (!existing) {
-        const st = useAppStore.getState();
-        st.incrementTotalNotesCreated();
-        if (editingDiaryRef.current) st.incrementDiaryEntriesCreated();
-      }
-      closeEditor(noteId);
-      return noteId;
-    }, [noteText, noteTitle, editorImageUris, editorAudio, editingId, noteGroup, noteColor, activeFilter, addOrUpdateNote, closeEditor, editorEntryDate, editorMood]);
-
-  const TEMPLATES: { name: string; icon: string; title: string; content: string }[] = [
-    { name: tr('Daily Log'), icon: "sun", title: tr('Daily Log'), content: tr('# Morning\n- \n\n# Afternoon\n- \n\n# Evening\n- ') },
-    { name: tr('Meeting'), icon: "users", title: tr('Meeting Notes'), content: tr('# Attendees\n- \n\n# Agenda\n- \n\n# Action Items\n[ ] \n[ ] ') },
-    { name: tr('Book Notes'), icon: "book", title: "", content: tr('# Core Argument\n\n\n# Key Ideas\n- \n- \n\n# My Takeaways\n[ ] \n\n# Best Quote\n') },
-    { name: tr('Ideas'), icon: "zap", title: tr('Ideas'), content: tr('# Problem\n\n\n# Possible Solutions\n- \n- \n\n# Next Steps\n[ ] ') },
-    { name: tr('Review'), icon: "bar-chart-2", title: tr('Weekly Review'), content: tr('# Wins\n- \n\n# Struggles\n- \n\n# Next Week\n[ ] \n[ ] \n\n# One thing to stop doing\n') },
-  ];
-
-  const applyTemplate = (tmpl: typeof TEMPLATES[0]) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setNoteTitle(tmpl.title);
-    setNoteText(tmpl.content);
-  };
-
-  const applyEdit = (edit: TextEdit) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setNoteText(edit.text);
-    setSelection(edit.selection);
-    setForcedSelection(edit.selection);
-  };
-
-  const moveAudio = (idx: number, dir: "up" | "down") => {
-    const newArr = [...editorAudio];
-    if (dir === "up" && idx > 0) [newArr[idx], newArr[idx - 1]] = [newArr[idx - 1], newArr[idx]];
-    else if (dir === "down" && idx < newArr.length - 1) [newArr[idx], newArr[idx + 1]] = [newArr[idx + 1], newArr[idx]];
-    setEditorAudio(newArr); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
-
-  const toggleColors = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setShowColors(!showColors); setShowHighlightColors(false); };
-  const selectColor = (c: string) => { setNoteColor(c); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setShowColors(false); };
-
-  const toggleHighlightColors = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setShowHighlightColors(prev => !prev);
-    setShowColors(false);
-  };
-
-  // Wrap (or insert) the current selection with =={colorName}...== markers.
-  // Default color name yields the bare ==text== form for readability — an
-  // explicit prefix is only added for non-default colors, keeping notes that
-  // only ever use yellow free of `{yellow}` clutter.
-  const applyHighlight = (colorName: string) => {
-    applyEdit(toggleInline(noteText, selection, colorName === DEFAULT_HIGHLIGHT_COLOR ? '==' : `=={${colorName}}`, '=='));
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setShowHighlightColors(false);
+  const openEditor = (note: Note | null) => {
+    Keyboard.dismiss();
+    setEditor({ key: Date.now(), open: true, note });
   };
 
   const renderItem = useCallback(({ item }: { item: { note: Note; isFirst: boolean; isLast: boolean } }) => {
@@ -1479,7 +858,7 @@ export default function NotesScreen() {
               </TouchableOpacity>
               </Animated.View>
               ) : null}
-              <TouchableOpacity onPress={() => (diaryMode ? openMoodComposer(null) : openNoteSheet(undefined, false))} hitSlop={15}><Feather name="plus-circle" size={22} color={theme.textMain} /></TouchableOpacity>
+              <TouchableOpacity onPress={() => (diaryMode ? openMoodComposer(null) : openEditor(null))} hitSlop={15}><Feather name="plus-circle" size={22} color={theme.textMain} /></TouchableOpacity>
             </View>
           </View>
 
@@ -1585,18 +964,6 @@ export default function NotesScreen() {
             )}
           </View>
 
-          <Modal visible={!!viewingImages} transparent={true} animationType="fade" onRequestClose={() => setViewingImages(null)}>
-            {viewingImages && (
-              <ImageViewer imageUrls={viewingImages.uris.map((uri) => ({ url: uri }))} index={viewingImages.index} enableSwipeDown={true}
-                // The library's own long-press menu is English only and its "save" calls an API React Native removed.
-                saveToLocalByLongPress={false}
-                renderIndicator={(i, total) => <Text pointerEvents="none" style={{ position: "absolute", top: 38, left: 0, right: 0, zIndex: 13, textAlign: "center", color: "#FFF", fontSize: 16 }}>{ratio(i ?? 1, total ?? 1)}</Text>}
-                onSwipeDown={() => setViewingImages(null)}
-                renderHeader={() => ( <TouchableOpacity style={{ position: "absolute", top: 50, right: 20, zIndex: 10, padding: 15, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 100 }} onPress={() => setViewingImages(null)}><Feather name="x" size={24} color="#FFF" /></TouchableOpacity> )}
-              />
-            )}
-          </Modal>
-
           {/* FULL-SCREEN NOTE READER */}
           <Modal visible={!!readingNote} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setReadingNote(null)}>
             {readingNote && (() => {
@@ -1623,7 +990,7 @@ export default function NotesScreen() {
                         <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
                         <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "700" }}>{rnIsDiary ? tr('Diary') : tr('Notes')}</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity onPress={() => { setEditorReturnToReader(true); openNoteSheet(rn); }} style={{ backgroundColor: theme.surface, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
+                      <TouchableOpacity onPress={() => openEditor(rn)} style={{ backgroundColor: theme.surface, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
                         <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 13 }}>{tr('Edit')}</Text>
                       </TouchableOpacity>
                     </View>
@@ -1658,7 +1025,7 @@ export default function NotesScreen() {
                       <View style={{ width: 32, height: 3, backgroundColor: rn.color, borderRadius: 2, marginBottom: 24 }} />
 
                       {/* Rich text content */}
-                      <RichTextContent text={rn.content} color={rn.color} isExpanded={true} theme={theme} onToggleCheckbox={(lineIndex: number) => {
+                      <MarkdownContent text={rn.content} accent={rn.color || artAccent} color={theme.focusText} theme={theme} onToggleCheckbox={(lineIndex) => {
                         handleToggleCheckbox(rn.id, lineIndex);
                         // Refresh the reading note
                         setTimeout(() => {
@@ -1718,322 +1085,13 @@ export default function NotesScreen() {
             })()}
           </Modal>
 
-          {/* EDITOR MODAL */}
-          <Modal visible={isEditorVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => closeEditor()}>
-            {/* Modals are a separate window the root KeyboardProvider can't
-                reach, so the editor needs its own. translucent flags match the
-                app's edge-to-edge config so keyboard insets compute correctly. */}
-            <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-            <View style={{ flex: 1, backgroundColor: theme.surface }}>
-              <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-                {/* ── FIXED HEADER: action row + toolbar ── */}
-                <View style={{ backgroundColor: theme.bg, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 }}>
-                    <TouchableOpacity hitSlop={15} onPress={() => closeEditor()}>
-                        <Text style={{ color: theme.textSub, fontWeight: "800", fontSize: 16 }}>{tr('Cancel')}</Text>
-                    </TouchableOpacity>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                        {noteText.trim().length > 0 && <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.4, fontVariant: ["tabular-nums"] }}>{tr('{count}w', { count: noteText.trim().split(/\s+/).filter(Boolean).length })}</Text>}
-                        {/* Diary backdate chip — replaces the Seal slot for
-                            diary entries. Tapping opens a calendar picker so
-                            the user can write today about yesterday (or any
-                            past day). Defaults to "today" for fresh entries. */}
-                        {editingDiaryRef.current && editorEntryDate !== null && (
-                          <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDatePickerVisible(true); }} style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: hexToRgba(artAccent, 0.1), paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 }}>
-                            <Feather name="calendar" size={12} color={artAccent} />
-                            <Text style={{ color: artAccent, fontWeight: "900", fontSize: 13 }}>
-                              {(() => {
-                                const d = new Date(editorEntryDate);
-                                const today = new Date(); today.setHours(0,0,0,0);
-                                const target = new Date(editorEntryDate); target.setHours(0,0,0,0);
-                                const diffDays = Math.round((today.getTime() - target.getTime()) / 86400000);
-                                if (diffDays === 0) return tr('Today');
-                                if (diffDays === 1) return tr('Yesterday');
-                                if (calendarType === 'shamsi') {
-                                  const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-                                  return dayMonth(jd, SHAMSI_MONTHS_SHORT[jm - 1]);
-                                }
-                                return dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()]);
-                              })()}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-                        {/* Mood chip — diary-only AND gated on MOOD_TAGGING
-                            (unlocks on the first diary entry). Five vibe icons,
-                            optional. Absent until unlocked; fades in after. */}
-                        {editingDiaryRef.current && moodTaggingUnlocked && (
-                          (() => {
-                            const m = editorMood ? MOOD_BY_ID[editorMood] : null;
-                            const chipColor = m?.color ?? artAccent;
-                            return (
-                              <Animated.View entering={FadeIn.duration(300)}>
-                              <TouchableOpacity
-                                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setMoodPickerVisible(v => !v); }}
-                                style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: hexToRgba(chipColor, 0.15), paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 }}
-                              >
-                                <Feather name={(m?.icon ?? 'smile') as any} size={12} color={chipColor} />
-                                <Text style={{ color: chipColor, fontWeight: "900", fontSize: 13 }}>
-                                  {m?.label ?? tr('Mood')}
-                                </Text>
-                              </TouchableOpacity>
-                              </Animated.View>
-                            );
-                          })()
-                        )}
-                        {/* Seal pill — toggles into a lit state when a seal
-                            date has been chosen for this session. Tapping the
-                            lit pill re-opens the dial pre-filled with the
-                            chosen date so the user can edit it or pick "Don't
-                            seal." Hidden for diary entries (sealing a diary
-                            memory would lock it away from the very view it
-                            lives in). */}
-                        {/* Gated on SEALING (10 days since install). Hidden for
-                            diary entries either way. Before unlock we show a
-                            SUBTLE tease in-place rather than hiding it: a small
-                            timer + day count above a muted, non-interactive
-                            "Seal" pill — the one feature we let the user
-                            anticipate, sitting exactly where it'll live once
-                            earned. At unlock the active pill fades in. */}
-                        {!editingDiaryRef.current && (
-                          sealingUnlocked ? (
-                            <Animated.View entering={FadeIn.duration(300)}>
-                            <TouchableOpacity
-                              onPress={handleOpenSealModal}
-                              style={pendingSealMs
-                                ? { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: artAccent, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 }
-                                : { backgroundColor: hexToRgba(artAccent, 0.1), paddingHorizontal: 14, paddingVertical: 6, borderRadius: 100 }}
-                            >
-                              {pendingSealMs ? (
-                                <>
-                                  <Feather name="lock" size={11} color="#FFF" />
-                                  <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 13 }}>
-                                    {tr('Sealing · {date}', { date: formatDisplayDate(pendingSealMs, calendarType).split(' ').slice(0, 2).join(' ') })}
-                                  </Text>
-                                </>
-                              ) : (
-                                <Text style={{ color: artAccent, fontWeight: "900", fontSize: 13 }}>{tr('Seal')}</Text>
-                              )}
-                            </TouchableOpacity>
-                            </Animated.View>
-                          ) : (
-                            <View style={{ alignItems: 'center', gap: 4 }}>
-                              {/* Countdown to the reveal, in the feature's accent. */}
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                <Feather name="clock" size={9} color={hexToRgba(artAccent, 0.9)} />
-                                <Text style={{ color: hexToRgba(artAccent, 0.9), fontSize: 10, fontWeight: '900', letterSpacing: 0.3 }}>{tr('{sealingDaysLeft}d', { sealingDaysLeft })}</Text>
-                              </View>
-                              {/* The locked capability itself reads as sealed: a lock
-                                  glyph + accent-tinted, bordered pill (vs. the plain
-                                  "Seal" text once it actually unlocks). */}
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: hexToRgba(artAccent, 0.12), borderWidth: 1, borderColor: hexToRgba(artAccent, 0.35), paddingHorizontal: 12, paddingVertical: 5, borderRadius: 100 }}>
-                                <Feather name="lock" size={10} color={hexToRgba(artAccent, 0.85)} />
-                                <Text style={{ color: hexToRgba(artAccent, 0.85), fontWeight: '900', fontSize: 12, letterSpacing: 0.2 }}>{tr('Seal')}</Text>
-                              </View>
-                            </View>
-                          )
-                        )}
-                        <TouchableOpacity
-                          onPress={async () => {
-                            // Commit branches on whether the user queued a seal
-                            // intent this session. With a pending date, we save
-                            // as a sealed capsule AND schedule the unlock
-                            // notification (same identifier scheme the focus
-                            // reconciliation uses to re-anchor it across
-                            // timezone changes). Without one, regular save.
-                            const seal = pendingSealMs && pendingSealMs > Date.now();
-                            const noteId = saveNote(!!seal, seal ? pendingSealMs! : 0, await finishRecording());
-                            if (seal && noteId) {
-                              try {
-                                await Notifications.scheduleNotificationAsync({
-                                  identifier: `${CAPSULE_NOTIF_PREFIX}${noteId}`,
-                                  content: { title: tr('A message from your past self is ready.'), body: tr('A Time Capsule you sealed has been unlocked.'), sound: true },
-                                  trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(pendingSealMs!), channelId: CAPSULE_CHANNEL_ID },
-                                });
-                              } catch (e) { console.warn("Failed to schedule capsule notification:", e); }
-                            }
-                          }}
-                          style={{ backgroundColor: theme.textMain, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 100 }}
-                        >
-                          <Text style={{ color: theme.bg, fontWeight: "900", fontSize: 13 }}>{tr('Commit')}</Text>
-                        </TouchableOpacity>
-                    </View>
-                  </View>
-                  <View style={{ paddingBottom: 10 }}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 20, paddingRight: 48, gap: 10, alignItems: "center" }}>
-                      <TouchableOpacity onPress={() => pickImage(false)} style={s.toolBtn}><Feather name="image" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => pickImage(true)} style={s.toolBtn}><Feather name="camera" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={toggleRecord} style={[s.toolBtn, recorder.isRecording && { backgroundColor: hexToRgba(theme.danger, 0.1) }]}><Feather name="mic" size={18} color={recorder.isRecording ? theme.danger : theme.textMain} />{recorder.isRecording && (<Text style={{ color: theme.danger, fontWeight: "800", fontSize: 12, marginLeft: 6 }}>{num(formatDuration(recorder.seconds * 1000))}</Text>)}</TouchableOpacity>
-                      <View style={s.divider} />
-                      <TouchableOpacity onPress={() => applyEdit(toggleBlock(noteText, selection, "bullet"))} style={s.toolBtn}><Feather name="list" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => applyEdit(toggleBlock(noteText, selection, "check"))} style={s.toolBtn}><Feather name="check-square" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => applyEdit(toggleBlock(noteText, selection, "heading"))} style={s.toolBtn}><Feather name="type" size={18} color={theme.textMain} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => applyEdit(toggleInline(noteText, selection, "**", "**"))} style={s.toolBtn}><Text style={{ fontWeight: "900", fontSize: 16, color: theme.textMain }}>B</Text></TouchableOpacity>
-                      {/* Highlight — opens a small palette of 6 highlighter
-                          colors. Tapping a color wraps the current selection
-                          (or inserts a placeholder) with =={color}...== so the
-                          reader paints it with that translucent background.
-                          Default-color highlights skip the {color} prefix to
-                          keep notes that only use yellow looking clean. */}
-                      {/* Highlight tool gated on HIGHLIGHT_COLORS (3 notes).
-                          Absent before unlock; the rest of the markdown
-                          toolbar stays. */}
-                      {highlightColorsUnlocked ? (
-                        <Animated.View entering={FadeIn.duration(300)}>
-                          <TouchableOpacity onPress={toggleHighlightColors} style={s.toolBtn}>
-                            <View style={{ paddingHorizontal: 4, paddingVertical: 1, borderRadius: 3, backgroundColor: hexToRgba(HIGHLIGHT_COLORS[DEFAULT_HIGHLIGHT_COLOR], HIGHLIGHT_ALPHA) }}>
-                              <Text style={{ fontWeight: "900", fontSize: 14, color: theme.textMain, letterSpacing: 0.5 }}>H</Text>
-                            </View>
-                          </TouchableOpacity>
-                        </Animated.View>
-                      ) : null}
-                      <View style={s.divider} />
-                      <TouchableOpacity onPress={toggleColors} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(150,150,150,0.1)", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 100 }}>
-                        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: noteColor }} />
-                        <Feather name={showColors ? "chevron-up" : "chevron-down"} size={14} color={theme.textSub} />
-                      </TouchableOpacity>
-                    </ScrollView>
-                    {showColors && (
-                      <ColorPicker horizontal maxSize={40} colors={PALETTE} value={noteColor} onChange={selectColor} ringColor={theme.textMain} borderColor={theme.border} style={{ marginTop: 12, paddingTop: 12, marginHorizontal: 24, borderTopWidth: 1, borderTopColor: theme.border }} />
-                    )}
-                    {showHighlightColors && (
-                      <View style={{ flexDirection: "row", gap: 10, marginTop: 12, paddingTop: 12, marginHorizontal: 24, borderTopWidth: 1, borderTopColor: theme.border, alignItems: 'center' }}>
-                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.6, marginRight: 4 }}>{tr('HIGHLIGHT')}</Text>
-                        {HIGHLIGHT_NAMES.map((name) => (
-                          <TouchableOpacity
-                            key={name}
-                            onPress={() => applyHighlight(name)}
-                            style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: hexToRgba(HIGHLIGHT_COLORS[name], HIGHLIGHT_ALPHA), borderWidth: 1, borderColor: HIGHLIGHT_COLORS[name], alignItems: 'center', justifyContent: 'center' }}
-                          >
-                            <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: HIGHLIGHT_COLORS[name] }} />
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    )}
-                  </View>
-                </View>
-
-                {/* ── SCROLLABLE: title, category, media, templates, body ── */}
-                <KeyboardAwareScrollView
-                  bottomOffset={48}
-                  style={{ flex: 1 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
-                  {/* Title + Category */}
-                  <View style={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 8 }}>
-                    <TextInput style={[s.titleInput, { color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(noteTitle))]} placeholder={tr('Untitled Thought')} placeholderTextColor={theme.textSub} value={noteTitle} onChangeText={setNoteTitle} onFocus={() => { if (editorImageUris.length > 0 || editorAudio.length > 0) setMediaCollapsed(true); }} />
-                    <TextInput style={[s.catInput, { color: theme.textSub }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(noteGroup))]} placeholder={tr('Add to a category...')} placeholderTextColor={theme.textSub} value={noteGroup} onChangeText={setNoteGroup} />
-                  </View>
-
-                  {/* Media section (collapsible) */}
-                  {(editorImageUris.length > 0 || editorAudio.length > 0) && (
-                    <View style={{ marginHorizontal: 24, marginBottom: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 14, overflow: "hidden" }}>
-                      <TouchableOpacity onPress={() => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setMediaCollapsed(!mediaCollapsed); }} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: theme.bg }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                          {editorAudio.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Feather name="mic" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: "800", color: theme.textSub }}>{num(editorAudio.length)}</Text></View>}
-                          {editorImageUris.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Feather name="image" size={14} color={theme.textSub} /><Text style={{ fontSize: 12, fontWeight: "800", color: theme.textSub }}>{num(editorImageUris.length)}</Text></View>}
-                          <Text style={{ fontSize: 11, fontWeight: "700", color: theme.textSub, opacity: 0.5 }}>{tr('attached')}</Text>
-                        </View>
-                        <Feather name={mediaCollapsed ? "chevron-down" : "chevron-up"} size={16} color={theme.textSub} />
-                      </TouchableOpacity>
-                      {!mediaCollapsed && (
-                        <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-                          {editorAudio.length > 0 && (
-                            <View style={{ gap: 8, marginBottom: editorImageUris.length > 0 ? 12 : 0, marginTop: 8 }}>
-                              {editorAudio.map((memo, idx) => {
-                                const memoIsRtl = isRtl(memo.name);
-                                return (
-                                  <View key={memo.id} style={{ backgroundColor: theme.surface, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, gap: 10 }}>
-                                    <TextInput value={memo.name} onChangeText={(txt) => { const newArr = [...editorAudio]; newArr[idx].name = txt; setEditorAudio(newArr); }} style={[{ color: theme.textMain, fontSize: 15, fontWeight: "700", textAlign: inputAlignFor(inputIsRtl(memo.name)), writingDirection: memoIsRtl ? "rtl" : "ltr", paddingVertical: 2 }, persianSafeInputStyle]} placeholder={tr('Name this voice memo...')} placeholderTextColor={theme.textSub} />
-                                    <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
-                                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, borderTopWidth: 1, borderTopColor: theme.border }}>
-                                      <View style={{ flexDirection: "row", gap: 16 }}>
-                                        <TouchableOpacity onPress={() => moveAudio(idx, "up")} disabled={idx === 0} style={{ opacity: idx === 0 ? 0.2 : 1 }} hitSlop={10}><Feather name="chevron-up" size={16} color={theme.textSub} /></TouchableOpacity>
-                                        <TouchableOpacity onPress={() => moveAudio(idx, "down")} disabled={idx === editorAudio.length - 1} style={{ opacity: idx === editorAudio.length - 1 ? 0.2 : 1 }} hitSlop={10}><Feather name="chevron-down" size={16} color={theme.textSub} /></TouchableOpacity>
-                                      </View>
-                                      <TouchableOpacity onPress={() => {
-                                        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                                        setConfirmModal({ title: tr('Delete Voice Memo'), message: tr('Permanently delete "{name}"? This cannot be undone.', { name: memo.name || tr('Voice Memo') }), label: tr('Delete'), onConfirm: () => { setEditorAudio((p) => p.filter((m) => m.id !== memo.id)); setConfirmModal(null); } });
-                                      }} hitSlop={10}><Feather name="trash-2" size={16} color={theme.danger} /></TouchableOpacity>
-                                    </View>
-                                  </View>
-                                );
-                              })}
-                            </View>
-                          )}
-                          {editorImageUris.length > 0 && (
-                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, marginTop: editorAudio.length > 0 ? 0 : 8 }}>
-                              {editorImageUris.map((uri, idx) => (
-                                <View key={`${uri}-${idx}`} style={{ alignItems: "center" }}>
-                                  <TouchableOpacity activeOpacity={0.8} onPress={() => setViewingImages({ uris: editorImageUris, index: idx })}>
-                                    <Image source={{ uri }} contentFit="cover" style={{ width: 80, height: 80, borderRadius: 12, backgroundColor: theme.border }} />
-                                  </TouchableOpacity>
-                                  {editorImageUris.length > 1 && (
-                                    <View style={{ flexDirection: "row", justifyContent: "center", gap: 4, marginTop: 6 }}>
-                                      <TouchableOpacity disabled={idx === 0} onPress={() => { const arr = [...editorImageUris]; [arr[idx], arr[idx - 1]] = [arr[idx - 1], arr[idx]]; setEditorImageUris(arr); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === 0 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-left')} size={12} color={theme.textSub} /></TouchableOpacity>
-                                      <TouchableOpacity disabled={idx === editorImageUris.length - 1} onPress={() => { const arr = [...editorImageUris]; [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]]; setEditorImageUris(arr); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === editorImageUris.length - 1 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-right')} size={12} color={theme.textSub} /></TouchableOpacity>
-                                    </View>
-                                  )}
-                                  <TouchableOpacity onPress={() => {
-                                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                                    setConfirmModal({ title: tr('Remove Image'), message: tr('Remove this image from the note?'), label: tr('Remove'), onConfirm: () => { setEditorImageUris((p) => p.filter((_, i) => i !== idx)); setConfirmModal(null); } });
-                                  }} style={{ position: "absolute", top: -6, right: -6, backgroundColor: theme.surface, borderRadius: 12, padding: 4, borderWidth: 1, borderColor: theme.border }}><Feather name="x" size={12} color={theme.textMain} /></TouchableOpacity>
-                                </View>
-                              ))}
-                            </ScrollView>
-                          )}
-                        </View>
-                      )}
-                    </View>
-                  )}
-
-                  {/* Template picker for new empty notes */}
-                  {!editingId && !noteText.trim() && !noteTitle.trim() && (
-                    <View style={{ paddingTop: 8, paddingBottom: 8 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12, paddingHorizontal: 24 }}>{tr('Start with a template')}</Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 8 }}>
-                        {TEMPLATES.map((t) => (
-                          <TouchableOpacity key={t.name} onPress={() => applyTemplate(t)} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: theme.bg, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
-                            <Feather name={t.icon as any} size={14} color={theme.textSub} />
-                            <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: "700" }}>{t.name}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-                  )}
-
-                  {/* Body text. minHeight keeps the TextInput at a stable size
-                      regardless of line count — without it, the input grows
-                      line-by-line and the parent ScrollView's contentSize
-                      shifts on every keystroke that wraps, which reads as
-                      visible "jumping" of everything above. */}
-                  <TextInput
-                    // Deliberately NO writingDirection / textAlign on the body
-                    // input. A single TextInput can only have one base direction
-                    // at the OS level, so any direction we set (whether by
-                    // first-line, dominant, or cursor-line) would make ALL
-                    // paragraphs visually re-flow whenever the active state
-                    // changes — which is exactly the "two flips to rtl when
-                    // you type سه" jumping the user reported.
-                    // Unicode BiDi still flows Persian characters right-to-left
-                    // within each paragraph automatically; we only lose
-                    // per-paragraph alignment (everything anchors to the
-                    // input's edge). The reader/preview render per-paragraph
-                    // alignment correctly, so the moment the user closes the
-                    // editor the note shows up as expected.
-                    style={[s.bodyInput, { color: theme.textMain, minHeight: 320 }, persianSafeInputStyle]}
-                    multiline value={noteText} onChangeText={setNoteText}
-                    placeholder={tr('Start typing...')} placeholderTextColor={theme.textSub}
-                    selection={forcedSelection}
-                    onSelectionChange={(e) => { setSelection(e.nativeEvent.selection); setForcedSelection(undefined); }}
-                    onFocus={() => { if (editorImageUris.length > 0 || editorAudio.length > 0) setMediaCollapsed(true); }}
-                    scrollEnabled={false}
-                  />
-                  {/* Small bottom slack; KeyboardAwareScrollView itself lifts the
-                      focused caret above the keyboard (bottomOffset above). */}
-                  <View style={{ height: isKeyboardOpen ? 80 : 40 }} />
-                </KeyboardAwareScrollView>
-              </SafeAreaView>
-            </View>
-            </KeyboardProvider>
-          </Modal>
+          {editor && (
+            <NoteEditor
+              key={editor.key} visible={editor.open} note={editor.note}
+              group={activeFilter.startsWith("$SYS_") ? "" : activeFilter} locked={activeFilter === "$SYS_LOCKED"}
+              theme={theme} calSystem={calendarType} onClosed={closeEditor}
+            />
+          )}
 
           {/* DIARY ENTRY ACTIONS — long-press on a diary entry opens this
               compact sheet with Edit and Delete. We don't offer archive
@@ -2064,7 +1122,7 @@ export default function NotesScreen() {
                   onPress={() => {
                     const target = diaryActionTarget;
                     setDiaryActionTarget(null);
-                    if (target) setTimeout(() => openNoteSheet(target), 50);
+                    if (target) setTimeout(() => openEditor(target), 50);
                   }}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
                 >
@@ -2110,15 +1168,11 @@ export default function NotesScreen() {
             isDark={isDarkMode}
             moods={MOOD_OPTIONS}
             recentMoods={recentDiaryMoods}
-            dateLabel={formatDiaryDate(moodComposer?.initial ? entryDateOf(moodComposer.initial) : Date.now())}
+            dateLabel={formatDisplayDate(moodComposer?.initial ? entryDateOf(moodComposer.initial) : Date.now(), calendarType, false)}
             onClose={() => setMoodComposer(null)}
             onSubmit={persistDiaryEntry}
           />
 
-          {/* DIARY BACKDATE PICKER — sets editorEntryDate from a calendar.
-              Past dates are exactly the point (writing about a day after the
-              fact); the future is blocked because diary entries are
-              memories, not plans. */}
           {/* DIARY SETTINGS SHEET — diary-only preferences. Currently houses
               the biometric lock toggle. Anything else diary-specific (export,
               On-This-Day cadence, future stats) belongs here too so the
@@ -2216,249 +1270,6 @@ export default function NotesScreen() {
             </View>
           </Modal>
 
-          {/* MOOD PICKER — five vibe icons in colored bubbles. Uses Feather
-              icons (cohesive with the rest of the app — emojis felt like
-              shipped Apple defaults, the icon set is ours). Each option
-              has a label so the meaning is concrete; storage uses the
-              icon name (heart/sun/cloud/cloud-rain/moon) so display is
-              a one-liner: just render the icon. */}
-          <Modal visible={moodPickerVisible} animationType="fade" transparent onRequestClose={() => setMoodPickerVisible(false)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-              <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={() => setMoodPickerVisible(false)} />
-              <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 32 }}>
-                <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>{tr('How was today?')}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 24 }}>
-                  {tr('Optional. A vibe to skim past entries by later.')}
-                </Text>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-                  {MOOD_OPTIONS.map(opt => {
-                    const selected = editorMood === opt.id;
-                    return (
-                      <TouchableOpacity
-                        key={opt.id}
-                        onPress={() => {
-                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                          setEditorMood(opt.id);
-                          setMoodPickerVisible(false);
-                        }}
-                        style={{ alignItems: 'center', flex: 1 }}
-                      >
-                        <View
-                          style={{
-                            width: 52,
-                            height: 52,
-                            borderRadius: 26,
-                            backgroundColor: hexToRgba(opt.color, selected ? 0.25 : 0.12),
-                            borderWidth: 2,
-                            borderColor: selected ? opt.color : 'transparent',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            marginBottom: 6,
-                          }}
-                        >
-                          <Feather name={opt.icon as any} size={22} color={opt.color} />
-                        </View>
-                        <Text style={{ color: selected ? theme.textMain : theme.textSub, fontSize: 11, fontWeight: '700', letterSpacing: 0.2 }}>
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-                {editorMood && (
-                  <TouchableOpacity
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditorMood(null); setMoodPickerVisible(false); }}
-                    style={{ alignItems: 'center', paddingVertical: 12 }}
-                  >
-                    <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Clear mood')}</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          </Modal>
-
-          <Modal visible={datePickerVisible} animationType="fade" transparent onRequestClose={() => setDatePickerVisible(false)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-              <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={() => setDatePickerVisible(false)} />
-              {/* Extra bottom padding (insets.bottom + 24) lifts the sheet
-                  away from the home indicator / nav bar so the calendar
-                  doesn't feel cramped at the screen edge. */}
-              <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 20, paddingBottom: Math.max(insets.bottom, 16) + 24 }}>
-                <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 16 }} />
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>
-                  {tr('Date for this entry')}
-                </Text>
-                <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 16 }}>
-                  {tr('Backdate a memory to the day it actually happened.')}
-                </Text>
-                <CalendarPicker
-                  value={toYmd(editorEntryDate ?? Date.now())}
-                  required
-                  onChange={(next) => {
-                    const finalMs = pickEntryDate(next);
-                    if (finalMs === null) return;
-                    setEditorEntryDate(finalMs);
-                    // If the title is still the auto-generated date string
-                    // (i.e. the user hasn't typed anything custom), update
-                    // it to match the new date. We detect "auto" by checking
-                    // if it parses as a recognised date label — anything
-                    // else is the user's own writing and stays untouched.
-                    const dt = new Date(finalMs);
-                    const autoLabel = calendarType === 'shamsi'
-                      ? (() => { const j = g2j(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()); return dayMonth(j[2], SHAMSI_MONTHS[j[1] - 1]); })()
-                      : dayMonth(dt.getDate(), GREGORIAN_MONTHS_SHORT[dt.getMonth()]);
-                    const trimmed = noteTitle.trim();
-                    const looksAuto =
-                      trimmed === '' ||
-                      // Heuristic: any "<num> <month-name>" pattern in either
-                      // calendar — covers titles auto-generated from the date
-                      // chip across calendar toggles within the session.
-                      AUTO_DATE_TITLE.test(trimmed);
-                    if (looksAuto) setNoteTitle(autoLabel);
-                    setDatePickerVisible(false);
-                  }}
-                  theme={theme}
-                  calSystem={calendarType}
-                  allowPast
-                  maxDate={toYmd(Date.now())}
-                />
-              </View>
-            </View>
-          </Modal>
-
-          {/* TIME CAPSULE SEAL MODAL WITH DUAL CALENDAR DIAL */}
-          <Modal visible={isSealing} animationType="fade" transparent={true} onRequestClose={() => setIsSealing(false)}>
-            {(() => {
-              // Past-date safety lives entirely on the Lock-Capsule button via
-              // `isPast` (computed in useMemo from dial → targetMs). The dial
-              // itself navigates freely so users can spill day → month → year
-              // in either direction without buttons mysteriously disabling.
-              return (
-            <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "flex-end" }}>
-              <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, borderWidth: 1, borderColor: hexToRgba(artAccent, 0.3) }}>
-                
-                <View style={{ padding: 32, paddingBottom: 50, paddingTop: 40 }}>
-                  <View style={{ alignItems: "center", marginBottom: 24 }}>
-                    <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: hexToRgba(artAccent, 0.1), borderWidth: 1, borderColor: hexToRgba(artAccent, 0.25), justifyContent: "center", alignItems: "center", marginBottom: 20 }}>
-                      <Feather name="clock" size={30} color={artAccent} />
-                    </View>
-                    <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: "900", letterSpacing: -0.5, marginBottom: 8 }}>{tr('When shall we meet?')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: "500", textAlign: "center", lineHeight: 22 }}>{tr('Select the specific date this note will resurface.')}</Text>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', justifyContent: 'center', marginBottom: 24 }}>
-                    <View style={{ flexDirection: 'row', backgroundColor: theme.bg, borderRadius: 100, padding: 4, borderWidth: 1, borderColor: theme.border }}>
-                      <TouchableOpacity onPress={toggleCalendarDial} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: calType === 'gregorian' ? theme.surface : 'transparent', shadowColor: calType === 'gregorian' ? '#000' : 'transparent', shadowOpacity: 0.1, shadowRadius: 4 }}>
-                         <Text style={{ fontWeight: '800', fontSize: 13, color: calType === 'gregorian' ? theme.textMain : theme.textSub }}>{tr('Gregorian')}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={toggleCalendarDial} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: calType === 'jalali' ? theme.surface : 'transparent', shadowColor: calType === 'jalali' ? '#000' : 'transparent', shadowOpacity: 0.1, shadowRadius: 4 }}>
-                         <Text style={{ fontWeight: '800', fontSize: 13, color: calType === 'jalali' ? theme.textMain : theme.textSub }}>{tr('Shamsi')}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  <View style={s.dialContainer}>
-                    {/* Day / Month / Year all loop and spill into adjacent
-                        units: day past month-end → day 1 of next month;
-                        month past Dec → year + 1; and reverse for the down
-                        chevrons. Past-date safety lives entirely on the
-                        Lock-Capsule button (`disabled={isPast}`) so dial
-                        navigation can be free in both directions without
-                        hidden disables, and day stays clamped to the actual
-                        days-in-month of the chosen calendar (no more Feb 31). */}
-                    <View style={[s.dialColumn, { backgroundColor: theme.bg, borderColor: theme.border }]}>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
-                        const max = daysInMonth(d.y, d.m, calType);
-                        if (d.d < max) return { ...d, d: d.d + 1 };
-                        if (d.m < 11) return { ...d, d: 1, m: d.m + 1 };
-                        return { d: 1, m: 0, y: d.y + 1 };
-                      }); }} hitSlop={15}><Feather name="chevron-up" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{num(dial.d)}</Text>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
-                        if (d.d > 1) return { ...d, d: d.d - 1 };
-                        if (d.m > 0) return { ...d, m: d.m - 1, d: daysInMonth(d.y, d.m - 1, calType) };
-                        return { y: d.y - 1, m: 11, d: daysInMonth(d.y - 1, 11, calType) };
-                      }); }} hitSlop={15}><Feather name="chevron-down" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={s.dialLabel}>{tr('Day')}</Text>
-                    </View>
-
-                    <View style={[s.dialColumn, { backgroundColor: theme.bg, borderColor: theme.border, width: 110 }]}>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
-                        const newY = d.m === 11 ? d.y + 1 : d.y;
-                        const newM = d.m === 11 ? 0 : d.m + 1;
-                        return { y: newY, m: newM, d: Math.min(d.d, daysInMonth(newY, newM, calType)) };
-                      }); }} hitSlop={15}><Feather name="chevron-up" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{calType === 'gregorian' ? GREGORIAN_MONTHS_SHORT[dial.m] : SHAMSI_MONTHS[dial.m]}</Text>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
-                        const newY = d.m === 0 ? d.y - 1 : d.y;
-                        const newM = d.m === 0 ? 11 : d.m - 1;
-                        return { y: newY, m: newM, d: Math.min(d.d, daysInMonth(newY, newM, calType)) };
-                      }); }} hitSlop={15}><Feather name="chevron-down" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={s.dialLabel}>{tr('Month')}</Text>
-                    </View>
-
-                    <View style={[s.dialColumn, { backgroundColor: theme.bg, borderColor: theme.border }]}>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
-                        const newY = d.y + 1;
-                        return { ...d, y: newY, d: Math.min(d.d, daysInMonth(newY, d.m, calType)) };
-                      }); }} hitSlop={15}><Feather name="chevron-up" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={[s.dialValue, { color: theme.textMain }]} adjustsFontSizeToFit numberOfLines={1}>{num(dial.y)}</Text>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDial(d => {
-                        const newY = d.y - 1;
-                        return { ...d, y: newY, d: Math.min(d.d, daysInMonth(newY, d.m, calType)) };
-                      }); }} hitSlop={15}><Feather name="chevron-down" size={20} color={theme.textSub} /></TouchableOpacity>
-                      <Text style={s.dialLabel}>{tr('Year')}</Text>
-                    </View>
-                  </View>
-
-                  <View style={s.daysCounter}>
-                    <Text style={[s.daysCounterValue, isPast && { color: theme.textSub, fontSize: 32 }]}>
-                      {isPast ? tr('Invalid Date') : num(daysLeft)}
-                    </Text>
-                    <Text style={s.daysCounterLabel}>
-                      {isPast ? tr('Cannot seal a note in the past') : (daysLeft === 1 ? tr('Day of patience') : tr('Days of patience'))}
-                    </Text>
-                  </View>
-
-                  {/* The modal now SETS pending-seal state instead of saving
-                      immediately. The actual sealing + notification scheduling
-                      happen when the user taps Commit on the editor — see the
-                      Commit handler below. "Don't seal" only renders when a
-                      date was previously chosen this session, giving the user
-                      a clean way to back out of the sealing intent without
-                      having to close the editor. */}
-                  <View style={{ flexDirection: "row", gap: 12 }}>
-                    <TouchableOpacity onPress={() => setIsSealing(false)} style={{ flex: 1, paddingVertical: 16, borderRadius: 100, backgroundColor: theme.bg, alignItems: "center", borderWidth: 1, borderColor: theme.border }}>
-                      <Text style={{ color: theme.textMain, fontWeight: "800", fontSize: 16 }}>{tr('Cancel')}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      disabled={isPast}
-                      onPress={() => {
-                        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                        setPendingSealMs(targetMs);
-                        setIsSealing(false);
-                      }}
-                      style={{ flex: 2, paddingVertical: 16, borderRadius: 100, backgroundColor: isPast ? theme.border : artAccent, alignItems: "center" }}
-                    >
-                      <Text style={{ color: isPast ? theme.textSub : "#FFF", fontWeight: "900", fontSize: 16 }}>{pendingSealMs ? tr('Update seal date') : tr('Set seal date')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  {pendingSealMs ? (
-                    <TouchableOpacity
-                      onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPendingSealMs(null); setIsSealing(false); }}
-                      style={{ marginTop: 12, paddingVertical: 12, alignItems: 'center' }}
-                    >
-                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr("Don't seal")}</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              </View>
-            </View>
-              );
-            })()}
-          </Modal>
-
           {/* READER VIEW (When unsealed) */}
           <Modal visible={!!readingCapsule} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setReadingCapsule(null)}>
            <View style={{ flex: 1, backgroundColor: theme.surface }}>
@@ -2479,7 +1290,7 @@ export default function NotesScreen() {
                         
                         <View style={{ flexDirection: 'row', gap: 20 }}>
                             <View style={{ flex: 1 }}>
-                                <RichTextContent text={readingCapsule.content} color={theme.textMain} isExpanded={true} theme={theme} />
+                                <MarkdownContent text={readingCapsule.content} accent={theme.textMain} color={theme.focusText} theme={theme} />
                                 <NoteAttachments note={readingCapsule} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} onOpenPhoto={(uris, index) => setViewingImages({ uris, index })} />
                             </View>
                         </View>
@@ -2512,7 +1323,7 @@ export default function NotesScreen() {
                       <Text style={{ color: theme.textMain, fontSize: 32, fontWeight: "900", letterSpacing: -1, lineHeight: 38, marginBottom: 20 }}>{viewingSnapshot.title}</Text>
                     ) : null}
                     <View style={{ width: 32, height: 3, backgroundColor: artAccent, borderRadius: 2, marginBottom: 24, opacity: 0.5 }} />
-                    <RichTextContent text={viewingSnapshot.content} color={artAccent} isExpanded={true} theme={theme} />
+                    <MarkdownContent text={viewingSnapshot.content} accent={artAccent} color={theme.focusText} theme={theme} />
                   </ScrollView>
                   <SafeAreaView edges={["bottom"]} style={{ backgroundColor: theme.bg }}>
                     <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 24, paddingVertical: 14, alignItems: "center" }}>
@@ -2615,13 +1426,9 @@ export default function NotesScreen() {
             </View>
           </Modal>
 
-          {confirmModal && (
-            <CustomConfirmModal
-              visible={true} title={confirmModal.title} message={confirmModal.message}
-              destructiveLabel={confirmModal.label} isSuccess={confirmModal.isSuccess} theme={theme}
-              onCancel={() => setConfirmModal(null)} onConfirm={confirmModal.onConfirm}
-            />
-          )}
+          {/* Last, so it opens above whichever page asked for the photo. */}
+          <PhotoViewer photos={viewingImages} onClose={() => setViewingImages(null)} />
+          {confirmModal && <ConfirmModal {...confirmModal} theme={theme} onCancel={() => setConfirmModal(null)} />}
 
           <BottomSheetModal ref={storageSheetRef} snapPoints={["100%"]} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -2718,21 +1525,6 @@ export default function NotesScreen() {
 }
 
 const s = StyleSheet.create({
-  toolBtn: { padding: 10, backgroundColor: "rgba(150,150,150,0.1)", borderRadius: 10, flexDirection: "row", alignItems: "center" },
-  divider: { width: 1, height: 16, backgroundColor: "#333", marginHorizontal: 4 },
-  titleInput: { fontSize: 34, fontWeight: "900", marginBottom: 4 },
-  catInput: { fontSize: 16, fontWeight: "700" },
-  bodyInput: { paddingHorizontal: 24, paddingTop: 24, fontSize: 18, fontWeight: "500", lineHeight: 30, textAlignVertical: "top" as const },
-
-  // Custom Dial 
-  dialContainer: { flexDirection: 'row', gap: 20, justifyContent: 'center', width: '100%' },
-  dialColumn: { alignItems: 'center', width: 85, paddingVertical: 15, borderRadius: 20, borderWidth: 1 },
-  dialValue: { fontSize: 18, fontWeight: '800', marginVertical: 10 },
-  dialLabel: { fontSize: 10, fontWeight: '700', color: '#BBB', textTransform: 'uppercase' },
-  daysCounter: { marginVertical: 30, alignItems: 'center' },
-  daysCounterValue: { fontSize: 56, fontWeight: '900', color: artAccent, letterSpacing: -2 },
-  daysCounterLabel: { fontSize: 14, color: '#888', fontWeight: '700' },
-
   // Reader Modal Styles
   readerBase: { flex: 1, minHeight: 800 },
   closeReader: { position: 'absolute', top: 20, right: 20, zIndex: 10, padding: 15, backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 30 },

@@ -20,6 +20,7 @@ const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { g2j, j2g, shamsiMonthLength } = await load('lib/shamsi.ts');
 const { compareEntries, daysAgo, daysSince, entryDateOf, entryTime, pickEntryDate, toYmd } = await load('lib/diaryDate.ts');
 const { mediaUris, unusedMedia } = await load('lib/noteMedia.ts');
+const { buildNote, emptyFields, fieldsOf } = await load('lib/noteFields.ts');
 const { toggleBlock, toggleInline } = await load('lib/markdownEdit.ts');
 
 const failures = [];
@@ -102,5 +103,25 @@ const note = (imageUris, audio = []) => ({ imageUris, audio: audio.map((uri) => 
 check('files of a note', mediaUris(note(['/d/a.jpg'], ['/d/b.m4a'])), ['/d/a.jpg', '/d/b.m4a']);
 check('files of an old note', mediaUris({}), []);
 check('only unused files go', unusedMedia(['/d/a.jpg', '/d/b.m4a', '/d/c.jpg', '/d/c.jpg'], [note(['/d/a.jpg']), note([], ['/other/b.m4a'])]), ['/d/c.jpg']);
+
+// ─── Saving a page ───
+const page = { id: 'n1', diary: false, locked: false };
+const typed = { ...emptyFields('#fff', ' Work '), title: ' T ', content: ' hello \n' };
+const fresh = buildNote(undefined, page, typed, null, now);
+check('new note', [fresh.title, fresh.content, fresh.group, fresh.isSealed, fresh.status, fresh.kind, fresh.entryDate], ['T', 'hello', 'work', false, 'active', undefined, undefined]);
+check('an empty page makes no note', buildNote(undefined, page, { ...emptyFields('#fff', 'work'), content: ' \n ' }, null, now), null);
+check('emptying a note keeps the old one', buildNote(fresh, page, emptyFields('#fff'), null, now), null);
+check('no change, no save', buildNote(fresh, page, fieldsOf(fresh), null, now), null);
+check('a photo alone is a note', buildNote(undefined, page, { ...emptyFields('#fff'), imageUris: ['/a.jpg'] }, null, now)?.imageUris, ['/a.jpg']);
+check('locked from the start', buildNote(undefined, { ...page, locked: true }, typed, null, now).isLocked, true);
+const kept = buildNote({ ...fresh, isPinned: true, history: [{ content: 'x', savedAt: 1 }], createdAt: 5 }, page, { ...typed, content: 'new' }, null, now);
+check('editing keeps the rest', [kept.isPinned, kept.history.length, kept.createdAt, kept.content], [true, 1, 5, 'new']);
+const midnight = new Date(2027, 0, 5).getTime();
+const sealed = buildNote(undefined, page, { ...typed, group: '' }, midnight, now);
+check('sealed', [sealed.isSealed, sealed.unlockDate, sealed.unlockDateStr, sealed.group], [true, midnight, '2027-01-05', 'capsules']);
+const opened = buildNote({ ...sealed, isSealed: false, unlockOnChallengeId: 'c1' }, page, { ...typed, content: 'edited' }, null, now);
+check('editing an opened capsule leaves no lock behind', [opened.isSealed, opened.unlockDate, opened.unlockDateStr, opened.unlockOnChallengeId], [false, undefined, undefined, undefined]);
+const entry = buildNote(undefined, { ...page, diary: true }, { ...typed, mood: 'sun' }, null, now);
+check('diary entry', [entry.kind, entry.mood, entry.entryDate], ['diary', 'sun', now]);
 
 process.exit(failures.length ? 1 : 0);

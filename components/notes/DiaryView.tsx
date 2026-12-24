@@ -23,23 +23,13 @@ import { Feather } from '@expo/vector-icons';
 import type { Note, CalendarSystem } from '../../store/useAppStore';
 import { MarkdownContent } from './MarkdownContent';
 import { AudioPlayer } from './AudioPlayer';
+import { formatDisplayDate, moodById } from './shared';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { compareEntries, daysSince, entryDateOf, entryTime } from '../../lib/diaryDate';
 import { g2j } from '../../lib/shamsi';
 import { IS_FA, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, WEEKDAYS, clockTime, dayMonth, withWeekday } from '../../lib/i18n/dates';
-
-// Mirror of the mood lookup in notes.tsx — small enough to duplicate rather than
-// thread through props. Keep in sync if the picker palette changes.
-const MOOD_LOOKUP: Record<string, { label: string; icon: any; color: string }> = {
-  'heart':      { label: tr('Loved'),  icon: 'heart',      color: '#F472B6' },
-  'sun':        { label: tr('Bright'), icon: 'sun',        color: '#FACC15' },
-  'cloud':      { label: tr('Calm'),   icon: 'cloud',      color: '#60A5FA' },
-  'cloud-rain': { label: tr('Rough'),  icon: 'cloud-rain', color: '#94A3B8' },
-  'moon':       { label: tr('Heavy'),  icon: 'moon',       color: '#A78BFA' },
-};
-
+import { WEEKDAYS, clockTime, withWeekday } from '../../lib/i18n/dates';
 
 // "Today", "Yesterday", a weekday for this week, or a formatted date for older.
 function formatHeaderDate(ms: number, cal: CalendarSystem): string {
@@ -48,15 +38,8 @@ function formatHeaderDate(ms: number, cal: CalendarSystem): string {
   if (diffDays === 0) return tr('Today');
   if (diffDays === 1) return tr('Yesterday');
   if (diffDays > 0 && diffDays < 7) return WEEKDAYS[d.getDay()];
-  if (cal === 'shamsi') {
-    const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    const sameYear = jy === g2j(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate())[0];
-    return dayMonth(jd, SHAMSI_MONTHS[jm - 1], sameYear ? undefined : jy);
-  }
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return sameYear
-    ? dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()])
-    : dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()], d.getFullYear());
+  const yearOf = (day: Date) => (cal === 'shamsi' ? g2j(day.getFullYear(), day.getMonth() + 1, day.getDate())[0] : day.getFullYear());
+  return formatDisplayDate(ms, cal, yearOf(d) !== yearOf(new Date()));
 }
 
 function formatTimeOfDay(ms: number): string {
@@ -72,12 +55,7 @@ function greeting(): string {
 
 // "Tuesday, 12 Jun" — the dateline under the greeting.
 function longToday(cal: CalendarSystem): string {
-  const d = new Date();
-  if (cal === 'shamsi') {
-    const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    return withWeekday(WEEKDAYS[d.getDay()], dayMonth(jd, SHAMSI_MONTHS[jm - 1]));
-  }
-  return withWeekday(WEEKDAYS[d.getDay()], dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()]));
+  return withWeekday(WEEKDAYS[new Date().getDay()], formatDisplayDate(Date.now(), cal, false));
 }
 
 export function DiaryView({
@@ -212,7 +190,7 @@ export function DiaryView({
             const showHeader = headerLabel !== prevHeader;
             const hasImages = (note.imageUris?.length ?? 0) > 0;
             const hasAudio = (note.audio?.length ?? 0) > 0;
-            const m = note.mood ? MOOD_LOOKUP[note.mood] : null;
+            const m = moodById(note.mood);
             return (
               <View key={note.id} style={{ marginBottom: 22 }}>
                 {showHeader && (
@@ -242,7 +220,7 @@ export function DiaryView({
                   })() : null}
                   {note.content ? (
                     searchQuery.trim() ? (
-                      <MarkdownContent text={note.content} theme={warmTheme} accent={C.accent} fontSize={16} lineHeight={25} highlight={searchQuery} />
+                      <MarkdownContent text={note.content} theme={warmTheme} accent={C.accent} size="list" highlight={searchQuery} />
                     ) : (() => {
                       // Per-PARAGRAPH direction, mirroring RichTextContent in
                       // notes.tsx: one Text per source line, each judging its
