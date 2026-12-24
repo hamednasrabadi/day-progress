@@ -3,15 +3,15 @@
  * the Notes tab only opens it and is told when it closed. Mount it with a new
  * `key` for every opening.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutAnimation, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { KeyboardAwareScrollView, KeyboardProvider } from 'react-native-keyboard-controller';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView, KeyboardProvider, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AudioMemo, CalendarSystem, Note } from '../../store/useAppStore';
 import { Text, TextInput } from '../../lib/typography';
 import { num, tr } from '../../lib/i18n';
@@ -35,6 +35,7 @@ import { PhotoViewer, type ViewedPhotos } from './PhotoViewer';
 import { SealPill } from './SealPill';
 import { SealSheet } from './SealSheet';
 import { artAccent, formatDisplayDate, hexToRgba, moodById, storedDuration, type Theme } from './shared';
+import { useNoteDoc } from './useNoteDoc';
 import { useVoiceRecorder } from './useVoiceRecorder';
 
 // A diary title that is still an automatic date ("24 Dec", "3 دی"), in either
@@ -67,18 +68,19 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
   calSystem: CalendarSystem;
   onClosed: (noteId: string) => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [target] = useState<NoteTarget>(() => ({ id: note?.id ?? Date.now().toString(), diary: note?.kind === 'diary', locked }));
-  const [fields, setFields] = useState<NoteFields>(() =>
+  const [initial] = useState<NoteFields>(() =>
     note ? { ...fieldsOf(note), entryDate: note.kind === 'diary' ? entryDateOf(note) : note.entryDate ?? null } : emptyFields(DEFAULT_COLOR, group));
-  const { title, content, color, imageUris, audio, mood, entryDate } = fields;
-  const update = (patch: Partial<NoteFields>) => setFields((prev) => ({ ...prev, ...patch }));
+  // Undo covers the words and attachments; the settings around them stay as they are.
+  const page = useNoteDoc(() => ({ title: initial.title, content: initial.content, imageUris: initial.imageUris, audio: initial.audio }));
+  const [settings, setSettings] = useState(() => ({ group: initial.group, color: initial.color, mood: initial.mood, entryDate: initial.entryDate }));
+  const set = (patch: Partial<typeof settings>) => setSettings((prev) => ({ ...prev, ...patch }));
+  const { title, content, imageUris, audio } = page.doc;
+  const { color, mood, entryDate } = settings;
+  const fields = useMemo<NoteFields>(() => ({ ...settings, ...page.doc }), [settings, page.doc]);
   const latest = useRef(fields);
   useEffect(() => { latest.current = fields; }, [fields]);
-
-  const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
-  // Set only for the render that carries a toolbar edit, so the cursor lands where
-  // the edit put it. The input owns its selection the rest of the time.
-  const [forcedSelection, setForcedSelection] = useState<Selection | undefined>();
 
   // The day to seal until, applied on Commit. Null: a regular note.
   const [sealAt, setSealAt] = useState<number | null>(null);
@@ -122,7 +124,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
   const toggleRecord = async () => {
     if (!recorder.isRecording) { recorder.start(); return; }
     const memo = await finishRecording();
-    if (memo) setFields((prev) => ({ ...prev, audio: [...prev.audio, memo] }));
+    if (memo) page.change((doc) => ({ audio: [...doc.audio, memo] }));
   };
 
   const pickImage = async (useCamera: boolean) => {
@@ -134,22 +136,25 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
       const added: string[] = [];
       for (const asset of result.assets) added.push(await keepMediaFile(asset.uri, 'img', 'jpg'));
       added.forEach((uri) => touchedMedia.current.add(uri));
-      setFields((prev) => ({ ...prev, imageUris: [...prev.imageUris, ...added] }));
+      page.change((doc) => ({ imageUris: [...doc.imageUris, ...added] }));
     } catch (e) { console.warn('[notes] failed to add a photo', e); }
   };
 
   const applyEdit = (edit: (text: string, selection: Selection) => TextEdit) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const next = edit(content, selection);
-    update({ content: next.text });
-    setSelection(next.selection);
-    setForcedSelection(next.selection);
+    page.edit(edit);
+  };
+
+  const step = (move: () => void) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    move();
   };
 
   const pickDate = (day: number) => {
     const typed = title.trim();
     // An automatic date title follows the entry's day; the writer's own words stay.
-    update({ entryDate: day, ...(typed === '' || AUTO_DATE_TITLE.test(typed) ? { title: formatDisplayDate(day, calSystem, false) } : null) });
+    set({ entryDate: day });
+    if (typed === '' || AUTO_DATE_TITLE.test(typed)) page.change({ title: formatDisplayDate(day, calSystem, false) });
     setSheet(null);
   };
 
@@ -167,7 +172,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
         <View style={{ flex: 1, backgroundColor: theme.surface }}>
           <SafeAreaView style={{ flex: 1 }} edges={['top']}>
             <View style={{ backgroundColor: theme.bg, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 }}>
                 <TouchableOpacity hitSlop={15} onPress={() => close(false)}>
                   <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Cancel')}</Text>
                 </TouchableOpacity>
@@ -194,13 +199,13 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
                   </TouchableOpacity>
                 </View>
               </View>
-              <EditorToolbar theme={theme} color={color} onColor={(c) => update({ color: c })} onEdit={applyEdit} onPhoto={() => pickImage(false)} onCamera={() => pickImage(true)} onRecord={toggleRecord} recordingSeconds={recorder.isRecording ? recorder.seconds : null} highlightUnlocked={highlightUnlocked} />
             </View>
 
-            <KeyboardAwareScrollView bottomOffset={48} style={{ flex: 1 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+            {/* bottomOffset keeps the caret above the toolbar, not just the keyboard. */}
+            <KeyboardAwareScrollView bottomOffset={96} style={{ flex: 1 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
               <View style={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 8 }}>
-                <TextInput style={[s.title, { color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(title))]} placeholder={tr('Untitled Thought')} placeholderTextColor={theme.textSub} value={title} onChangeText={(text) => update({ title: text })} onFocus={collapseMedia} />
-                <TextInput style={[s.group, { color: theme.textSub }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(fields.group))]} placeholder={tr('Add to a category...')} placeholderTextColor={theme.textSub} value={fields.group} onChangeText={(text) => update({ group: text })} />
+                <TextInput style={[s.title, { color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(title))]} placeholder={tr('Untitled Thought')} placeholderTextColor={theme.textSub} value={title} onChangeText={page.setTitle} onFocus={collapseMedia} />
+                <TextInput style={[s.group, { color: theme.textSub }, persianSafeInputStyle, rtlInputStyle(lineDirectionText(fields.group))]} placeholder={tr('Add to a category...')} placeholderTextColor={theme.textSub} value={settings.group} onChangeText={(text) => set({ group: text })} />
               </View>
 
               {(imageUris.length > 0 || audio.length > 0) && (
@@ -221,16 +226,16 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
                             const memoIsRtl = isRtl(memo.name);
                             return (
                               <View key={memo.id} style={{ backgroundColor: theme.surface, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, gap: 10 }}>
-                                <TextInput value={memo.name} onChangeText={(txt) => update({ audio: audio.map((m) => (m.id === memo.id ? { ...m, name: txt } : m)) })} style={[{ color: theme.textMain, fontSize: 15, fontWeight: "700", textAlign: inputAlignFor(inputIsRtl(memo.name)), writingDirection: memoIsRtl ? "rtl" : "ltr", paddingVertical: 2 }, persianSafeInputStyle]} placeholder={tr('Name this voice memo...')} placeholderTextColor={theme.textSub} />
+                                <TextInput value={memo.name} onChangeText={(txt) => page.change({ audio: audio.map((m) => (m.id === memo.id ? { ...m, name: txt } : m)) }, `name:${memo.id}`)} style={[{ color: theme.textMain, fontSize: 15, fontWeight: "700", textAlign: inputAlignFor(inputIsRtl(memo.name)), writingDirection: memoIsRtl ? "rtl" : "ltr", paddingVertical: 2 }, persianSafeInputStyle]} placeholder={tr('Name this voice memo...')} placeholderTextColor={theme.textSub} />
                                 <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
                                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, borderTopWidth: 1, borderTopColor: theme.border }}>
                                   <View style={{ flexDirection: "row", gap: 16 }}>
-                                    <TouchableOpacity onPress={() => update({ audio: swap(audio, idx, idx - 1) })} disabled={idx === 0} style={{ opacity: idx === 0 ? 0.2 : 1 }} hitSlop={10}><Feather name="chevron-up" size={16} color={theme.textSub} /></TouchableOpacity>
-                                    <TouchableOpacity onPress={() => update({ audio: swap(audio, idx, idx + 1) })} disabled={idx === audio.length - 1} style={{ opacity: idx === audio.length - 1 ? 0.2 : 1 }} hitSlop={10}><Feather name="chevron-down" size={16} color={theme.textSub} /></TouchableOpacity>
+                                    <TouchableOpacity onPress={() => page.change({ audio: swap(audio, idx, idx - 1) })} disabled={idx === 0} style={{ opacity: idx === 0 ? 0.2 : 1 }} hitSlop={10}><Feather name="chevron-up" size={16} color={theme.textSub} /></TouchableOpacity>
+                                    <TouchableOpacity onPress={() => page.change({ audio: swap(audio, idx, idx + 1) })} disabled={idx === audio.length - 1} style={{ opacity: idx === audio.length - 1 ? 0.2 : 1 }} hitSlop={10}><Feather name="chevron-down" size={16} color={theme.textSub} /></TouchableOpacity>
                                   </View>
                                   <TouchableOpacity onPress={() => {
                                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                                    setConfirm({ title: tr('Delete Voice Memo'), message: tr('Permanently delete "{name}"? This cannot be undone.', { name: memo.name || tr('Voice Memo') }), label: tr('Delete'), onConfirm: () => { update({ audio: audio.filter((m) => m.id !== memo.id) }); setConfirm(null); } });
+                                    setConfirm({ title: tr('Delete Voice Memo'), message: tr('Permanently delete "{name}"? This cannot be undone.', { name: memo.name || tr('Voice Memo') }), label: tr('Delete'), onConfirm: () => { page.change({ audio: audio.filter((m) => m.id !== memo.id) }); setConfirm(null); } });
                                   }} hitSlop={10}><Feather name="trash-2" size={16} color={theme.danger} /></TouchableOpacity>
                                 </View>
                               </View>
@@ -247,13 +252,13 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
                               </TouchableOpacity>
                               {imageUris.length > 1 && (
                                 <View style={{ flexDirection: "row", justifyContent: "center", gap: 4, marginTop: 6 }}>
-                                  <TouchableOpacity disabled={idx === 0} onPress={() => { update({ imageUris: swap(imageUris, idx, idx - 1) }); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === 0 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-left')} size={12} color={theme.textSub} /></TouchableOpacity>
-                                  <TouchableOpacity disabled={idx === imageUris.length - 1} onPress={() => { update({ imageUris: swap(imageUris, idx, idx + 1) }); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === imageUris.length - 1 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-right')} size={12} color={theme.textSub} /></TouchableOpacity>
+                                  <TouchableOpacity disabled={idx === 0} onPress={() => { page.change({ imageUris: swap(imageUris, idx, idx - 1) }); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === 0 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-left')} size={12} color={theme.textSub} /></TouchableOpacity>
+                                  <TouchableOpacity disabled={idx === imageUris.length - 1} onPress={() => { page.change({ imageUris: swap(imageUris, idx, idx + 1) }); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: "center", alignItems: "center", opacity: idx === imageUris.length - 1 ? 0.2 : 1 }}><Feather name={dirIcon('chevron-right')} size={12} color={theme.textSub} /></TouchableOpacity>
                                 </View>
                               )}
                               <TouchableOpacity onPress={() => {
                                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                                setConfirm({ title: tr('Remove Image'), message: tr('Remove this image from the note?'), label: tr('Remove'), onConfirm: () => { update({ imageUris: imageUris.filter((_, i) => i !== idx) }); setConfirm(null); } });
+                                setConfirm({ title: tr('Remove Image'), message: tr('Remove this image from the note?'), label: tr('Remove'), onConfirm: () => { page.change({ imageUris: imageUris.filter((_, i) => i !== idx) }); setConfirm(null); } });
                               }} style={{ position: "absolute", top: -6, right: -6, backgroundColor: theme.surface, borderRadius: 12, padding: 4, borderWidth: 1, borderColor: theme.border }}><Feather name="x" size={12} color={theme.textMain} /></TouchableOpacity>
                             </View>
                           ))}
@@ -269,7 +274,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
                   <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12, paddingHorizontal: 24 }}>{tr('Start with a template')}</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 8 }}>
                     {TEMPLATES.map((t) => (
-                      <TouchableOpacity key={t.name} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); update({ title: t.title, content: t.content }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.bg, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
+                      <TouchableOpacity key={t.name} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); page.change({ title: t.title, content: t.content }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.bg, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
                         <Feather name={t.icon} size={14} color={theme.textSub} />
                         <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700' }}>{t.name}</Text>
                       </TouchableOpacity>
@@ -286,21 +291,28 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
               <TextInput
                 style={[s.body, { color: theme.textMain }, persianSafeInputStyle]}
                 multiline scrollEnabled={false}
-                value={content} onChangeText={(text) => update({ content: text })}
+                {...page.contentInput}
                 placeholder={tr('Start typing...')} placeholderTextColor={theme.textSub}
-                selection={forcedSelection}
-                onSelectionChange={(e) => { setSelection(e.nativeEvent.selection); setForcedSelection(undefined); }}
                 onFocus={collapseMedia}
               />
-              <View style={{ height: 80 }} />
+              <View style={{ height: 40 }} />
             </KeyboardAwareScrollView>
+            {/* Rides on the keyboard; its bottom padding is for the closed state only. */}
+            <KeyboardStickyView offset={{ opened: insets.bottom }} style={{ backgroundColor: theme.bg, paddingBottom: insets.bottom }}>
+              <EditorToolbar
+                theme={theme} color={color} onColor={(c) => set({ color: c })} onEdit={applyEdit}
+                onUndo={() => step(page.undo)} onRedo={() => step(page.redo)} canUndo={page.canUndo} canRedo={page.canRedo}
+                onPhoto={() => pickImage(false)} onCamera={() => pickImage(true)} onRecord={toggleRecord}
+                recordingSeconds={recorder.isRecording ? recorder.seconds : null} highlightUnlocked={highlightUnlocked}
+              />
+            </KeyboardStickyView>
           </SafeAreaView>
         </View>
       </KeyboardProvider>
 
       {/* Inside the editor's window, so they open above it on iOS too. */}
       <SealSheet visible={sheet === 'seal'} sealAt={sealAt} calSystem={calSystem} theme={theme} onClose={() => setSheet(null)} onPick={(ms) => { setSealAt(ms); setSheet(null); }} />
-      <MoodPicker visible={sheet === 'mood'} mood={mood} theme={theme} onClose={() => setSheet(null)} onPick={(m) => { update({ mood: m }); setSheet(null); }} />
+      <MoodPicker visible={sheet === 'mood'} mood={mood} theme={theme} onClose={() => setSheet(null)} onPick={(m) => { set({ mood: m }); setSheet(null); }} />
       <DiaryDatePicker visible={sheet === 'date'} value={entryDate ?? Date.now()} calSystem={calSystem} theme={theme} onClose={() => setSheet(null)} onPick={pickDate} />
       <PhotoViewer photos={photos} onClose={() => setPhotos(null)} />
       {confirm && <ConfirmModal {...confirm} theme={theme} onCancel={() => setConfirm(null)} />}

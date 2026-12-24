@@ -21,7 +21,9 @@ const { g2j, j2g, shamsiMonthLength } = await load('lib/shamsi.ts');
 const { compareEntries, daysAgo, daysSince, entryDateOf, entryTime, pickEntryDate, toYmd } = await load('lib/diaryDate.ts');
 const { mediaUris, unusedMedia } = await load('lib/noteMedia.ts');
 const { buildNote, emptyFields, fieldsOf } = await load('lib/noteFields.ts');
-const { toggleBlock, toggleInline } = await load('lib/markdownEdit.ts');
+const { changeEnd, record, redo, startHistory, typingGroup, undo } = await load('lib/editorHistory.ts');
+const { lineDirectionText, stripAllMarkdown } = await load('lib/notesRichText.ts');
+const { continueList, toggleBlock, toggleInline } = await load('lib/markdownEdit.ts');
 
 const failures = [];
 const check = (label, got, expected) => {
@@ -87,6 +89,47 @@ block('mixed lines all become bullets', '⟦- a\nb⟧', 'bullet', '- ⟦a\n- b�
 block('selection ending at a line break', '⟦a\n⟧b', 'bullet', '- ⟦a\n⟧b');
 block('cursor inside the marker', '-¦ a', 'bullet', '¦a');
 block('persian', 'خرید ⟦شیر⟧', 'check', '[ ] خرید ⟦شیر⟧');
+
+block('quote', 'a¦', 'quote', '> a¦');
+block('quote off', '> a¦', 'quote', 'a¦');
+block('quote to bullet', '⟦> a\n> b⟧', 'bullet', '- ⟦a\n- b⟧');
+check('quote in previews', [stripAllMarkdown('> سلام\n- a'), lineDirectionText('> سلام')], ['سلام\na', 'سلام']);
+
+// ─── Enter in a list ───
+const enter = (label, input, expected) => {
+  const [text, { start }] = at(input);
+  const edit = continueList(text, `${text.slice(0, start)}\n${text.slice(start)}`, start);
+  check(label, edit && show(edit), expected);
+};
+enter('next bullet', '- a¦', '- a\n- ¦');
+enter('ticked box continues unticked', '[x] a¦\nb', '[x] a\n[ ] ¦\nb');
+enter('splitting an item', '- ab¦cd', '- ab\n- ¦cd');
+enter('empty item ends the list', '- a\n- ¦', '- a\n¦');
+enter('empty item in the middle', '- a\n- ¦\nb', '- a\n¦\nb');
+enter('after the list ended', '- a\n¦', null);
+enter('heading does not repeat', '# a¦', null);
+enter('plain text', 'a¦', null);
+enter('at the start of an item', '¦- a', null);
+check('not an Enter', continueList('- a', '- ab', 3), null);
+
+// ─── Undo / redo ───
+const type = (history, texts, gap, from = 0) => texts.reduce((h, text, i) => record(h, text, typingGroup('content', h.present, text), from + i * gap), history);
+const quick = type(startHistory(''), ['s', 'sa', 'sal', 'sala', 'salam'], 100);
+check('one run, one undo', [undo(quick).present, redo(undo(quick)).present], ['', 'salam']);
+check('a pause starts a new step', undo(type(quick, ['salam ', 'salam d'], 100, 5000)).present, 'salam');
+check('a new line is a step', undo(type(startHistory('a'), ['ab', 'ab\n'], 10)).present, 'ab');
+check('endless typing still splits', type(startHistory(''), Array.from({ length: 200 }, (_, i) => 'x'.repeat(i + 1)), 100).past.length >= 4, true);
+check('nothing to undo or redo', [undo(startHistory('a')).present, redo(startHistory('a')).present], ['a', 'a']);
+check('typing after undo drops redo', redo(record(undo(quick), 'new', null, 9)).present, 'new');
+let many = startHistory(0);
+for (let i = 1; i <= 250; i++) many = record(many, i, null, i);
+check('100 steps', many.past.length, 100);
+let back = many;
+while (back.past.length) back = undo(back);
+let again = back;
+while (again.future.length) again = redo(again);
+check('all the way back and forth', [back.present, again.present], [150, 250]);
+check('cursor after a change', [changeEnd('buy milk', 'buy'), changeEnd('buy', 'buy milk'), changeEnd('aXc', 'abc'), changeEnd('', '')], [3, 8, 2, 0]);
 
 // ─── Toolbar: words ───
 const inline = (label, input, open, close, expected) => check(label, show(toggleInline(...at(input), open, close)), expected);

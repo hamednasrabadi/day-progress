@@ -66,7 +66,7 @@ export function stripAllMarkdown(text: string): string {
     .split('\n')
     .map(line => {
       if (line.startsWith('# ')) return line.slice(2);
-      if (line.startsWith('- ')) return line.slice(2);
+      if (line.startsWith('- ') || line.startsWith('> ')) return line.slice(2);
       if (line.startsWith('[x] ') || line.startsWith('[X] ')) return `✓ ${line.slice(4)}`;
       if (line.startsWith('[ ] ')) return `○ ${line.slice(4)}`;
       return line;
@@ -80,7 +80,7 @@ export function stripAllMarkdown(text: string): string {
  * content rather than on markup.
  *
  * 1) Strips a leading list/checkbox/heading marker ("[ ] ", "[x] ", "[X] ",
- *    "- ", "# "). CRITICAL for checked items: the "x" in "[x]" is a strong LTR
+ *    "- ", "# ", "> "). CRITICAL for checked items: the "x" in "[x]" is a strong LTR
  *    character, so without this a checked Persian line ("[x] سلام") resolves
  *    LTR while its unchecked form ("[ ] سلام") resolves RTL — the item flips
  *    alignment the instant you tick it. The renderers slice these same markers
@@ -94,6 +94,6 @@ export function stripAllMarkdown(text: string): string {
  */
 export function lineDirectionText(line: string): string {
   return line
-    .replace(/^(\[[ xX]\] |- |# )/, '')
+    .replace(/^(\[[ xX]\] |- |# |> )/, '')
     .replace(/==\{[^}]+\}/g, '==');
 }

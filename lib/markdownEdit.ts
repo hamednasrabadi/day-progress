@@ -5,14 +5,14 @@
  */
 export type Selection = { start: number; end: number };
 export type TextEdit = { text: string; selection: Selection };
-export type BlockKind = 'heading' | 'bullet' | 'check';
+export type BlockKind = 'heading' | 'bullet' | 'check' | 'quote';
 
-const PREFIX: Record<BlockKind, string> = { heading: '# ', bullet: '- ', check: '[ ] ' };
-const BLOCK = /^(?:# |- |\[[ xX]\] )/;
+const PREFIX: Record<BlockKind, string> = { heading: '# ', bullet: '- ', check: '[ ] ', quote: '> ' };
+const BLOCK = /^(?:# |- |> |\[[ xX]\] )/;
 
 const prefixOf = (line: string): string => BLOCK.exec(line)?.[0] ?? '';
 const kindOf = (prefix: string): BlockKind | null =>
-  prefix === '# ' ? 'heading' : prefix === '- ' ? 'bullet' : prefix ? 'check' : null;
+  prefix === '# ' ? 'heading' : prefix === '- ' ? 'bullet' : prefix === '> ' ? 'quote' : prefix ? 'check' : null;
 
 /** Lines touched by the selection: [first line start, last line end). */
 function lineSpan(text: string, { start, end }: Selection): [number, number] {
@@ -108,4 +108,24 @@ export function toggleInline(text: string, selection: Selection, open: string, c
     text: text.slice(0, picked.start) + out + text.slice(picked.end),
     selection: { start: start < 0 ? picked.start : start, end: start < 0 ? picked.end : end },
   };
+}
+
+/**
+ * Enter inside a list, checklist or quote starts the next item; Enter on an empty
+ * item ends the list. `before` is the text when Enter was pressed at `at`, `after`
+ * what the input made of it. Null when there is nothing to continue.
+ */
+export function continueList(before: string, after: string, at: number): TextEdit | null {
+  if (after.length !== before.length + 1 || after !== `${before.slice(0, at)}\n${before.slice(at)}`) return null;
+  const from = before.lastIndexOf('\n', at - 1) + 1;
+  const prefix = prefixOf(before.slice(from));
+  const kind = kindOf(prefix);
+  if (!kind || kind === 'heading' || at < from + prefix.length) return null;
+  const lineEnd = before.indexOf('\n', at);
+  const line = before.slice(from, lineEnd === -1 ? undefined : lineEnd);
+  if (!line.slice(prefix.length).trim()) {
+    return { text: before.slice(0, from) + before.slice(from + line.length), selection: { start: from, end: from } };
+  }
+  const cursor = at + 1 + PREFIX[kind].length;
+  return { text: `${before.slice(0, at)}\n${PREFIX[kind]}${before.slice(at)}`, selection: { start: cursor, end: cursor } };
 }

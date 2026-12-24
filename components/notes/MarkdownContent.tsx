@@ -5,6 +5,7 @@
  *
  *   "# heading"   → larger weight + size
  *   "- bullet"    → bulleted list item
+ *   "> quote"     → set off by a bar on the side its text starts
  *   "[ ] todo"    → checkbox, tappable when onToggleCheckbox is passed
  *   "[x] done"    → checked checkbox, struck through
  */
@@ -123,9 +124,10 @@ export const MarkdownContent = React.memo(function MarkdownContent({
         const isCheckbox = isChecked || line.startsWith('[ ] ');
         const isBullet = line.startsWith('- ');
         const isHeading = line.startsWith('# ');
+        const isQuote = line.startsWith('> ');
         // Judged on the words, not on markers or a highlight's colour name.
         const isLineRtl = isRtl(lineDirectionText(line));
-        const parsed = parseInline(line.slice(isCheckbox ? 4 : isBullet || isHeading ? 2 : 0), accent, theme, highlight);
+        const parsed = parseInline(line.slice(isCheckbox ? 4 : isBullet || isHeading || isQuote ? 2 : 0), accent, theme, highlight);
         // Direction is set ONCE, on the line's outer Text. Inner spans inherit it;
         // setting it per span breaks mixed-language lines.
         const baseStyle = {
@@ -154,6 +156,15 @@ export const MarkdownContent = React.memo(function MarkdownContent({
             <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: S.bulletTop }}>
               <Text style={[baseStyle, { marginHorizontal: S.gutter, fontWeight: '900' }]}>•</Text>
               <Text style={[baseStyle, { flex: 1 }]}>{parsed}</Text>
+            </View>
+          );
+        }
+        if (isQuote) {
+          // No margin between lines, so the bars of a longer quote join up.
+          return (
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), gap: 14, paddingVertical: 2 }}>
+              <View style={{ width: 3, marginVertical: -2, backgroundColor: accent, opacity: 0.6 }} />
+              <Text style={[baseStyle, { flex: 1, color: theme.textSub }]}>{parsed}</Text>
             </View>
           );
         }
