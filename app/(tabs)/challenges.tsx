@@ -190,7 +190,7 @@ const ACHIEVEMENT_DEFS: Omit<Achievement, 'unlockedAt'>[] = [
 const ACHIEVEMENT_NARRATION: Record<AchievementId, { lines: string[]; dismiss: string; tone: NarratorTone; hint: string }> = {
   cleared: { lines: [tr('You earned this.'), tr("Most people don't.")], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Unlock tab') },
   first_blood: { lines: [tr('The first one is always the hardest.'), tr('You will remember this one.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Complete first challenge') },
-  risen: { lines: [tr('You came back.'), tr("Most people don't."), tr('That is being noted.')], dismiss: tr('NOTED'), tone: 'cold', hint: tr('Complete resurrected') },
+  risen: { lines: [tr('You came back.'), tr("risen|Most people don't."), tr('That is being noted.')], dismiss: tr('NOTED'), tone: 'cold', hint: tr('Complete resurrected') },
   centurion: { lines: [tr('One hundred.'), tr('Not a coincidence you chose that number.'), tr('We both know what it means.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Target 100') },
   last_second: { lines: [tr('Some people need the wall to move.'), tr('The deadline was real.'), tr('So were you.')], dismiss: tr('CONTINUE'), tone: 'cold', hint: tr('Under 24h') },
   early_finish: { lines: [tr('That is not discipline.'), tr('That is hunger.'), tr('There is a difference.')], dismiss: tr('CONTINUE'), tone: 'clinical', hint: tr('7+ days before') },
@@ -198,7 +198,7 @@ const ACHIEVEMENT_NARRATION: Record<AchievementId, { lines: string[]; dismiss: s
   second_chance: { lines: [tr('You chose to try again.'), tr('The system noted it.'), tr("Don't waste it.")], dismiss: tr("I WON'T"), tone: 'cold', hint: tr('Resurrect') },
   recidivist: { lines: [tr('The second death is worse than the first.'), tr('You knew what this was.'), tr('You chose it anyway.')], dismiss: tr('I KNOW'), tone: 'existential', hint: tr('Die again') },
   graveyard_grows: { lines: [tr('Three now.'), tr('The pattern is yours to interpret.')], dismiss: tr('NOTED'), tone: 'clinical', hint: tr('Third burial') },
-  clean_record: { lines: [tr('The graveyard is empty.'), tr('You are in rare company.'), tr("Don't look away now.")], dismiss: tr("I WON'T"), tone: 'existential', hint: tr('Empty 30 days') },
+  clean_record: { lines: [tr('narrator|The graveyard is empty.'), tr('You are in rare company.'), tr("Don't look away now.")], dismiss: tr("I WON'T"), tone: 'existential', hint: tr('Empty 30 days') },
   insomniac: { lines: [tr('The work you do when no one is watching'), tr('is the only work that counts.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Log midnight–4am') },
   midnight_owl: { lines: [tr('Three times now.'), tr('The night knows you better than the day does.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('Log after midnight 3x') },
   obsessive: { lines: [tr('Seven consecutive days.'), tr('That is not habit.'), tr('That is identity.')], dismiss: tr('CONTINUE'), tone: 'existential', hint: tr('7 days in a row') },
@@ -4065,7 +4065,7 @@ export default function ChallengesScreen() {
                       <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', lineHeight: 16, marginBottom: 10, fontStyle: 'italic' }}>{tr('From past you to future you. Opens the moment you cross the line.')}</Text>
                       <TextInput
                         style={[styles.inputSub, { color: theme.textMain, minHeight: 96, textAlignVertical: 'top', fontStyle: 'normal' }]}
-                        placeholder={tr('What do you want to read at the finish?')}
+                        placeholder={tr('A letter to yourself, for the finish line')}
                         placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                         value={capsuleMessage}
                         onChangeText={setCapsuleMessage}

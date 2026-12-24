@@ -37,7 +37,7 @@ const PROMPTS: Record<string, string[]> = {
   cloud:        [tr('Calm. What settled you today?'), tr('What gave you a moment of quiet?'), tr('What felt steady today?')],
   'cloud-rain': [tr('A rough one. What happened?'), tr('What weighed on today?'), tr('What do you want to set down?')],
   moon:         [tr('Heavy. What’s sitting on you tonight?'), tr('What’s taking up space?'), tr('What might help, even a little?')],
-  _none:        [tr('What’s on your mind?'), tr('How was today?'), tr('Anything you want to keep from today?')],
+  _none:        [tr('What’s on your mind?'), tr('How was today?'), tr('Anything you want to keep from today?'), tr('What did you learn today?')],
 };
 
 export function MoodDiaryComposer({
