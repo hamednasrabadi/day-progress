@@ -23,7 +23,7 @@ import { PALETTE, DEFAULT_COLOR } from '../../lib/palette';
 import { ColorPicker } from '../../components/ColorPicker';
 import { playSfx } from '../../lib/sounds';
 import { useAppStore, Habit, HabitStatus, TimeBlock, Note } from '../../store/useAppStore';
-import { calculateStrengthScore, isHabitScheduledOn } from '../../lib/habitScore';
+import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
 import { LIST_SEPARATOR, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
@@ -770,11 +770,13 @@ export default function HabitsScreen() {
       if (daysActive >= 30 && score >= 80 && tryFire('identity_30', tr('Thirty days. The pattern is holding.'))) return;
     }
 
-    // Global strength 80%+ across 2+ habits
+    // Global strength 80%+ across 2+ habits. The plain mean must clear the bar too: the
+    // weighted number barely counts a new habit, so alone it wouldn't be "across the board".
     const scores = activeHabits.map(h => calculateStrengthScore(h, todayStr));
     const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-    if (avg >= 80 && activeHabits.length >= 2) {
-      tryFire('strength_global_80', tr('{avg}% across the board. That is not chance.', { avg }));
+    const overall = calculateGlobalStrength(habits, todayStr);
+    if (avg >= 80 && overall >= 80 && activeHabits.length >= 2) {
+      tryFire('strength_global_80', tr('{avg}% across the board. That is not chance.', { avg: overall }));
     }
   }, [habits, showWhisper, markWhisperSeen]));
 
@@ -980,8 +982,7 @@ export default function HabitsScreen() {
           return h.skippedDays?.includes(selectedDateStr) || h.restDays?.includes(selectedDateStr) || todayCount >= h.targetCount;
         }).length;
         
-        const blockScores = blockHabits.map((h: Habit) => calculateStrengthScore(h, selectedDateStr));
-        const blockStrength = blockScores.length > 0 ? Math.round(blockScores.reduce((a: number, b: number) => a + b, 0) / blockScores.length) : 0;
+        const blockStrength = calculateGlobalStrength(blockHabits, selectedDateStr);
         data.push({ type: 'header', id: `header-${block.id}`, block, total: blockHabits.length, completed, blockStrength });
 
         blockHabits.forEach((h: Habit) => {
@@ -1192,15 +1193,10 @@ export default function HabitsScreen() {
   }, [selectedDate, calendarType]);
 
   const globalStrength = useMemo(() => {
-    // The ONE grade number. Active (live) + kept retired (frozen) count — same
-    // set the chart modal uses — so the header score and the chart score can
-    // never disagree. Vanished retired habits are excluded ("delete from grade");
-    // archived (long-paused) is excluded until it returns.
-    const counted = habits.filter(h => h.status === 'active' || (h.status === 'retired' && !h.vanished));
-    if (counted.length === 0) return null;
-    const todayStr = getFormatDateStr();
-    const scores = counted.map(h => calculateStrengthScore(h, todayStr));
-    return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    // The ONE grade number, shared with the chart modal and the Challenges gate so
+    // they can never disagree. What counts, and how much: calculateGlobalStrength.
+    if (!habits.some(h => h.status === 'active' || (h.status === 'retired' && !h.vanished))) return null;
+    return calculateGlobalStrength(habits, getFormatDateStr());
   }, [habits]);
 
   // Track peak-ever strength for the Sovereign overreach easter egg (read in challenges.tsx).
@@ -1720,9 +1716,9 @@ export default function HabitsScreen() {
             );
           })()}
 
-          {/* RETIRE MODAL — honor a finished habit. Both choices keep its frozen
-              score in the grade; the choice is only whether to memorialize it on
-              the Retired screen ("Keep") or quietly set it down ("Vanish"). */}
+          {/* RETIRE MODAL — honor a finished habit. "Keep" freezes its score as a
+              trophy that can lift the grade but never lower it; "Vanish" drops it
+              from both the Retired screen and the grade. */}
           {retireTarget && (
             <Modal visible transparent animationType="fade" onRequestClose={() => setRetireTarget(null)}>
               <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
@@ -1761,14 +1757,11 @@ export default function HabitsScreen() {
               <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStrengthHistory(false)} />
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 28, paddingBottom: 48, paddingHorizontal: 28, minHeight: '62%', maxHeight: '88%' }}>
                 {(() => {
-                  // Mirror calculateGlobalStrength: active (live scores) + kept
-                  // retired (frozen) count toward the grade; vanished retired and
-                  // archived (long-paused) are excluded. Keeps the modal's number
-                  // consistent with the header grade chip.
+                  // Same set as calculateGlobalStrength: active + kept retired;
+                  // vanished retired and archived (long-paused) are excluded.
                   const active = habits.filter(h => h.status === 'active');
                   const retired = habits.filter(h => h.status === 'retired' && !h.vanished);
-                  const counted = [...active, ...retired];
-                  if (counted.length === 0) {
+                  if (active.length + retired.length === 0) {
                     return (
                       <View style={{ alignItems: 'center', paddingVertical: 40 }}>
                         <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '600' }}>{tr('No habits yet.')}</Text>
@@ -1783,11 +1776,7 @@ export default function HabitsScreen() {
                     const d = new Date(today);
                     d.setDate(today.getDate() - i);
                     const dStr = getFormatDateStr(d);
-                    const scores = counted
-                      .filter(h => new Date(h.createdAt) <= d)
-                      .map(h => calculateStrengthScore(h, dStr));
-                    const avg = scores.length === 0 ? 0 : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-                    points.push({ day: 29 - i, score: avg, dateStr: dStr });
+                    points.push({ day: 29 - i, score: calculateGlobalStrength(habits, dStr), dateStr: dStr });
                   }
 
                   const current = points[points.length - 1].score;
@@ -1859,7 +1848,7 @@ export default function HabitsScreen() {
                                 );
                               })}
                               {/* All retired habits collapse into ONE muted row —
-                                  their earned score still counts toward the grade,
+                                  their earned score can lift the grade (never lower it),
                                   but they're a single "done" line, not clutter. */}
                               {retired.length > 0 && (() => {
                                 const rScores = retired.map(h => calculateStrengthScore(h, getFormatDateStr()));
@@ -2415,7 +2404,7 @@ export default function HabitsScreen() {
             })()}
 
           {/* ── RETIRED (trophies) SCREEN ── kept retired habits; their frozen
-              strength still counts toward the grade. */}
+              strength can still lift the grade. */}
           {/* ── PACT SETUP MODAL (pick a habit) ── */}
           <Modal visible={showPactSetup} transparent animationType="fade" onRequestClose={() => setShowPactSetup(false)}>
             <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' }} onPress={() => setShowPactSetup(false)}>

@@ -7,11 +7,13 @@
  * habits-tab file (with its imports of every UI lib) into another tab.
  *
  * Rules per scheduled day:
- *   completion: +5  (+7.5 "comeback" only once a habit has reached 50 and then
- *               slipped back under it — a first-time climb to 50 gets the normal +5)
- *   miss:       -6, but the FIRST miss each (Sun-start) week is free — one silent
- *               grace, never stacked (an unused week doesn't bank a second).
- *   skip:       -6 always — a deliberate skip is a choice, so no grace.
+ *   completion: scaled by how often the habit is due: min(12, round(35 / days per week)).
+ *               Daily +5, 5x a week +7, 3x a week or rarer +12 — so a sparse schedule
+ *               isn't stuck climbing for months. ×1.5 "comeback" only once a habit has
+ *               reached 50 and then slipped back under it (a first climb gets no bonus).
+ *   miss/skip:  -6, but the FIRST one each (Sun-start) week is free — one grace shared by
+ *               both, never stacked (an unused week doesn't bank a second). Skipping
+ *               honestly therefore never costs more than silently ignoring the day.
  *   rest:       0 / -2 / -4 / -6 by consecutive rest days (caps at -6), and the
  *               streak RESETS each week, so the first rest of every week is free.
  *
@@ -27,13 +29,16 @@
 
 import type { Habit } from '../store/useAppStore';
 
-const STRENGTH_GAIN = 5;
-const STRENGTH_LOSS = 6; // a miss or a deliberate skip — still costs more than the +5 gain
+const WEEKLY_GAIN = 35; // a full week's worth of gain, split across the scheduled days (daily = +5)
+const MAX_GAIN = 12;    // per completion, before the comeback bonus
+const STRENGTH_LOSS = 6; // a miss or a deliberate skip beyond the weekly free one
 const COMEBACK_THRESHOLD = 50;
 const COMEBACK_MULTIPLIER = 1.5;
-// A new habit's pull on the GLOBAL average ramps 0→1 over its first this-many days,
-// so adding a habit doesn't tank your overall strength — it blends in as it matures.
-const MATURITY_RAMP_DAYS = 14;
+// A new habit's pull on the GLOBAL average ramps 0→1 until a flawless run could have
+// brought it to this score: two weeks for anything due 3+ days a week, three for twice
+// a week, six for once a week. Adding a habit doesn't tank your overall strength.
+const MATURE_SCORE = 70;
+const MATURITY_RAMP_DAYS = 14; // the same ramp in calendar days (daily: 14 × 5 = 70)
 const REST_PENALTY_BY_STREAK = [0, 0, -2, -4, -6]; // consecutive rest streak; caps at -6 (≈ a miss), and resets weekly
 const JS_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -63,6 +68,24 @@ export function isHabitScheduledOn(habit: Habit, dateStr: string): boolean {
   const dayName = JS_DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   return (habit.frequency?.length ?? 0) === 0 || !!habit.frequency?.includes(dayName);
 }
+
+/** Points for one completed day, scaled by how many days a week the habit is due. */
+export function gainPerCompletion(habit: Habit): number {
+  const daysPerWeek = habit.scheduleType === 'interval'
+    ? 7 / (habit.intervalDays || 1)
+    : (habit.frequency?.length ?? 0) === 0 ? 7 : new Set(habit.frequency).size;
+  return Math.min(MAX_GAIN, Math.round(WEEKLY_GAIN / daysPerWeek));
+}
+
+// Built by hand, not toISOString(): that throws on a corrupt createdAt, which would blank
+// the whole tab. This yields a string that simply matches nothing.
+const utcToDateStr = (t: number) => {
+  const d = new Date(t);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+};
+
+const isPausedOn = (habit: Habit, dateStr: string) =>
+  !!habit.pausedRanges?.some(r => dateStr >= r.from && (!r.to || dateStr < r.to));
 
 export function calculateStrengthScore(habit: Habit, referenceDate: string): number {
   // Retired habits freeze at retirement — no penalties (or anything) accrue
@@ -105,11 +128,11 @@ export function calculateStrengthScore(habit: Habit, referenceDate: string): num
   // (Sunday-start) week. weekKey = -1 forces a reset on the first day walked.
   let weekKey = -1;
   let graceUsedThisWeek = false;
-  const paused = habit.pausedRanges;
+  const baseGain = gainPerCompletion(habit);
 
   for (let t = walkStartUTC; t <= refUTC; t += 86400000) {
     const d = new Date(t);
-    const dStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    const dStr = utcToDateStr(t);
 
     // Week boundary (Sunday start): reset the weekly grace AND the rest streak, so the
     // first miss and the first rest of every week are free. `dayWeekKey` is the day
@@ -123,7 +146,7 @@ export function calculateStrengthScore(habit: Habit, referenceDate: string): num
 
     // Long-pause (archived) windows are skipped entirely — no penalty, no gain.
     // The score freezes across the pause and resumes where it left off.
-    if (paused && paused.some(r => dStr >= r.from && (!r.to || dStr < r.to))) {
+    if (isPausedOn(habit, dStr)) {
       restStreak = 0;
       continue;
     }
@@ -140,18 +163,14 @@ export function calculateStrengthScore(habit: Habit, referenceDate: string): num
 
     if (!isHabitScheduledOn(habit, dStr)) continue;
 
-    if (habit.skippedDays?.includes(dStr)) {
-      // A deliberate skip always costs — no grace.
-      score -= STRENGTH_LOSS;
-    } else if ((dateCounts[dStr] || 0) >= habit.targetCount) {
+    const skipped = !!habit.skippedDays?.includes(dStr);
+    if (!skipped && (dateCounts[dStr] || 0) >= habit.targetCount) {
       // Bonus only for an established habit clawing back (hasReached50) — a first-time
       // climb to 50 earns the normal gain, no head start.
-      const gain = (score < COMEBACK_THRESHOLD && hasReached50) ? STRENGTH_GAIN * COMEBACK_MULTIPLIER : STRENGTH_GAIN;
-      score += gain;
+      score += (score < COMEBACK_THRESHOLD && hasReached50) ? baseGain * COMEBACK_MULTIPLIER : baseGain;
     } else {
-      if (dStr === referenceDate) continue; // today still pending — never judged
-      // A genuine miss: the first each week is free (silent grace, never stacked),
-      // the rest cost a full loss.
+      if (!skipped && dStr === referenceDate) continue; // today still pending — never judged
+      // The first miss OR skip each week is free (never stacked), the rest cost a full loss.
       if (!graceUsedThisWeek) {
         graceUsedThisWeek = true;
       } else {
@@ -196,45 +215,72 @@ export function isDayConquered(habits: Habit[], dateStr: string): boolean {
   });
 }
 
+const createdDateStr = (habit: Habit) => {
+  const c = new Date(habit.createdAt);
+  return utcToDateStr(Date.UTC(c.getFullYear(), c.getMonth(), c.getDate()));
+};
+
 /**
- * Maturity weight (0..1) of a habit's pull on the GLOBAL average. Active habits ramp
- * from 0 to full over their first MATURITY_RAMP_DAYS of calendar life, so a freshly
- * created habit barely counts — adding one no longer tanks your strength; it blends in
- * as it matures. Kept retired habits are trophies earned over time, so they count fully.
+ * Maturity weight (0..1) of an active habit's pull on the GLOBAL average. It grows with
+ * the days the habit was actually DUE before `referenceDate` — not with calendar age
+ * alone (a once-a-week habit has only had two chances after 14 days), and not with
+ * completions (or ignoring a habit would hide it from the average). Paused days don't count.
  */
 function habitMaturityWeight(habit: Habit, referenceDate: string): number {
-  if (habit.status === 'retired') return 1;
-  const created = new Date(habit.createdAt);
-  const createdStr = `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`;
-  const age = diffInDays(createdStr, referenceDate);
-  if (age <= 0) return 0;
-  return Math.min(1, age / MATURITY_RAMP_DAYS);
+  const step = gainPerCompletion(habit) / MATURE_SCORE;
+  const baseline = habit.scoreBaseline;
+  const endUTC = Date.parse(referenceDate); // exclusive: today is still in progress
+  let weight = 0;
+  for (let t = Date.parse(createdDateStr(habit)); t < endUTC && weight < 1; t += 86400000) {
+    const dStr = utcToDateStr(t);
+    if (isPausedOn(habit, dStr)) continue;
+    // Days up to a schedule edit were lived under the old schedule, which isn't stored —
+    // count them by the calendar, so an edit can't turn a mature habit back into a new one.
+    if (baseline && dStr <= baseline.date) weight += 1 / MATURITY_RAMP_DAYS;
+    else if (isHabitScheduledOn(habit, dStr)) weight += step;
+  }
+  return Math.min(1, weight);
 }
 
 /**
- * Global strength — maturity-WEIGHTED average of `calculateStrengthScore` across all
- * counted habits as of `referenceDate`. The weighting (above) means a new habit doesn't
- * drag the score down on day one; it joins gradually as it ages. 0 when none counted.
+ * Global strength (0-100) as of `referenceDate` — the ONE way habit scores are averaged
+ * (Habits header, its 30-day chart, time-block headers, the Challenges unlock gate).
+ *
+ *  - Active habits: average weighted by maturity (above), so a new habit joins gradually.
+ *  - Kept retired habits: frozen trophies at full weight, counted only while they LIFT the
+ *    result. Strongest first, stopping at the first that wouldn't, so none can lower it.
+ *  - Archived and vanished-retired habits, and habits not created yet: not counted.
+ *
+ * 0 when nothing counts.
  */
 export function calculateGlobalStrength(habits: Habit[], referenceDate: string): number {
-  // Active habits (live scores) AND kept retired habits (frozen trophies) count
-  // — the grade respects effort that's done, not just effort ongoing. VANISHED
-  // retired habits are excluded: vanish is the "delete from the grade" option
-  // for a habit you've dropped. Archived (long-paused) habits are excluded too.
-  const counted = habits.filter(h => h.status === 'active' || (h.status === 'retired' && !h.vanished));
-  if (counted.length === 0) return 0;
+  const existing = habits.filter(h => createdDateStr(h) <= referenceDate);
+  const active = existing.filter(h => h.status === 'active');
+  const trophies = existing
+    .filter(h => h.status === 'retired' && !h.vanished)
+    .map(h => calculateStrengthScore(h, referenceDate))
+    .sort((a, b) => b - a);
+
   let weightedSum = 0;
   let weightTotal = 0;
   let plainSum = 0;
-  for (const h of counted) {
+  for (const h of active) {
     const score = calculateStrengthScore(h, referenceDate);
     const weight = habitMaturityWeight(h, referenceDate);
     weightedSum += score * weight;
     weightTotal += weight;
     plainSum += score;
   }
-  // Everything counted is brand-new (all weight 0) — e.g. a first-day user whose habits
-  // were all created today. Fall back to the plain mean so the score still shows.
-  if (weightTotal === 0) return Math.round(plainSum / counted.length);
+  // Every active habit is brand-new (all weight 0) — e.g. a first-day user. Use the plain
+  // mean so the score still shows; a trophy can only raise it.
+  if (weightTotal === 0) {
+    const plainMean = active.length ? plainSum / active.length : 0;
+    return Math.round(Math.max(plainMean, trophies[0] ?? 0));
+  }
+  for (const score of trophies) {
+    if (score <= weightedSum / weightTotal) break;
+    weightedSum += score;
+    weightTotal += 1;
+  }
   return Math.round(weightedSum / weightTotal);
 }

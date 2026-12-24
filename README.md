@@ -31,10 +31,11 @@ The anchor of the app, built around a **Strength Score** - a single 0-100 number
 
 | Event | Effect |
 |---|---|
-| Completion | **+5** (or **+7.5** comeback rate - only for a habit that has reached 50 and slipped back under) |
-| Miss | **−6**, but the first miss each week is silently forgiven |
-| Skip (deliberate) | **−6**, no weekly grace - a skip is a choice |
+| Completion | **+5** for a daily habit, scaled up for sparser schedules: `min(12, round(35 / scheduled days per week))`. **×1.5** comeback rate only for a habit that has reached 50 and slipped back under |
+| Miss or deliberate skip | **−6**, but the first one each week is free (one shared allowance) |
 | Rest days in a row | 0 → −2 → −4 → **−6** (caps at a miss's cost; the rest-streak resets weekly, so the first rest of every week is free) |
+
+The overall score is an average weighted by maturity: a new habit joins gradually, a kept retired habit can raise the total but never lower it, and archived habits are left out.
 
 Plus:
 - **Daily target** - quantitative or duration-based completion threshold per habit.

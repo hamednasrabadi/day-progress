@@ -86,7 +86,7 @@ export type Habit = {
   // score at the moment of retirement (no penalties accrue afterward). vanished
   // hides the trophy from the Retired screen AND drops it from the grade — the
   // "delete from my record" option for a habit you've dropped. A kept
-  // (non-vanished) retired habit stays in the grade as an earned trophy.
+  // (non-vanished) retired habit is an earned trophy: it can lift the grade, never lower it.
   retiredAt?: string;
   vanished?: boolean;
   // Long-pause (archive) windows. Each [from, to) range is a stretch the habit
