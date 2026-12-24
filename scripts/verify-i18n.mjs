@@ -1,6 +1,7 @@
 /**
  * i18n check (npm run verify): every tr('…') in the code has a Persian entry,
- * placeholders match, and lib/i18n/fa.ts carries nothing the code no longer uses.
+ * placeholders match, no screen label skips tr(), and lib/i18n/fa.ts carries
+ * nothing the code no longer uses.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,6 +24,10 @@ const DYNAMIC = [
   'trash', 'archived', 'projects', 'capsules', 'weekly review',
 ];
 
+// Proper names that stay as they are in Persian.
+const NAMES = ['English', 'فارسی', 'Samaritans', 'Befrienders Worldwide', 'AASRA'];
+const raw = [];
+
 const used = new Map(DYNAMIC.map((k) => [k, 'stored key']));
 for (const file of files) {
   const sf = ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -33,13 +38,19 @@ for (const file of files) {
   };
   const visit = (node) => {
     if (ts.isCallExpression(node) && node.expression.getText(sf) === 'tr') keys(node.arguments[0]);
+    // Screens only: a label or a line of JSX text written without tr().
+    const text = ts.isJsxText(node) ? node.text.trim().replace(/&\w+;/g, '')
+      : ts.isPropertyAssignment(node) && node.name.getText(sf) === 'label' && ts.isStringLiteralLike(node.initializer) ? node.initializer.text : '';
+    if (/^(app|components)/.test(file) && /[A-Za-z]{2}/.test(text) && !NAMES.includes(text)) {
+      raw.push(`not in tr()  ${JSON.stringify(text)}  (${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1})`);
+    }
     ts.forEachChild(node, visit);
   };
   visit(sf);
 }
 
 const names = (s) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join(' ');
-const problems = [];
+const problems = [...raw];
 for (const [key, where] of used) {
   if (!(key in fa)) problems.push(`missing   ${JSON.stringify(key)}  (${where})`);
   else if (names(key) !== names(fa[key])) problems.push(`placeholders differ  ${JSON.stringify(key)}  (${where})`);

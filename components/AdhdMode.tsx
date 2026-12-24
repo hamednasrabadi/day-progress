@@ -13,7 +13,8 @@
  * advancement never depends on the parent re-deriving the pool in time.
  */
 import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, TouchableOpacity, View } from 'react-native';
+import { Text, uiFont } from '../lib/typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
@@ -142,10 +143,10 @@ function AdhdSendoff({ items, full, onClose }: { items: AdhdItem[]; full: boolea
   return (
     <View style={VOID}><SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 36, paddingVertical: 48 }}>
-        <Animated.Text entering={FadeIn.duration(500)} style={{ color: '#FFF', fontSize: 40, fontWeight: '900', letterSpacing: -1.5, textAlign: 'center' }}>
+        <Animated.Text entering={FadeIn.duration(500)} style={{ ...uiFont, color: '#FFF', fontSize: 40, fontWeight: '900', letterSpacing: -1.5, textAlign: 'center' }}>
           {full ? tr('All clear.') : tr('{n} cleared.', { n })}
         </Animated.Text>
-        <Animated.Text entering={FadeIn.duration(500).delay(140)} style={{ color: '#888', fontSize: 15, fontWeight: '600', textAlign: 'center', marginTop: 10 }}>
+        <Animated.Text entering={FadeIn.duration(500).delay(140)} style={{ ...uiFont, color: '#888', fontSize: 15, fontWeight: '600', textAlign: 'center', marginTop: 10 }}>
           {full ? tr('Nothing left. Take a breath.') : tr("That's {n} you won't carry into tomorrow.", { n })}
         </Animated.Text>
         <View style={{ marginTop: 36, gap: 12 }}>

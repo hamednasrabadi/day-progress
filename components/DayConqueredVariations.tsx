@@ -10,7 +10,8 @@
  */
 
 import React, { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../lib/typography';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay,
   Easing, runOnJS, cancelAnimation,

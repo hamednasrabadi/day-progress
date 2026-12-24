@@ -28,7 +28,7 @@ import * as Sharing from 'expo-sharing';
 import JSZip from 'jszip';
 import type { Note } from '../store/useAppStore';
 import { isStillSealed } from './capsule';
-import { tr } from './i18n';
+import { errorText, tr } from './i18n';
 
 function pad(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -218,7 +218,7 @@ export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'a
     });
     return { ok: true };
   } catch (e: any) {
-    return { ok: false, reason: e?.message ?? tr('Export failed.') };
+    return { ok: false, reason: errorText(e, tr('Export failed.')) };
   }
 }
 

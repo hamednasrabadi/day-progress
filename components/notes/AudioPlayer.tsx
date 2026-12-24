@@ -7,7 +7,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
+import { Text } from '../../lib/typography';
 import { Audio } from 'expo-av';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';

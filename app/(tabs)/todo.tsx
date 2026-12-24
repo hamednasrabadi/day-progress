@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, Modal, TextInput, ScrollView,
+  StyleSheet, View, TouchableOpacity, Modal, ScrollView,
   Platform, Switch, LayoutAnimation, UIManager, Animated as RNAnimated,
   Easing as RNEasing, LogBox, BackHandler, Keyboard, Pressable, useWindowDimensions
 } from 'react-native';
+import { Text, TextInput, uiFont } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -2244,7 +2245,7 @@ export default function TodoScreen() {
               <View style={{ paddingHorizontal: 20, paddingTop: 18 }}>
                 {/* Name first (most important). Colors below. Whitespace absorbs the keyboard — sheet itself stays locked by topInset. */}
                 <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('NAME')}</Text>
-                <BottomSheetTextInput style={[{ backgroundColor: theme.surface, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, fontSize: 15, fontWeight: '700', marginBottom: 20, borderWidth: 1, borderColor: theme.border }, persianSafeInputStyle, rtlInputStyle(newProjName)]} placeholder={tr('Project name...')} placeholderTextColor={theme.textSub} value={newProjName} onChangeText={setNewProjName} />
+                <BottomSheetTextInput style={[uiFont, { backgroundColor: theme.surface, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, fontSize: 15, fontWeight: '700', marginBottom: 20, borderWidth: 1, borderColor: theme.border }, persianSafeInputStyle, rtlInputStyle(newProjName)]} placeholder={tr('Project name...')} placeholderTextColor={theme.textSub} value={newProjName} onChangeText={setNewProjName} />
                 <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 10 }}>{tr('COLOR')}</Text>
                 <ColorPicker colors={PROJECT_PALETTE} value={newProjColor} onChange={setNewProjColor} rows={1} ringColor={theme.textMain} borderColor={theme.border} />
               </View>

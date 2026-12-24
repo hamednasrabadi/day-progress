@@ -112,6 +112,7 @@ A few things worth pointing out for anyone reviewing the code:
 - **Data-driven progressive unlock.** Feature gating is computed from store counters (`lib/unlocks.ts`), not branched per-screen, so adding a gate is a config change.
 - **Comments document non-obvious choices.** Why `KeyboardAvoidingView` from `react-native-keyboard-controller` instead of the built-in? There's a comment explaining the double-lift bug that decision avoids.
 - **English and Persian UI, switchable in Settings.** `lib/i18n` is a small dependency-free module: the English text is the key (`tr('Close the week')`), Persian lives in `lib/i18n/fa.ts`, and `npm run verify` fails on a missing or unused string. Switching language flips the native layout direction and restarts the JS bundle, so every screen mirrors; a running Deep Work timer carries on. Digits, dates and progress bars follow the language.
+- **Persian has its own font.** `lib/typography.tsx` draws the Persian UI in Dawn Sans (Rubik letters, Estedad digits, seven weights, `assets/fonts`), embedded natively by the `expo-font` plugin. English keeps the system font. Import `Text` and `TextInput` from there; lint fails otherwise.
 - **Persian / RTL is first-class**, not bolted on. `lib/rtl.ts` provides direction detection and styling helpers used across every tab. Lines auto-detect their direction so mixed-language notes work correctly.
 - **Calendar abstraction** - the entire app stores dates as ISO strings but UI accepts both Gregorian and Shamsi (Persian) calendar systems via a `CalendarSystem` type used throughout the store.
 
@@ -173,6 +174,7 @@ day-progress/
 │   ├── notesRichText.ts             # markdown stripping, line-direction
 │   ├── i18n/                        # tr(), Persian strings, dates, language switch
 │   ├── rtl.ts                       # RTL detection + style helpers
+│   ├── typography.tsx               # Text / TextInput and the Persian font (Dawn Sans)
 │   ├── sanitize.ts                  # input sanitation
 │   ├── notifChannels.ts             # Android notification channel IDs
 │   └── timelineTheme.ts             # 3-mode color system (getTheme)

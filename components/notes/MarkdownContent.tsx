@@ -18,7 +18,8 @@
  */
 
 import React from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { Text } from '../../lib/typography';
 import { Feather } from '@expo/vector-icons';
 import { HIGHLIGHT_ALPHA, resolveHighlightColor, lineDirectionText } from '../../lib/notesRichText';
 import { isRtl, rowFor, textAlignFor } from '../../lib/rtl';

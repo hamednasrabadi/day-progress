@@ -14,7 +14,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, AppStateStatus, Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { AppState, AppStateStatus, Modal, View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from '../lib/typography';
 import { Stack } from 'expo-router';
 import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';

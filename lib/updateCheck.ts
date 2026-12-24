@@ -8,10 +8,11 @@
  * we stay silent — never an error in the user's face.
  *
  * Shipping a new-version notice = editing the manifest (bump `latest`, commit,
- * push). `min` lets a critical release force the update (blocks below it).
+ * push). `notesFa` is the Persian version of `notes`. `min` lets a critical release force the update (blocks below it).
  */
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { IS_FA } from './i18n';
 
 // PUBLIC raw URL of the manifest — must be fetchable without auth, so the file
 // has to live in a PUBLIC repo (or a public gist / GitHub Pages). To move it
@@ -23,7 +24,7 @@ const TIMEOUT_MS = 6000;
 
 export const CURRENT_VERSION: string = Constants.expoConfig?.version ?? '0.0.0';
 
-export type UpdateManifest = { latest: string; min?: string; notes?: string; url?: string };
+export type UpdateManifest = { latest: string; min?: string; notes?: string; notesFa?: string; url?: string };
 export type UpdateStatus = { current: string; latest: string; mandatory: boolean; notes?: string; url?: string };
 
 // Numeric dotted-version compare: 1 if a is newer than b, -1 if older, 0 equal.
@@ -55,7 +56,7 @@ export async function checkForUpdate(): Promise<UpdateStatus | null> {
     if (!m || typeof m.latest !== 'string') return null;
     if (!isNewer(m.latest, CURRENT_VERSION)) return null;
     const mandatory = typeof m.min === 'string' && compare(CURRENT_VERSION, m.min) < 0;
-    return { current: CURRENT_VERSION, latest: m.latest, mandatory, notes: m.notes, url: m.url };
+    return { current: CURRENT_VERSION, latest: m.latest, mandatory, notes: (IS_FA && m.notesFa) || m.notes, url: m.url };
   } catch {
     return null;
   }

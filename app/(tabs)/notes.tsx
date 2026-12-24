@@ -32,12 +32,11 @@ import {
   Share,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   TouchableOpacity,
   UIManager,
   View,
 } from "react-native";
+import { Text, TextInput } from "../../lib/typography";
 import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
 import ImageViewer from "react-native-image-zoom-viewer";
 import Animated, { FadeInDown, FadeIn } from "react-native-reanimated";
@@ -50,7 +49,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
 import { AudioMemo, CalendarSystem, Note, NoteSnapshot, NoteStatus, useAppStore } from "../../store/useAppStore";
-import { num, tr } from '../../lib/i18n';
+import { num, ratio, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, clockTime, dayMonth, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -219,11 +218,11 @@ const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('De
 // by. Coloring uses the same alpha treatment as the highlight palette so
 // they feel native to the rest of the app.
 const MOOD_OPTIONS: { id: string; label: string; icon: string; color: string }[] = [
-  { id: 'heart',       label: 'Loved',  icon: 'heart',          color: '#F472B6' },
-  { id: 'sun',         label: 'Bright', icon: 'sun',            color: '#FACC15' },
-  { id: 'cloud',       label: 'Calm',   icon: 'cloud',          color: '#60A5FA' },
-  { id: 'cloud-rain',  label: 'Rough',  icon: 'cloud-rain',     color: '#94A3B8' },
-  { id: 'moon',        label: 'Heavy',  icon: 'moon',           color: '#A78BFA' },
+  { id: 'heart',       label: tr('Loved'),  icon: 'heart',          color: '#F472B6' },
+  { id: 'sun',         label: tr('Bright'), icon: 'sun',            color: '#FACC15' },
+  { id: 'cloud',       label: tr('Calm'),   icon: 'cloud',          color: '#60A5FA' },
+  { id: 'cloud-rain',  label: tr('Rough'),  icon: 'cloud-rain',     color: '#94A3B8' },
+  { id: 'moon',        label: tr('Heavy'),  icon: 'moon',           color: '#A78BFA' },
 ];
 const MOOD_BY_ID: Record<string, typeof MOOD_OPTIONS[number]> = MOOD_OPTIONS.reduce(
   (acc, m) => { acc[m.id] = m; return acc; },
@@ -1666,7 +1665,11 @@ export default function NotesScreen() {
 
           <Modal visible={!!viewingImages} transparent={true} animationType="fade" onRequestClose={() => setViewingImages(null)}>
             {viewingImages && (
-              <ImageViewer imageUrls={viewingImages.uris.map((uri) => ({ url: uri }))} index={viewingImages.index} enableSwipeDown={true} onSwipeDown={() => setViewingImages(null)}
+              <ImageViewer imageUrls={viewingImages.uris.map((uri) => ({ url: uri }))} index={viewingImages.index} enableSwipeDown={true}
+                // The library's own long-press menu is English only and its "save" calls an API React Native removed.
+                saveToLocalByLongPress={false}
+                renderIndicator={(i, total) => <Text pointerEvents="none" style={{ position: "absolute", top: 38, left: 0, right: 0, zIndex: 13, textAlign: "center", color: "#FFF", fontSize: 16 }}>{ratio(i ?? 1, total ?? 1)}</Text>}
+                onSwipeDown={() => setViewingImages(null)}
                 renderHeader={() => ( <TouchableOpacity style={{ position: "absolute", top: 50, right: 20, zIndex: 10, padding: 15, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 100 }} onPress={() => setViewingImages(null)}><Feather name="x" size={24} color="#FFF" /></TouchableOpacity> )}
               />
             )}

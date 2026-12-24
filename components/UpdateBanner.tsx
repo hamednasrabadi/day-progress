@@ -6,7 +6,8 @@
  * critical releases. Renders nothing when up to date, offline, or blocked.
  */
 import React, { useEffect, useState, useCallback } from 'react';
-import { Modal, View, Text, TouchableOpacity, Linking } from 'react-native';
+import { Modal, View, TouchableOpacity, Linking } from 'react-native';
+import { Text } from '../lib/typography';
 import { Feather } from '@expo/vector-icons';
 import { type Theme, hexToRgba } from '../lib/timelineTheme';
 import { checkForUpdate, getDismissedVersion, setDismissedVersion, type UpdateStatus } from '../lib/updateCheck';

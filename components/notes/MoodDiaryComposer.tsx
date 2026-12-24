@@ -17,15 +17,14 @@
  * 4.5:1 contrast on the warm surface (light + dark variants).
  */
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
+import { SERIF, Text, TextInput } from '../../lib/typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { persianSafeInputStyle } from '../../lib/rtl';
 import { tr } from '../../lib/i18n';
-
-const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }) as string;
 
 type Mood = { id: string; label: string; icon: string; color: string };
 export type MoodComposerSubmit = { mood: string | null; content: string };

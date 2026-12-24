@@ -14,7 +14,8 @@
  */
 
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
+import { Text } from '../lib/typography';
 import * as Haptics from 'expo-haptics';
 import type { Theme } from '../lib/timelineTheme';
 import { hexToRgba } from '../lib/timelineTheme';

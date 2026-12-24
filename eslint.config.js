@@ -7,4 +7,13 @@ module.exports = defineConfig([
   {
     ignores: ['dist/*'],
   },
+  {
+    // The Persian UI font is applied by these two wrappers.
+    files: ['app/**/*.tsx', 'components/**/*.tsx'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'react-native', importNames: ['Text', 'TextInput'], message: "Import it from lib/typography, which sets the Persian font." }],
+      }],
+    },
+  },
 ]);

@@ -9,7 +9,8 @@
  */
 
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
+import { Text } from '../lib/typography';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { num } from '../lib/i18n';

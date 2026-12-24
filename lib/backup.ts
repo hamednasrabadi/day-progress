@@ -27,7 +27,7 @@ import JSZip from 'jszip';
 import { Platform } from 'react-native';
 import { useAppStore } from '../store/useAppStore';
 import { sanitizeStateSlice } from './sanitize';
-import { tr } from './i18n';
+import { errorText, tr } from './i18n';
 
 // Bump this whenever the schema shape changes in a way that needs migration.
 //   v1: original — single `notes` array, included diaryEntries + preferences.
@@ -402,7 +402,7 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
     }
     return { ok: true, path };
   } catch (err: any) {
-    return { ok: false, reason: err?.message || tr('Export failed.') };
+    return { ok: false, reason: errorText(err, tr('Export failed.')) };
   }
 }
 
@@ -468,7 +468,7 @@ export async function pickAndReadBackup(): Promise<
     if (!res.ok) return res;
     return { ok: true, payload: res.payload, envelope: res.envelope };
   } catch (err: any) {
-    return { ok: false, reason: err?.message || tr('Import failed.') };
+    return { ok: false, reason: errorText(err, tr('Import failed.')) };
   }
 }
 

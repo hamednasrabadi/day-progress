@@ -25,7 +25,8 @@
  */
 
 import React, { forwardRef, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, LayoutAnimation } from 'react-native';
+import { View, TouchableOpacity, LayoutAnimation } from 'react-native';
+import { Text } from '../../lib/typography';
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { BottomSheetModal, BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { Feather } from '@expo/vector-icons';

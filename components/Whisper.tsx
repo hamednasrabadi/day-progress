@@ -14,7 +14,8 @@
  * which falls back to the plain message. Mounted once, globally, in app/_layout.
  */
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../lib/typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';

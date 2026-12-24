@@ -6,10 +6,11 @@ import { getTheme } from '../../lib/timelineTheme';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import {
-  StyleSheet, Text, View, ScrollView, TouchableOpacity, Pressable, Dimensions,
-  Platform, Modal, TextInput, Animated, Easing, Keyboard,
+  StyleSheet, View, ScrollView, TouchableOpacity, Pressable, Dimensions,
+  Platform, Modal, Animated, Easing, Keyboard,
   StatusBar, TouchableWithoutFeedback, LayoutAnimation, UIManager, BackHandler, Switch
 } from 'react-native';
+import { MONO, NativeTextInput, Text, TextInput, uiFont } from '../../lib/typography';
 import { GestureHandlerRootView, ScrollView as GHScrollView, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import {
   BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop,
@@ -747,7 +748,7 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
             {done ? <Feather name="check" size={26} color={c.color} /> : (
               <View style={{ alignItems: 'flex-end' }}>
                 <ReanimatedTextInput editable={false} pointerEvents="none" underlineColorAndroid="transparent" animatedProps={pctProps}
-                  style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -1, padding: 0, margin: 0, minWidth: 72, textAlign: IS_RTL ? 'left' : 'right' }} />
+                  style={{ ...uiFont, color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -1, padding: 0, margin: 0, minWidth: 72, textAlign: IS_RTL ? 'left' : 'right' }} />
                 <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{ratio(c.current, c.target)}</Text>
               </View>
             )}
@@ -772,7 +773,6 @@ const CompletionBurst = ({ color, visible }: { color: string; visible: boolean }
 // symbol or the dismiss button — which is what keeps it smooth. Still holds on
 // punctuation (the delivery), monospace, no cursor, and runs faster than the
 // original (it dragged). Reuses the tone constants the "reframed" build left.
-const MONO = Platform.OS === 'ios' ? 'Courier New' : 'monospace';
 const NARRATOR_LINE_STYLE = { fontFamily: MONO, fontSize: 15, lineHeight: 27, letterSpacing: 0.2, textAlign: 'center' as const, marginBottom: 7 };
 
 const NarratorText = React.memo(function NarratorText({ lines, charMs, linePause, color, onDone }: { lines: string[]; charMs: number; linePause: number; color: string; onDone: () => void }) {
@@ -1912,7 +1912,7 @@ const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkInco
 // by 2+ units. A shared value mutated synchronously on each tap snaps
 // the visual immediately and the store update can sync at its own pace.
 const ReanimatedCircle = Reanimated.createAnimatedComponent(Circle);
-const ReanimatedTextInput = Reanimated.createAnimatedComponent(TextInput);
+const ReanimatedTextInput = Reanimated.createAnimatedComponent(NativeTextInput);
 
 // ─── DETAIL VIEW SUB-COMPONENTS (memoized) ─────────────────────────────
 // Extracted so the heavy static sections (30-day strip, milestones list,
@@ -2472,7 +2472,7 @@ const ChallengeDetailView = ({
                         editable={false}
                         defaultValue={num(percent)}
                         animatedProps={percentAnimProps}
-                        style={{ color: theme.textMain, fontSize: 36, fontWeight: '800', letterSpacing: -1.5, padding: 0, textAlign: 'center', minWidth: 60 }}
+                        style={{ ...uiFont, color: theme.textMain, fontSize: 36, fontWeight: '800', letterSpacing: -1.5, padding: 0, textAlign: 'center', minWidth: 60 }}
                       />
                       <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{IS_FA ? '٪' : '%'}</Text>
                     </View>
@@ -2481,7 +2481,7 @@ const ChallengeDetailView = ({
                         editable={false}
                         defaultValue={num(challenge.current)}
                         animatedProps={countAnimProps}
-                        style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', padding: 0, textAlign: 'center', minWidth: 24 }}
+                        style={{ ...uiFont, color: theme.textSub, fontSize: 11, fontWeight: '600', padding: 0, textAlign: 'center', minWidth: 24 }}
                       />
                       <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>{IS_FA ? ` از ${num(challenge.target)}` : ` / ${challenge.target}`}</Text>
                     </View>

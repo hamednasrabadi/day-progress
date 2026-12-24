@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, Modal, Animated as RNAnimated, BackHandler, TextInput, AppState } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, Modal, Animated as RNAnimated, BackHandler, AppState } from 'react-native';
+import { Text, TextInput } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IntentPanel } from '../../components/IntentPanel';
 import { DayRatingCheckIn } from '../../components/DayRatingCheckIn';

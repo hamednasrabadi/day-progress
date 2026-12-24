@@ -10,7 +10,8 @@
  * Copy + timing live at the top of this file.
  */
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Text, View, Modal, StatusBar } from 'react-native';
+import { Animated, Easing, View, Modal, StatusBar } from 'react-native';
+import { Text } from '../lib/typography';
 import { Feather } from '@expo/vector-icons';
 import { tr } from '../lib/i18n';
 

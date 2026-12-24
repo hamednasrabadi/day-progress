@@ -64,6 +64,16 @@ export function tr(key: string, params?: TrParams): string {
   });
 }
 
+/**
+ * A caught error as a sentence. System messages are always English, so Persian
+ * leads with its own sentence and keeps the original after it for bug reports.
+ */
+export function errorText(error: any, fallback: string): string {
+  const detail: string = error?.message || '';
+  if (!IS_FA) return detail || fallback;
+  return detail ? `${fallback} (\u2066${detail}\u2069)` : fallback;
+}
+
 // ─── NUMBERS ───
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 

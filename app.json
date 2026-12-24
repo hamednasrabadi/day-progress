@@ -58,6 +58,38 @@
           ]
         }
       ],
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Dawn Sans",
+                "fontDefinitions": [
+                  { "path": "./assets/fonts/DawnSans-Light.ttf", "weight": 300 },
+                  { "path": "./assets/fonts/DawnSans-Regular.ttf", "weight": 400 },
+                  { "path": "./assets/fonts/DawnSans-Medium.ttf", "weight": 500 },
+                  { "path": "./assets/fonts/DawnSans-SemiBold.ttf", "weight": 600 },
+                  { "path": "./assets/fonts/DawnSans-Bold.ttf", "weight": 700 },
+                  { "path": "./assets/fonts/DawnSans-ExtraBold.ttf", "weight": 800 },
+                  { "path": "./assets/fonts/DawnSans-Black.ttf", "weight": 900 }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "./assets/fonts/DawnSans-Light.ttf",
+              "./assets/fonts/DawnSans-Regular.ttf",
+              "./assets/fonts/DawnSans-Medium.ttf",
+              "./assets/fonts/DawnSans-SemiBold.ttf",
+              "./assets/fonts/DawnSans-Bold.ttf",
+              "./assets/fonts/DawnSans-ExtraBold.ttf",
+              "./assets/fonts/DawnSans-Black.ttf"
+            ]
+          }
+        }
+      ],
       "expo-av",
       [
         "expo-splash-screen",

@@ -32,6 +32,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useTabBarMetrics } from '../lib/tabBarMetrics';
 import { getTheme } from '../lib/timelineTheme';
 import { tr } from '../lib/i18n';
+import { uiFont } from '../lib/typography';
 
 const ACCENT = '#3B82F6';     // active icon + label — a blue that reads on every theme
 const SOFT = { damping: 20, stiffness: 150, mass: 1 };
@@ -62,7 +63,7 @@ const TabButton = React.memo(function TabButton({ index, active, name, showLabel
         <Animated.View style={[{ position: 'absolute' }, on]}><Feather name={meta.icon} size={24} color={accent} /></Animated.View>
         {isNew ? <View style={{ position: 'absolute', top: -2, right: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: accent, borderWidth: 1.5, borderColor: bg }} /> : null}
       </Animated.View>
-      <Animated.Text numberOfLines={1} style={[{ fontSize: 11, fontWeight: '800', color: accent, marginTop: 3, height: 14 }, labelS]}>{meta.label}</Animated.Text>
+      <Animated.Text numberOfLines={1} style={[uiFont, { fontSize: 11, fontWeight: '800', color: accent, marginTop: 3, height: 14 }, labelS]}>{meta.label}</Animated.Text>
     </Pressable>
   );
 });

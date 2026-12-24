@@ -15,7 +15,8 @@
  * regardless of the app theme — the Notes tab warms its own background to match.
  */
 import React, { useMemo } from 'react';
-import { Platform, Text, TouchableOpacity, View, ScrollView, Pressable } from 'react-native';
+import { TouchableOpacity, View, ScrollView, Pressable } from 'react-native';
+import { SERIF, Text } from '../../lib/typography';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
@@ -26,8 +27,6 @@ import { isRtl, textAlignFor } from '../../lib/rtl';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { IS_FA, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, WEEKDAYS, clockTime, dayMonth, withWeekday } from '../../lib/i18n/dates';
-
-const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }) as string;
 
 // Mirror of the mood lookup in notes.tsx — small enough to duplicate rather than
 // thread through props. Keep in sync if the picker palette changes.

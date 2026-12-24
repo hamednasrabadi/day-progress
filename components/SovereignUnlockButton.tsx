@@ -10,7 +10,8 @@
  * overreach state, and the timer is cleaned up on unmount.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Text, TouchableOpacity } from 'react-native';
+import { Animated, Easing, TouchableOpacity } from 'react-native';
+import { Text } from '../lib/typography';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';

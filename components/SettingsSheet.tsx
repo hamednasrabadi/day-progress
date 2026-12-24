@@ -18,7 +18,8 @@
  */
 
 import React, { useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, TouchableOpacity, View } from 'react-native';
+import { Text } from '../lib/typography';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
@@ -28,7 +29,7 @@ import { useDaysSinceInstall, DEPTH_MAP_ORDER } from '../lib/unlocks';
 import { DepthMap } from './DepthMap';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
 import { playSfx } from '../lib/sounds';
-import { LANG, setLanguage, tr } from '../lib/i18n';
+import { LANG, errorText, setLanguage, tr } from '../lib/i18n';
 import { dirIcon } from '../lib/rtl';
 
 export function SettingsSheet({
@@ -107,7 +108,7 @@ export function SettingsSheet({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setBackupNote({ kind: 'ok', text: tr('Backup restored.') });
     } catch (e: any) {
-      setBackupNote({ kind: 'err', text: e?.message || tr('Restore failed.') });
+      setBackupNote({ kind: 'err', text: errorText(e, tr('Restore failed.')) });
     } finally {
       setRestoring(false);
       setRestoreProgress(null);

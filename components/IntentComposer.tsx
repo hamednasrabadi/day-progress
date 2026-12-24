@@ -12,7 +12,8 @@
  * filtered out per date so one source can't become two intents on the same day.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Keyboard, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Keyboard, ScrollView, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput } from '../lib/typography';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { Theme } from '../lib/timelineTheme';
