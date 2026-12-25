@@ -11,7 +11,7 @@
  */
 
 import type { DayRating, WeeklyReflection } from '../store/useAppStore';
-import { addDays } from './days';
+import { addDays, diffInDays } from './days';
 import { DOT, LIST_SEPARATOR, ratio, tr } from './i18n';
 
 export type EndOfWeekDay = 'friday' | 'sunday';
@@ -120,3 +120,41 @@ export function reviewText(draft: ReviewDraft, anchor: string, dayLog: Record<st
 
 export const reviewTitle = (date: string) => tr('Weekly review — week ending {date}', { date });
 export const reviewNoteId = (anchor: string) => `wr_${anchor}`;
+export const REVIEW_GROUP = 'weekly review';
+/**
+ * A weekly review among the notes. It has a filter of its own in the Notes tab and stays out of "All".
+ * Told by its id, so every review saved so far counts, also one that was moved to another category.
+ */
+export const isReviewNote = (note: { id: string; group?: string }) => note.id.startsWith('wr_') || note.group === REVIEW_GROUP;
+
+// ─── The question over the page ───
+// Easy to answer in one line: something that happened, a person, a day. By mood first, then for any week.
+
+const LOVELIEST = tr('What, more than anything, made this week lovelier?');
+const BY_MOOD: Record<string, string[]> = {
+  sun: [LOVELIEST, tr('What do you want more of next week?'), tr('Which day would you live again?')],
+  heart: [tr('Who made this week warm?'), LOVELIEST, tr('What do you want to thank someone for?')],
+  cloud: [tr('What kept you calm this week?'), tr('What was quietly good?'), LOVELIEST],
+  'cloud-rain': [tr('What was hard about this week?'), tr('What would you tell a friend who had this week?'), tr('What helped, even a little?')],
+  moon: [tr('What are you still carrying from this week?'), tr('What can you put down before the next one?'), tr('What took the most out of you?')],
+  none: [tr("A few sentences. What landed, what didn't."), LOVELIEST],
+};
+const ANY_WEEK = [
+  tr('What do you remember from this week?'),
+  tr('If you were to write about one person, who would it be?'),
+  tr("What don't you want to repeat next week?"),
+  tr('One thing you want to take into next week'),
+  tr('What made you laugh this week?'),
+  tr('If this week had a name, what would it be?'),
+  tr('What surprised you?'),
+  tr('Which small thing went well?'),
+  tr('Is there something you left unsaid?'),
+  tr('If this week were a song, which one?'),
+];
+
+/** The questions for a mood in the order they are asked. Each week starts at another one. */
+export function reviewQuestions(mood: string | null, anchor: string): string[] {
+  const week = Math.floor(diffInDays('2026-01-01', anchor) / 7) || 0;
+  const from = (list: string[]) => list.map((_, i) => list[(((week + i) % list.length) + list.length) % list.length]);
+  return [...from(BY_MOOD[mood ?? 'none'] ?? BY_MOOD.none), ...from(ANY_WEEK)];
+}

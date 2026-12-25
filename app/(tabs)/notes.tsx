@@ -27,6 +27,7 @@ import { emptyFields, fieldsOf } from "../../lib/noteFields";
 import { recoverDrafts, saveNote } from "../../lib/noteSave";
 import { DEFAULT_COLOR } from "../../lib/palette";
 import { g2j } from "../../lib/shamsi";
+import { REVIEW_GROUP, isReviewNote } from "../../lib/weeklyReview";
 import {
   AppState,
   BackHandler,
@@ -491,7 +492,9 @@ export default function NotesScreen() {
   const ownNotes = useMemo(() => withoutPages(notes), [notes]);
   const pages = useMemo(() => pagesByNote(notes), [notes]);
   const activeUnlockedNotes = useMemo(() => ownNotes.filter((n) => n.status === "active" && !n.isLocked && !n.isSealed && n.kind !== 'diary'), [ownNotes]);
-  const uniqueGroups = useMemo(() => Array.from(new Set(activeUnlockedNotes.map((n) => n.group).filter(g => g && g !== '$SYS_OPENED_CAPSULE'))) as string[], [activeUnlockedNotes]);
+  const uniqueGroups = useMemo(() => Array.from(new Set(activeUnlockedNotes.map((n) => n.group).filter(g => g && g !== '$SYS_OPENED_CAPSULE' && g !== REVIEW_GROUP))) as string[], [activeUnlockedNotes]);
+  // Weekly reviews have a pill of their own instead, from the first one on.
+  const hasReviews = useMemo(() => activeUnlockedNotes.some(isReviewNote), [activeUnlockedNotes]);
 
   // Diary feed — every diary-kind note still in active or archived state.
   // We deliberately keep archived diary entries visible; archiving in diary
@@ -547,7 +550,9 @@ export default function NotesScreen() {
       if (n.isSealed) return false;
       if (activeFilter === "$SYS_LOCKED") return n.isLocked && n.status === "active";
       if (n.isLocked) return false;
-      if (activeFilter === "$SYS_ALL") return n.status === "active" && n.group !== '$SYS_OPENED_CAPSULE';
+      if (activeFilter === "$SYS_REVIEWS") return n.status === "active" && isReviewNote(n);
+      // Weekly reviews stay out of "All", and out of a search in it, like the diary.
+      if (activeFilter === "$SYS_ALL") return n.status === "active" && n.group !== '$SYS_OPENED_CAPSULE' && !isReviewNote(n);
       return n.status === "active" && n.group === activeFilter;
     });
     const sorted = raw.sort((a, b) => a.isPinned === b.isPinned ? a.order - b.order : a.isPinned ? -1 : 1);
@@ -852,7 +857,7 @@ export default function NotesScreen() {
                 );
               })}
               <View style={{ width: 1, height: 20, backgroundColor: theme.border, marginHorizontal: 2 }} />
-              {[ { id: "$SYS_CAPSULES", label: tr('Capsules'), icon: "clock" as const }, { id: "$SYS_LOCKED", label: tr('Locked'), icon: "lock" as const } ].map(({ id, label, icon }) => {
+              {[ ...(hasReviews || activeFilter === "$SYS_REVIEWS" ? [{ id: "$SYS_REVIEWS", label: groupLabel(REVIEW_GROUP), icon: "feather" as const }] : []), { id: "$SYS_CAPSULES", label: tr('Capsules'), icon: "clock" as const }, { id: "$SYS_LOCKED", label: tr('Locked'), icon: "lock" as const } ].map(({ id, label, icon }) => {
                 const isSelected = activeFilter === id;
                 // Purple dot when a capsule has unlocked but isn't opened yet —
                 // the user's only quiet signal that "a message from the past is
@@ -922,7 +927,8 @@ export default function NotesScreen() {
                 {searchQuery ? <EmptyState scene="lens" title={tr('No results.')} body={tr('Try a different search.')} theme={theme} />
                   : activeFilter === "$SYS_CAPSULES" ? <EmptyState scene="letter" title={tr('No sealed capsules.')} body={tr('Seal a note until a day you choose, and it waits here.')} theme={theme} />
                     : activeFilter === "$SYS_LOCKED" ? <EmptyState scene="padlock" title={tr('No locked notes.')} body={tr('The notes you lock are kept here.')} theme={theme} />
-                      : <EmptyState scene="page" title={tr('Nothing here yet.')} body={tr('Tap + to start writing.')} theme={theme} />}
+                      : activeFilter === "$SYS_REVIEWS" ? <EmptyState scene="page" title={tr('No past weeks yet.')} body={tr('Each week you close is kept here.')} theme={theme} />
+                        : <EmptyState scene="page" title={tr('Nothing here yet.')} body={tr('Tap + to start writing.')} theme={theme} />}
               </View>
             ) : (
               <FlashList

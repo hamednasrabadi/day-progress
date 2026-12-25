@@ -998,7 +998,7 @@ export default function HabitsScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: -0.2 }}>{closedWeek ? tr('This week is closed') : tr('Close the week')}</Text>
                           <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', lineHeight: 18, marginTop: 3 }}>
-                            {closedWeek ? tr('It is in your Notes. Tap to change it.')
+                            {closedWeek ? tr('It is in Notes, under Weekly review. Tap to change it.')
                               : reviewCounts.strong + reviewCounts.ok + reviewCounts.rough ? tr('{strong} Strong · {ok} Steady · {rough} Off', reviewCounts) : tr('How was this week?')}
                           </Text>
                         </View>

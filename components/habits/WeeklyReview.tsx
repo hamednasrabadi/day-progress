@@ -18,7 +18,7 @@ import { dirIcon, persianSafeInputStyle, rtlInputStyle, rtlTextStyle } from '../
 import { hexToRgba } from '../../lib/timelineTheme';
 import { SERIF, Text, TextInput } from '../../lib/typography';
 import {
-  FEELINGS, MAX_RATING, MAX_STICKERS, RATINGS, TOPICS, draftOf, reviewDays, reviewNoteId, reviewText, reviewTitle,
+  FEELINGS, MAX_RATING, MAX_STICKERS, RATINGS, REVIEW_GROUP, TOPICS, draftOf, reviewDays, reviewNoteId, reviewQuestions, reviewText, reviewTitle,
   type ReviewDraft, type ReviewOption,
 } from '../../lib/weeklyReview';
 import { useAppStore, type DayRating, type Note } from '../../store/useAppStore';
@@ -29,16 +29,6 @@ import { STICKER_IDS, Sticker, leanAt, stickerLabel } from './Stickers';
 
 /** The colours of the day ratings (DayRatingCheckIn). */
 const DAY_COLOR: Record<DayRating, string> = { strong: '#10B981', ok: '#F59E0B', rough: '#F43F5E' };
-
-// The question over the page follows the mood; a tap on it asks the other one.
-const QUESTIONS: Record<string, string[]> = {
-  sun: [tr('What made this week a good one?'), tr('What do you want more of next week?')],
-  heart: [tr('Who made this week warm?'), tr('What do you want to thank someone for?')],
-  cloud: [tr('What kept you calm this week?'), tr('What was quietly good?')],
-  'cloud-rain': [tr('What was hard about this week?'), tr('What would you tell a friend who had this week?')],
-  moon: [tr('What are you still carrying from this week?'), tr('What can you put down before the next one?')],
-  none: [tr("A few sentences. What landed, what didn't."), tr('What will you remember of this week?')],
-};
 
 /** The diary's paper. */
 const paper = (dark: boolean) => (dark
@@ -66,7 +56,7 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
   const C = paper(isDark);
   const mood = moodById(draft.mood);
   const days = useMemo(() => reviewDays(anchor), [anchor]);
-  const questions = QUESTIONS[draft.mood ?? 'none'] ?? QUESTIONS.none;
+  const questions = useMemo(() => reviewQuestions(draft.mood, anchor), [draft.mood, anchor]);
 
   const save = () => {
     const store = useAppStore.getState();
@@ -75,7 +65,7 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
     const now = Date.now();
     const note: Note = {
       // A review opened again keeps what was done with its note since: pin, folder, colour.
-      ...(before ?? { id, createdAt: now, group: 'weekly review', color: '#82AAFF', isPinned: false, isLocked: false, order: -now }),
+      ...(before ?? { id, createdAt: now, group: REVIEW_GROUP, color: '#82AAFF', isPinned: false, isLocked: false, order: -now }),
       title: before?.title || reviewTitle(dayLabel(anchor, calendar)),
       content: reviewText(draft, anchor, dayLog, mood?.label),
       status: 'active',
@@ -195,13 +185,19 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
                         style={[{ minHeight: 110, color: C.textMain, fontSize: 16, lineHeight: 26, padding: 0, textAlignVertical: 'top' }, persianSafeInputStyle, rtlInputStyle(draft.text)]}
                       />
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -24, marginTop: 10, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 4 }}>
-                      {STICKER_IDS.map(id => (
-                        <TouchableOpacity key={id} disabled={draft.stickers.length >= MAX_STICKERS} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); change({ stickers: [...draft.stickers, id] }); }}
-                          accessibilityRole="button" accessibilityLabel={tr('Stick on: {name}', { name: stickerLabel(id) })} style={{ padding: 5, opacity: draft.stickers.length >= MAX_STICKERS ? 0.35 : 1 }}>
-                          <Sticker id={id} size={46} />
-                        </TouchableOpacity>
-                      ))}
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -24, marginTop: 10, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+                      <View>
+                        {[STICKER_IDS.slice(0, STICKER_IDS.length / 2), STICKER_IDS.slice(STICKER_IDS.length / 2)].map((row, i) => (
+                          <View key={i} style={{ flexDirection: 'row', gap: 4 }}>
+                            {row.map(id => (
+                              <TouchableOpacity key={id} disabled={draft.stickers.length >= MAX_STICKERS} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); change({ stickers: [...draft.stickers, id] }); }}
+                                accessibilityRole="button" accessibilityLabel={tr('Stick on: {name}', { name: stickerLabel(id) })} style={{ padding: 5, opacity: draft.stickers.length >= MAX_STICKERS ? 0.35 : 1 }}>
+                                <Sticker id={id} size={46} />
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        ))}
+                      </View>
                     </ScrollView>
 
                     <TouchableOpacity onPress={save} activeOpacity={0.85} accessibilityRole="button" style={{ marginTop: 22, paddingVertical: 16, borderRadius: 14, alignItems: 'center', backgroundColor: C.textMain }}>

@@ -41,7 +41,7 @@ const { calculateStrengthScore, scoreDay } = await load('lib/habitScore.ts');
 const { easeHabit, getPactQuestion, getPactStatus, nextPact, pactChoices, pactDays, pactDeadline, pactRequirement, withHabit } = await load('lib/pactRules.ts');
 const { chainPlaces, keepChains, linkHabits } = await load('lib/habitChains.ts');
 const { HABIT_TEMPLATES, TEMPLATE_CATEGORIES, habitFromTemplate } = await load('lib/habitTemplates.ts');
-const { countRatings, draftOf, getWeeklyReviewWindow, reviewDays, reviewText } = await load('lib/weeklyReview.ts');
+const { countRatings, draftOf, getWeeklyReviewWindow, isReviewNote, reviewDays, reviewNoteId, reviewQuestions, reviewText } = await load('lib/weeklyReview.ts');
 const { isHabitScheduledOn } = await load('lib/habitScore.ts');
 const { canCarryIntent } = await load('lib/intentRules.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
@@ -274,6 +274,11 @@ check('keeps the Pact', getPactStatus(pact(), store().habits, TODAY).allDone, tr
   check('as a note', reviewText(draft, '2026-12-25', log, 'Rough'), 'It rained.\n\n2 Strong · 0 Steady · 1 Off\nIt felt: Rough, Tired\nIt was about: Work\nEnergy 2/5');
   check('only words', reviewText({ ...draftOf(), text: 'Fine.' }, '2026-12-25', {}), 'Fine.');
   check('open from six on its day', ['2026-12-25T17:59', '2026-12-25T18:01', '2026-12-26T23:59', '2026-12-27T00:01'].map((t) => getWeeklyReviewWindow('friday', new Date(t)).open), [false, true, true, false]);
+  check('told from other notes', [{ id: reviewNoteId('2026-12-25'), group: 'work' }, { id: 'a', group: 'weekly review' }, { id: '1766', group: 'work' }, { id: '1767' }].map(isReviewNote), [true, true, false, false]);
+  const moods = ['heart', 'sun', 'cloud', 'cloud-rain', 'moon', null, 'gone'];
+  check('no question twice', moods.filter((m) => new Set(reviewQuestions(m, '2026-12-25')).size !== reviewQuestions(m, '2026-12-25').length), []);
+  check('another first question every week', moods.filter((m) => reviewQuestions(m, '2026-12-25')[0] === reviewQuestions(m, '2027-01-01')[0]), []);
+  check('any week key gets questions', ['2025-01-03', '2026-W18'].map((a) => reviewQuestions('sun', a).every(Boolean)), [true, true]);
   const old = sanitizeStateSlice({ weeklyReflections: { x: { weekKey: 'x', text: 'steady' }, y: 'broken', z: { text: null, labels: 'a', ratings: [] } }, pactHistory: 3 });
   check('old and broken reviews', old, { weeklyReflections: { x: { weekKey: 'x', text: 'steady' }, z: { text: '', labels: [], ratings: {} } } });
 }
