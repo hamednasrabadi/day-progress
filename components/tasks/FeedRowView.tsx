@@ -1,0 +1,258 @@
+/** Every row of the Tasks list that is not a task: headers, folders, buttons, empty states. */
+import React from 'react';
+import { TouchableOpacity, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { num, tr } from '../../lib/i18n';
+import type { FeedRow } from '../../lib/taskFeed';
+import { Text } from '../../lib/typography';
+import type { CalendarSystem, UrgencyLevel } from '../../store/useAppStore';
+import { formatDisplayDate, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
+
+export type FeedActions = {
+  addTask: (projectId?: string) => void;
+  pickForToday: () => void;
+  sweep: () => void;
+  toggleScheduled: () => void;
+  toggleProject: (id: string) => void;
+  openProject: (id: string) => void;
+  showInProject: (projectId: string, taskId: string) => void;
+  archiveProject: (id: string) => void;
+  reclaimProject: (id: string) => void;
+  deleteProject: (id: string) => void;
+};
+
+export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, calSystem, actions }: {
+  item: Exclude<FeedRow, { type: 'task' }>; now: number; theme: Theme; calSystem: CalendarSystem; actions: FeedActions;
+}) {
+  if (item.type === 'empty_art') {
+    // Richer empty state than the EmptyArt utility — that one is right for
+    // storage sub-tabs (trash / archive / projects), where the user is
+    // expected to find an empty list and move on. The main tab being empty
+    // is a moment that deserves more weight: typography hierarchy (title +
+    // body), a real CTA, and an icon with enough presence to read against
+    // the bg. Voice line preserved verbatim from the original.
+    return (
+      <View style={{ alignItems: 'center', paddingTop: 56, paddingHorizontal: 32, paddingBottom: 80 }}>
+        <View style={{
+          width: 72, height: 72, borderRadius: 36,
+          backgroundColor: hexToRgba(theme.textMain, 0.05),
+          borderWidth: 1, borderColor: theme.border,
+          alignItems: 'center', justifyContent: 'center',
+          marginBottom: 24,
+        }}>
+          <Feather name="check-circle" size={30} color={theme.textMain} style={{ opacity: 0.4 }} />
+        </View>
+        <Text style={{
+          color: theme.textMain, fontSize: 22, fontWeight: '900',
+          letterSpacing: -0.5, marginBottom: 10, textAlign: 'center',
+        }}>
+          {tr('All caught up.')}
+        </Text>
+        <Text style={{
+          color: theme.textSub, fontSize: 14, fontWeight: '500',
+          lineHeight: 21, textAlign: 'center', marginBottom: 28,
+          maxWidth: 280,
+        }}>
+          {tr('Add anything you want to track. Deadlines, recurring stuff, half-thoughts — capture it here.')}
+        </Text>
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            actions.addTask();
+          }}
+          activeOpacity={0.85}
+          style={{
+            flexDirection: 'row', alignItems: 'center', gap: 8,
+            paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12,
+            backgroundColor: theme.textMain,
+          }}
+        >
+          <Feather name="plus" size={14} color={theme.bg} />
+          <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>
+            {tr('Capture a task')}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  if (item.type === 'promise_tally') {
+    // Reflective, not punitive — neutral palette, no exclamation marks,
+    // no "you broke X promises" framing. The stat is a quiet record;
+    // the user reads it and makes their own meaning.
+    const { kept, broken, pending } = item;
+    return (
+      // One fixed-height row — never wraps. The stats size to their own
+      // content (no flex:1) and "THIS MONTH" is pinned right with
+      // marginLeft:'auto', so the PENDING stat slots in horizontally instead
+      // of bumping the row onto a second line. The vertical dividers were
+      // dropped — they ate the horizontal room that forced the wrap; the
+      // number+label grouping plus the gap between stats carry the
+      // separation on their own.
+      <View style={{ marginTop: 4, marginBottom: 14, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Feather name="shield" size={14} color={theme.textSub} />
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
+            <Text style={{ color: theme.success, fontSize: 14, fontWeight: '900' }}>{num(kept)}</Text>
+            <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{tr('KEPT')}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
+            <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900' }}>{num(broken)}</Text>
+            <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{tr('BROKEN')}</Text>
+          </View>
+          {pending > 0 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
+              <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900' }}>{num(pending)}</Text>
+              <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{tr('PENDING')}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 9, fontWeight: '700', letterSpacing: 0.5, opacity: 0.7, marginLeft: 'auto' }}>{tr('THIS MONTH')}</Text>
+      </View>
+    );
+  }
+  if (item.type === 'projects_header') return (
+    <View style={{ marginTop: 18, marginBottom: 14 }}>
+      <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('PROJECTS · {count}', { count: item.count })}</Text>
+      <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
+    </View>
+  );
+  if (item.type === 'today_header') return (
+    <View style={{ marginBottom: 18, marginTop: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
+          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('TODAY')}</Text>
+          {item.count > 0 ? (
+            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{num(item.count)}</Text>
+          ) : null}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {item.sweepCount > 0 ? (
+            <TouchableOpacity onPress={actions.sweep} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
+              <Feather name="wind" size={12} color={theme.textSub} />
+              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{tr('SWEEP {sweepCount}', { sweepCount: item.sweepCount })}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+      {/* Accent underline — marks Today as the primary section */}
+      <View style={{ height: 2, backgroundColor: theme.textMain, width: 28, borderRadius: 1 }} />
+    </View>
+  );
+  if (item.type === 'today_empty') {
+    // When the inbox has open items, the empty-today state is also an
+    // invitation: "pull something forward." The CTA isn't auto-applied
+    // because being clamped with new deadlines without consent feels worse
+    // than being asked. With no inbox, fall back to the plain quiet line.
+    return (
+      <View style={{ paddingVertical: 18, paddingHorizontal: 14, marginBottom: 16, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', alignItems: 'center', gap: item.canPick ? 12 : 0 }}>
+        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', opacity: 0.7, textAlign: 'center' }}>
+          {item.canPick ? tr("Nothing on today's plate. Pull from the inbox?") : tr('Nothing scheduled for today.')}
+        </Text>
+        {item.canPick ? (
+          <TouchableOpacity
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.pickForToday(); }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: theme.textMain }}
+          >
+            <Feather name="inbox" size={13} color={theme.bg} />
+            <Text style={{ color: theme.bg, fontSize: 12, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Add from inbox')}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    );
+  }
+  if (item.type === 'scheduled_header') return (
+    <View style={{ marginTop: 14, marginBottom: 14 }}>
+      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.toggleScheduled(); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8 }}>{tr('SCHEDULED · {count}', { count: item.count })}</Text>
+          {item.firstDate ? <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '600', opacity: 0.6 }}>{tr('· first {date}', { date: formatDisplayDate(item.firstDate, calSystem) })}</Text> : null}
+        </View>
+        <Feather name={item.isOpen ? "chevron-up" : "chevron-down"} size={16} color={theme.textSub} />
+      </TouchableOpacity>
+      <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginTop: 6, marginLeft: 4 }} />
+    </View>
+  );
+  if (item.type === 'inbox_header') return (
+    <View style={{ marginTop: 14, marginBottom: 14 }}>
+      <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('INBOX · {count}', { count: item.count })}</Text>
+      <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
+    </View>
+  );
+  if (item.type === 'inbox_comp_header') return (
+    <View style={{ marginTop: 18, marginBottom: 14 }}>
+      <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('COMPLETED · {count}', { count: item.count })}</Text>
+      <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
+    </View>
+  );
+  if (item.type === 'project_arc_btn') return (
+    <TouchableOpacity onPress={() => actions.archiveProject(item.projectId)} style={{ backgroundColor: hexToRgba(theme.success, 0.15), borderWidth: 1, borderColor: theme.success, borderRadius: 12, padding: 12, alignItems: 'center', marginBottom: 16, flexDirection: 'row', justifyContent: 'center', gap: 8, marginHorizontal: 16 }}>
+      <Feather name="archive" size={16} color={theme.success} /><Text style={{ color: theme.success, fontWeight: '900', fontSize: 13 }}>{tr('Archive Completed Project')}</Text>
+    </TouchableOpacity>
+  );
+  if (item.type === 'project_empty') return <Text style={{ color: theme.textSub, fontSize: 13, textAlign: 'center', marginVertical: 16 }}>{tr('Project is empty.')}</Text>;
+  if (item.type === 'project_seed_ctas') return (
+    <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16, marginHorizontal: 16 }}>
+      <TouchableOpacity onPress={() => actions.reclaimProject(item.project.id)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: '#10B981', alignItems: 'center' }}>
+        <Text style={{ color: '#10B981', fontSize: 13, fontWeight: '900' }}>{tr('Take Action')}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={() => actions.deleteProject(item.project.id)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
+        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Dissolve')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+  if (item.type === 'project_comp_header') return <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 8, marginLeft: 20, marginTop: 12 }}>{tr('COMPLETED')}</Text>;
+  if (item.type === 'project_add_btn') return (
+    <TouchableOpacity onPress={() => { actions.addTask(item.project.id); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', marginTop: 8, marginHorizontal: 16, marginBottom: 16 }}>
+      <Feather name="plus" size={16} color={theme.textSub} /><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Add Task to {name}', { name: item.project.name })}</Text>
+    </TouchableOpacity>
+  );
+  if (item.type === 'project_header') return (
+    <View style={{ marginBottom: item.isExp ? 0 : 16, backgroundColor: theme.bg, borderRadius: 20, borderWidth: 1, borderLeftWidth: item.isSeed ? 4 : 1, borderColor: theme.border, borderLeftColor: item.isSeed ? '#10B981' : theme.border, overflow: 'hidden' }}>
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.toggleProject(item.project.id); }}
+        onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); actions.openProject(item.project.id); }}
+        delayLongPress={300}
+        style={{ flexDirection: 'row', alignItems: 'center', padding: 20, backgroundColor: item.isExp ? hexToRgba(item.project.color, 0.05) : theme.surface }}
+      >
+        {item.isSeed ? (
+          <Text style={{ fontSize: 18, marginRight: 14 }}>🌱</Text>
+        ) : (
+          <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: item.project.color, marginRight: 14 }} />
+        )}
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <Text style={[{ color: theme.textMain, fontSize: 18, fontWeight: '900', letterSpacing: -0.5 }, rtlTextStyle(item.project.name)]}>{item.project.name}</Text>
+          <Text style={[{ color: item.isSeed ? '#10B981' : theme.textSub, fontSize: 11, fontWeight: '700', marginTop: 2 }, rtlTextStyle(item.project.name)]}>
+            {item.isSeed ? tr('Dormant {daysDormant}d · take action or dissolve', { daysDormant: item.daysDormant }) : tr('{activeCount} active · {pct}% done', { activeCount: item.activeCount, pct: item.pct })}
+          </Text>
+        </View>
+        <Feather name={item.isExp ? "chevron-up" : "chevron-down"} size={20} color={theme.textSub} />
+      </TouchableOpacity>
+    </View>
+  );
+  if (item.type === 'project_urgent_preview') {
+    // Visually nested under its project header: negative marginTop pulls it
+    // up into the header's 16px bottom margin, left indent + project-colored
+    // left border signal "this belongs to the project above". Tap routes
+    // straight to the urgent task: open the project AND expand the task.
+    const urg = item.urgency as UrgencyLevel;
+    const urgColor = urg === 'overdue' || urg === 'critical' || urg === 'high' ? theme.danger : theme.warning;
+    const urgLabel = urg === 'overdue' ? lateText(item.task, now) : urg === 'critical' ? tr('CRITICAL') : urg === 'high' ? tr('< 24H') : tr(urg).toUpperCase();
+    return (
+      <TouchableOpacity
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          actions.showInProject(item.projectId, item.task.id);
+        }}
+        activeOpacity={0.85}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -8, marginBottom: 14, marginLeft: 16, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, backgroundColor: theme.bg, borderLeftWidth: 3, borderLeftColor: item.projectColor }}
+      >
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: urgColor }} />
+        <Text style={[{ flex: 1, color: theme.textMain, fontSize: 12, fontWeight: '700' }, rtlTextStyle(item.task.text)]} numberOfLines={1}>{item.task.text}</Text>
+        <Text style={{ color: urgColor, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{urgLabel}</Text>
+      </TouchableOpacity>
+    );
+  }
+  return null;
+});

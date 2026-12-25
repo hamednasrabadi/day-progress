@@ -1,0 +1,103 @@
+/**
+ * Changing tasks and projects. Every screen goes through here or through
+ * completeTask / reopenTask in the store. Reads the store at call time, so nothing
+ * works from an old copy; reminders follow by themselves (lib/taskNotifications.ts).
+ */
+import { useAppStore, type Priority, type Task } from '../store/useAppStore';
+import { NEUTRAL_COLOR, DEFAULT_COLOR } from './palette';
+import { calculateNextOccurrence } from './recurrence';
+import { isLive, progressOf } from './taskRules';
+
+const store = () => useAppStore.getState();
+
+type Change = Partial<Task> | ((t: Task) => Partial<Task>);
+
+/** Applies one change to every task that matches. */
+function changeTasks(matches: (t: Task) => boolean, change: Change) {
+  store().setTasks(store().tasks.map(t => matches(t) ? { ...t, ...(typeof change === 'function' ? change(t) : change) } : t));
+}
+export const changeTask = (id: string, change: Change) => changeTasks(t => t.id === id, change);
+
+/** Adds a task and returns its id. A single space makes "the void": an empty task. */
+export function addTask(fields: Partial<Task> & { text: string }): string {
+  const now = Date.now();
+  const id = String(now);
+  const isVoid = fields.text === ' ';
+  const task: Task = {
+    id, notes: '', completed: false, createdAt: now, deadlineDate: '', deadlineTime: '', hasReminder: false,
+    priority: isVoid ? 'Low' : 'Medium', color: isVoid ? NEUTRAL_COLOR : DEFAULT_COLOR, subTasks: [], recurType: 'none', lastTouchedAt: now, ...fields,
+    hasProgress: !!fields.subTasks?.length, progress: progressOf(fields.subTasks),
+  };
+  store().setTasks([...store().tasks, task]);
+  store().incrementTotalTasksCreated();
+  if (task.promised) store().recordPromiseMade();
+  return id;
+}
+
+export function saveTask(id: string, fields: Partial<Task>) {
+  const before = store().tasks.find(t => t.id === id);
+  // Counted when the promise is made, not on every save. Taking it back clears its marks.
+  if (fields.promised && !before?.promised) store().recordPromiseMade();
+  changeTask(id, {
+    ...fields, ...(fields.promised ? {} : { promiseBrokenAt: null, promiseKeptAt: undefined }),
+    hasProgress: !!fields.subTasks?.length, progress: progressOf(fields.subTasks), lastTouchedAt: Date.now(),
+  });
+}
+
+export const toggleSubTask = (id: string, subId: string) => changeTask(id, (t) => {
+  const subTasks = (t.subTasks || []).map(s => s.id === subId ? { ...s, completed: !s.completed } : s);
+  return { subTasks, progress: progressOf(subTasks), lastTouchedAt: Date.now() };
+});
+
+export const trashTask = (id: string) => changeTask(id, { status: 'trash' });
+export const archiveTask = (id: string) => changeTask(id, { status: 'archived' });
+export const restoreTask = (id: string) => changeTask(id, { status: undefined });
+export const deleteTask = (id: string) => store().setTasks(store().tasks.filter(t => t.id !== id));
+export const emptyTrash = () => store().setTasks(store().tasks.filter(t => t.status !== 'trash'));
+
+export const restTask = (id: string, wakeDate: string) => changeTask(id, { status: 'resting', nextWakeDate: wakeDate, lastTouchedAt: Date.now() });
+
+/** Brings back resting tasks whose day has come. */
+export function wakeRestingTasks(today: string) {
+  const isDue = (t: Task) => { const day = t.nextWakeDate || t.deadlineDate; return t.status === 'resting' && !!day && day <= today; };
+  if (store().tasks.some(isDue)) changeTasks(isDue, { status: undefined, nextWakeDate: undefined });
+}
+
+/** "I didn't do it": the mark stays on the task for good. */
+export function breakPromise(id: string) {
+  changeTask(id, { promiseBrokenAt: Date.now() });
+  store().recordPromiseBroken();
+}
+
+const RAISED: Record<Priority, Priority> = { Low: 'Medium', Medium: 'High', High: 'High' };
+/** Picking a neglected task up again raises it one step. */
+export const reclaimTask = (id: string) => changeTask(id, t => ({ priority: RAISED[t.priority], lastTouchedAt: Date.now() }));
+
+export function reclaimProject(id: string) {
+  const project = store().projects.find(p => p.id === id);
+  if (project) store().addOrUpdateProject({ ...project, lastTouchedAt: Date.now() });
+  changeTasks(t => t.projectId === id && t.status !== 'trash' && t.status !== 'archived', { lastTouchedAt: Date.now() });
+}
+
+export function archiveProject(id: string) {
+  const project = store().projects.find(p => p.id === id);
+  if (project) store().addOrUpdateProject({ ...project, status: 'archived' });
+}
+
+/** Deletes a project. Its tasks go to the Inbox, or to the trash with it. */
+export function removeProject(id: string, withTasks: boolean) {
+  changeTasks(t => t.projectId === id, withTasks ? { status: 'trash', projectId: undefined, lastTouchedAt: Date.now() } : { projectId: undefined });
+  store().deleteProject(id);
+}
+
+export const promoteToToday = (id: string, today: string) => changeTask(id, { startDate: today, lastTouchedAt: Date.now() });
+
+/** Clears finished tasks. Those in a project stay as its record; repeating ones rest until their next date. */
+export function sweepDone() {
+  const now = Date.now();
+  store().setTasks(store().tasks.flatMap((t): Task[] => {
+    if (!t.completed || !isLive(t)) return [t];
+    if (t.recurType !== 'none') return [{ ...t, completed: false, status: 'resting', deadlineDate: calculateNextOccurrence(t), lastTouchedAt: now }];
+    return t.projectId ? [t] : [];
+  }));
+}

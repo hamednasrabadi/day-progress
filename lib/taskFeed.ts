@@ -1,0 +1,133 @@
+/**
+ * What the Tasks tab shows, top to bottom, as a flat list of rows. Pure: the same
+ * tasks and the same minute always give the same rows.
+ */
+import type { Project, PromiseStats, Task, UrgencyLevel } from '../store/useAppStore';
+import { getFormatDateStr } from './days';
+import { getUrgency, isLive, sortTasks } from './taskRules';
+
+const DAY = 86400000;
+/** Untouched this long, a task becomes a "seed": do it or let it go. */
+const SEED_TASK_DAYS = 30;
+const SEED_PROJECT_DAYS = 14;
+
+export type SeedInfo = { isSeed: boolean; daysDormant: number };
+
+export type TaskRow = {
+  type: 'task'; id: string; task: Task; urgency: UrgencyLevel;
+  isExp: boolean; isSeed: boolean; isFirstInFolder: boolean; indentInFolder: boolean;
+};
+export type FeedRow =
+  | TaskRow
+  | { type: 'promise_tally'; id: string; kept: number; broken: number; pending: number }
+  | { type: 'today_empty'; id: string; canPick: boolean }
+  | { type: 'empty_art'; id: string }
+  | { type: 'today_header'; id: string; count: number; sweepCount: number }
+  | { type: 'projects_header' | 'inbox_header' | 'inbox_comp_header'; id: string; count: number }
+  | { type: 'scheduled_header'; id: string; count: number; firstDate?: string; isOpen: boolean }
+  | { type: 'project_header'; id: string; project: Project; activeCount: number; pct: number; isExp: boolean; isSeed: boolean; daysDormant: number }
+  | { type: 'project_urgent_preview'; id: string; task: Task; urgency: UrgencyLevel; projectId: string; projectColor: string }
+  | { type: 'project_arc_btn'; id: string; projectId: string }
+  | { type: 'project_empty' | 'project_comp_header'; id: string }
+  | { type: 'project_seed_ctas' | 'project_add_btn'; id: string; project: Project };
+
+const PRESSING: Partial<Record<UrgencyLevel, number>> = { overdue: 3, critical: 2, high: 1 };
+
+/** The most pressing open task due within a day, if there is one. */
+export function mostPressing(tasks: Task[], now: number): { task: Task; urgency: UrgencyLevel } | null {
+  let best: { task: Task; urgency: UrgencyLevel } | null = null;
+  for (const task of tasks) {
+    const urgency = getUrgency(task, now);
+    if ((PRESSING[urgency] ?? 0) > (best ? PRESSING[best.urgency] ?? 0 : 0)) best = { task, urgency };
+  }
+  return best;
+}
+
+export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, scheduledOpen }: {
+  tasks: Task[]; projects: Project[]; promiseStats: PromiseStats; now: number;
+  expandedId: string | null; expandedProjectId: string | null; scheduledOpen: boolean;
+}) {
+  const today = getFormatDateStr(new Date(now));
+  // Tasks of an archived project stay with it and come back with it.
+  const archived = new Set(projects.filter(p => p.status === 'archived').map(p => p.id));
+  const live = sortTasks(tasks.filter(t => isLive(t) && !(t.projectId && archived.has(t.projectId))), now);
+  const open = live.filter(t => !t.completed);
+  // A start date still ahead keeps a task out of the way.
+  const scheduled = open.filter(t => t.startDate && t.startDate > today);
+  const visible = live.filter(t => !scheduled.includes(t));
+  const todayTasks = visible.filter(t => !t.completed && (t.deadlineDate === today || t.startDate === today));
+  const inToday = new Set(todayTasks.map(t => t.id));
+  const isSeedTask = (t: Task) => !t.projectId && !inToday.has(t.id) && now - (t.lastTouchedAt || t.createdAt) >= SEED_TASK_DAYS * DAY;
+  const inbox = visible.filter(t => !t.projectId && !t.completed && !inToday.has(t.id));
+  const activeInbox = [...inbox.filter(isSeedTask), ...inbox.filter(t => !isSeedTask(t))];
+  const doneInbox = visible.filter(t => !t.projectId && t.completed);
+
+  const seedInfoOf = new Map(projects.filter(p => p.status !== 'archived').map((p): [string, SeedInfo] => {
+    const own = tasks.filter(t => t.projectId === p.id && t.status !== 'trash' && t.status !== 'archived');
+    const touched = Math.max(p.lastTouchedAt || 0, p.createdAt, ...own.map(t => t.lastTouchedAt || t.createdAt));
+    const started = own.some(t => t.completed || t.progress > 0);
+    return [p.id, { isSeed: !started && now - touched >= SEED_PROJECT_DAYS * DAY, daysDormant: Math.floor((now - touched) / DAY) }];
+  }));
+  const isSeedProject = (p: Project) => !!seedInfoOf.get(p.id)?.isSeed;
+  const active = projects.filter(p => p.status !== 'archived');
+  const activeProjects = [...active.filter(isSeedProject), ...active.filter(p => !isSeedProject(p))];
+
+  const rows: FeedRow[] = [];
+  const addTask = (task: Task, extra: Partial<TaskRow> = {}) => rows.push({
+    type: 'task', id: task.id, task, urgency: getUrgency(task, now), isExp: !task.completed && expandedId === task.id,
+    isSeed: false, isFirstInFolder: false, indentInFolder: false, ...extra,
+  });
+
+  // The month's promises, once there is something to tell.
+  const thisMonth = promiseStats.monthKey === today.slice(0, 7);
+  if (thisMonth ? promiseStats.monthlyMade + promiseStats.monthlyKept + promiseStats.monthlyBroken > 0 : promiseStats.madeTotal > 0) {
+    const pending = tasks.filter(t => t.promised && !t.completed && !t.promiseBrokenAt && t.status !== 'trash' && t.status !== 'archived').length;
+    rows.push({ type: 'promise_tally', id: 'sys_promise_tally', kept: promiseStats.monthlyKept, broken: promiseStats.monthlyBroken, pending });
+  }
+
+  if (live.length > 0) {
+    rows.push({ type: 'today_header', id: 'sys_today_hdr', count: todayTasks.length, sweepCount: doneInbox.length });
+    if (todayTasks.length === 0) rows.push({ type: 'today_empty', id: 'sys_today_empty', canPick: activeInbox.length > 0 });
+    todayTasks.forEach(t => addTask(t));
+  } else if (activeProjects.length === 0) rows.push({ type: 'empty_art', id: 'sys_empty' });
+
+  if (activeProjects.length > 0) rows.push({ type: 'projects_header', id: 'sys_proj_hdr', count: activeProjects.length });
+  for (const project of activeProjects) {
+    const { id } = project;
+    const own = visible.filter(t => t.projectId === id);
+    const todo = own.filter(t => !t.completed);
+    const done = own.filter(t => t.completed);
+    const pct = own.length > 0 ? Math.round((done.length / own.length) * 100) : 0;
+    const isExp = expandedProjectId === id;
+    const { isSeed, daysDormant } = seedInfoOf.get(id)!;
+    rows.push({ type: 'project_header', id: `p_${id}`, project, activeCount: todo.length, pct, isExp, isSeed, daysDormant });
+    if (!isExp) {
+      // A closed folder stays quiet unless something in it is due within a day.
+      const top = mostPressing(todo, now);
+      if (top) rows.push({ type: 'project_urgent_preview', id: `p_urg_${id}`, ...top, projectId: id, projectColor: project.color });
+      continue;
+    }
+    if (pct === 100) rows.push({ type: 'project_arc_btn', id: `p_arc_${id}`, projectId: id });
+    if (own.length === 0) rows.push({ type: 'project_empty', id: `p_mt_${id}` });
+    if (isSeed) rows.push({ type: 'project_seed_ctas', id: `p_sctas_${id}`, project });
+    // A task can be here and in Today at once, so its row id names the folder.
+    todo.forEach((t, i) => addTask(t, { id: `p_${id}_${t.id}`, indentInFolder: true, isFirstInFolder: i === 0 }));
+    if (done.length > 0) rows.push({ type: 'project_comp_header', id: `p_ch_${id}` });
+    done.forEach(t => addTask(t, { id: `p_${id}_${t.id}`, indentInFolder: true }));
+    if (!isSeed) rows.push({ type: 'project_add_btn', id: `p_add_${id}`, project });
+  }
+
+  if (activeInbox.length > 0) {
+    if (activeProjects.length > 0 || todayTasks.length > 0) rows.push({ type: 'inbox_header', id: 'sys_inb_hdr', count: activeInbox.length });
+    activeInbox.forEach(t => addTask(t, { isSeed: isSeedTask(t) }));
+  }
+  if (scheduled.length > 0) {
+    rows.push({ type: 'scheduled_header', id: 'sys_sched_hdr', count: scheduled.length, firstDate: scheduled[0].startDate, isOpen: scheduledOpen });
+    if (scheduledOpen) scheduled.forEach(t => addTask(t));
+  }
+  if (doneInbox.length > 0) {
+    rows.push({ type: 'inbox_comp_header', id: 'sys_inb_comp_hdr', count: doneInbox.length });
+    doneInbox.forEach(t => addTask(t));
+  }
+  return { rows, today, open, activeInbox, activeProjects, seedInfoOf };
+}
