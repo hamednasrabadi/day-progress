@@ -23,8 +23,7 @@ export type TaskCardProps = {
   chain?: ChainPlace;
   isExp: boolean;
   isSeed: boolean;
-  isFirstInFolder: boolean;
-  indentInFolder: boolean;
+  inFolder: boolean;
   theme: Theme;
   calSystem: CalendarSystem;
   activeProjects: Project[];
@@ -82,14 +81,14 @@ const detailLine = (t: Task, calSystem: CalendarSystem, projectName?: string, wa
 ].filter(Boolean).join(DOT);
 
 export const TaskCard = React.memo(function TaskCard({
-  task, urgency, late, inToday, chain, isExp, isSeed, isFirstInFolder, indentInFolder, theme, calSystem, activeProjects,
+  task, urgency, late, inToday, chain, isExp, isSeed, inFolder, theme, calSystem, activeProjects,
   onCheck, onSubCheck, onAddStep, onToday, onChain, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
 }: TaskCardProps) {
   const isUrgent = isPressing(urgency);
 
   const deepWorkUnlocked = useIsUnlocked(FEATURE_IDS.DEEP_WORK);
   // Inside its own folder the folder's name would only repeat the header.
-  const details = isExp ? detailLine(task, calSystem, indentInFolder ? undefined : activeProjects.find(p => p.id === task.projectId)?.name, chain?.waitsFor) : '';
+  const details = isExp ? detailLine(task, calSystem, inFolder ? undefined : activeProjects.find(p => p.id === task.projectId)?.name, chain?.waitsFor) : '';
   const canChain = !task.recurType || task.recurType === 'none';
   const swipe = useRef<Swipeable>(null);
   const renderLeftActions = useMemo(() => makeTodayPanel(theme, inToday), [theme, inToday]);
@@ -135,9 +134,7 @@ export const TaskCard = React.memo(function TaskCard({
   }
 
   return (
-    <View
-      style={{ paddingHorizontal: indentInFolder ? 16 : 0, paddingBottom: indentInFolder && !isExp && task.completed ? 8 : 0, marginTop: isFirstInFolder ? 16 : 0 }}
-    >
+    <View>
       <Swipeable
         key={task.id}
         ref={swipe}
@@ -220,7 +217,7 @@ export const TaskCard = React.memo(function TaskCard({
                   </View>
                 ) : null}
                 {/* In a folder, a task that is also in Today says so. */}
-                {inToday && indentInFolder ? <Feather name="sun" size={12} color={theme.warning} /> : null}
+                {inToday && inFolder ? <Feather name="sun" size={12} color={theme.warning} /> : null}
                 {task.hasReminder && !task.completed ? <Feather name="bell" size={12} color={theme.textSub} style={{ opacity: 0.7 }} /> : null}
 
                 {/* Promise micro-badge — three exclusive states. Pending shows
@@ -275,8 +272,7 @@ export const TaskCard = React.memo(function TaskCard({
     prev.chain?.pos === next.chain?.pos && prev.chain?.total === next.chain?.total && prev.chain?.waitsFor === next.chain?.waitsFor &&
     prev.isExp === next.isExp &&
     prev.isSeed === next.isSeed &&
-    prev.indentInFolder === next.indentInFolder &&
-    prev.isFirstInFolder === next.isFirstInFolder &&
+    prev.inFolder === next.inFolder &&
     prev.theme === next.theme &&
     prev.calSystem === next.calSystem &&
     prev.activeProjects === next.activeProjects

@@ -184,6 +184,22 @@ actions.saveChain(['c', 'a', 'd'], 'ch');
 const places = () => ['a', 'b', 'c', 'd'].map((id) => { const p = rules.chainPlaces(store().tasks).get(id); return p ? `${p.pos}/${p.total}${p.waitsFor ? `<${p.waitsFor}` : ''}` : '-'; }).join(' ');
 check('a chain', places(), '2/3<c - 1/3 3/3<c');
 check('kept together, in its order', names(rules.orderTasks(store().tasks, 'rank', at9)), 'cadb');
+actions.placeTasks(['d', 'b', 'a', 'c'], 'rank');
+check('in a dragged list too, where its first one stands', names(rules.orderTasks(store().tasks, 'rank', at9)), 'cadb');
+actions.placeTasks(['b', 'd', 'a'], 'rank');
+actions.changeTask('c', { rank: undefined });
+check('one that was never dragged joins the others', names(rules.orderTasks(store().tasks, 'rank', at9)), 'bcad');
+actions.saveChain(['a', 'd', 'c'], 'ch');
+check('linked again in another order, the list follows', [names(rules.orderTasks(store().tasks, 'rank', at9)), names(rules.orderTasks(store().tasks, 'todayRank', at9))], ['badc', 'adcb']);
+const drop = (ids, moved) => rules.settleOrder([...ids], store().tasks, moved).join('');
+check('dropped lower, the chain comes along', drop('dcba', 'a'), 'badc');
+check('dropped higher, too', drop('cbad', 'c'), 'adcb');
+check('out of its turn, it goes back', drop('dacb', 'd'), 'adcb');
+check('nothing stays between its links', drop('abdc', 'b'), 'adcb');
+check('a separator does not move, and divides it', rules.settleOrder(['c', 'd', rules.SEPARATOR, 'b', 'a'], store().tasks, 'a'), ['d', 'c', rules.SEPARATOR, 'b', 'a']);
+check('a finished link leaves the open ones in order', names(rules.sortTasks(store().tasks.map((t) => t.id === 'a' ? { ...t, completed: true } : t), at9)), 'bdca');
+actions.unplaceTasks(['a', 'b', 'c', 'd'], 'rank');
+actions.saveChain(['c', 'a', 'd'], 'ch');
 store().completeTask('c');
 check('the next one is free, numbers stay', places(), '2/3 - 1/3 3/3<a');
 actions.archiveTask('c');
@@ -197,7 +213,7 @@ check('one task is no chain', [places(), store().tasks.some((t) => t.chainId)], 
 const folder = { id: 'f', name: 'F', color: '#fff', createdAt: at9, lastTouchedAt: at9 };
 useAppStore.setState({ projects: [folder], tasks: ['a', 'b', 'c'].map((id, i) => task(id, { projectId: 'f', createdAt: 10 - i, lastTouchedAt: at9 })) });
 const inFolder = () => feedOf(store().tasks, { projects: store().projects, expandedProjectId: 'f' }).rows
-  .filter((r) => r.indentInFolder || r.type === 'project_section').map((r) => r.section ? `[${r.section.name} ${r.count}]` : r.task.id).join('');
+  .filter((r) => r.folder && (r.type === 'task' || r.type === 'project_section')).map((r) => r.section ? `[${r.section.name} ${r.count}]` : r.task.id).join('');
 check('a folder without separators', inFolder(), 'abc');
 useAppStore.setState({ projects: [{ ...folder, sections: [{ id: 's1', name: 'Now' }, { id: 's2', name: 'Later' }] }] });
 check('new ones are empty, at the end', inFolder(), 'abc[Now 0][Later 0]');
@@ -209,6 +225,13 @@ check('a task added under one', inFolder().replace(/\d{6,}/, 'N'), 'c[Later 2]aN
 actions.deleteTask(store().tasks.at(-1).id);
 actions.deleteSection('f', 's2');
 check('deleting one keeps its tasks', inFolder(), 'ca[Now 1]b');
+const panel = feedOf(store().tasks, { projects: store().projects, expandedProjectId: 'f' }).rows;
+check('the open folder is one panel, closed by its last row', panel.map((r) => r.folder ? (r.folder.isLast ? ']' : '-') : r.type).slice(-5), ['project_header', '-', '-', '-', ']']);
+const before = store().tasks;
+actions.placeFolder('f', ['c', line('s1'), 'b', 'a']);
+actions.saveChain(['c', 'a']);
+check('a chain across a separator: each part keeps its place', inFolder(), 'c[Now 2]ba');
+useAppStore.setState({ tasks: before });
 actions.saveTask('b', { ...store().tasks.find((t) => t.id === 'b'), projectId: undefined });
 check('moved out of the folder, it forgets its place', [store().tasks[1].rank, store().tasks[1].sectionId], [undefined, undefined]);
 

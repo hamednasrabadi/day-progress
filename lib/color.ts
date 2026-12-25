@@ -27,6 +27,15 @@ export function hexToHsv(hex: string): Hsv {
   return { h: h * 60, s: v === 0 ? 0 : range / v, v };
 }
 
+/** `color` laid over `base` at strength `a`, as one solid colour. */
+export function tintOver(base: string, color: string, a: number): string {
+  const channel = (i: number) => {
+    const [under, over] = [base, color].map(hex => parseInt(hex.slice(i, i + 2), 16));
+    return Math.round(under + (over - under) * a).toString(16).padStart(2, '0');
+  };
+  return `#${channel(1)}${channel(3)}${channel(5)}`.toUpperCase();
+}
+
 /** Black or white, whichever is easier to see on `hex`. */
 export function inkOn(hex: string): string {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));

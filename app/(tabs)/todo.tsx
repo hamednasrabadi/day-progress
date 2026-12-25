@@ -18,7 +18,7 @@ import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ChainSheet } from '../../components/tasks/ChainSheet';
 import { DeleteProjectModal } from '../../components/tasks/DeleteProjectModal';
-import { FeedRowView, type FeedActions } from '../../components/tasks/FeedRowView';
+import { FeedRowView, FolderPanel, type FeedActions } from '../../components/tasks/FeedRowView';
 import { OrderSheet, type OrderRequest } from '../../components/tasks/OrderSheet';
 import { ProjectEditorSheet, type ProjectEditorHandle } from '../../components/tasks/ProjectEditorSheet';
 import { ProjectSheet, type ProjectSheetHandle } from '../../components/tasks/ProjectSheet';
@@ -226,7 +226,8 @@ export default function TodoScreen() {
   }), [openEditor, openOrder, putAwayProject, sweep]);
 
   const renderItem = useCallback(({ item }: { item: FeedRow }) => {
-    if (item.type !== 'task') return <FeedRowView item={item} now={now} theme={theme} calSystem={calendarType} actions={actions} />;
+    const inPanel = (row: React.ReactElement) => item.folder ? <FolderPanel {...item.folder} theme={theme}>{row}</FolderPanel> : row;
+    if (item.type !== 'task') return inPanel(<FeedRowView item={item} now={now} theme={theme} calSystem={calendarType} actions={actions} />);
     const card = (
       <TaskCard
         task={item.task}
@@ -236,8 +237,7 @@ export default function TodoScreen() {
         chain={item.chain}
         isExp={item.isExp}
         isSeed={item.isSeed}
-        isFirstInFolder={item.isFirstInFolder}
-        indentInFolder={item.indentInFolder}
+        inFolder={!!item.folder}
         theme={theme}
         calSystem={calendarType}
         activeProjects={activeProjects}
@@ -254,7 +254,7 @@ export default function TodoScreen() {
         onRest={askRest}
       />
     );
-    return item.sweepIndex === undefined ? card : <SweepAway index={item.sweepIndex} active={sweeping}>{card}</SweepAway>;
+    return item.sweepIndex === undefined ? inPanel(card) : <SweepAway index={item.sweepIndex} active={sweeping}>{card}</SweepAway>;
   }, [now, theme, calendarType, actions, activeProjects, sweeping, editTask, toggleExpanded, askRest]);
 
   const deletingProject = projects.find(p => p.id === deletingProjectId);
@@ -288,7 +288,7 @@ export default function TodoScreen() {
               data={feed.rows}
               keyExtractor={item => item.id}
               // One recycling pool per kind of row: a cell reused across kinds can paint blank.
-              getItemType={item => (item.type === 'task' && item.sweepIndex !== undefined ? 'done' : item.type)}
+              getItemType={item => (item.type !== 'task' ? item.type : item.folder ? 'folder_task' : item.sweepIndex !== undefined ? 'done' : 'task')}
               renderItem={renderItem}
               renderScrollComponent={KeyboardList}
               contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
@@ -319,8 +319,8 @@ export default function TodoScreen() {
             visible={pickingForToday} tasks={feed.candidates} projects={activeProjects} now={now} theme={theme} onClose={() => setPickingForToday(false)}
             onPick={(id) => { moveToday(id); setPickingForToday(false); }}
           />
-          {ordering ? <OrderSheet {...ordering} theme={theme} onClose={() => setOrdering(null)} /> : null}
-          {separator ? <SeparatorModal {...separator} theme={theme} onClose={() => setSeparator(null)} /> : null}
+          {ordering ? <OrderSheet {...ordering} theme={theme} onAddSeparator={projectId => setSeparator({ projectId, thenOrder: true })} onClose={() => setOrdering(null)} /> : null}
+          {separator ? <SeparatorModal {...separator} theme={theme} onClose={() => { setSeparator(null); if (separator.thenOrder) openOrder({ projectId: separator.projectId }); }} /> : null}
           {chaining ? <ChainSheet task={chaining} projects={activeProjects} theme={theme} onClose={() => setChaining(null)} /> : null}
           <RestSheet
             task={restTarget} theme={theme} onClose={() => setRestTarget(null)}

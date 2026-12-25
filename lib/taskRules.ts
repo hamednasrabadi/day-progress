@@ -48,22 +48,38 @@ export function lateBy(t: Task, now: number = Date.now()): { n: number; unit: 'm
 const URGENCY_SCORE: Record<UrgencyLevel, number> = { overdue: 1000, critical: 800, high: 600, medium: 400, low: 200, none: 0 };
 const PRIORITY_SCORE: Record<Priority, number> = { High: 30, Medium: 20, Low: 10 };
 
-/** Open tasks first, the most pressing on top, newer before older. */
+const byChain = (a: Task, b: Task) => (a.chainPos ?? 0) - (b.chainPos ?? 0);
+
+/**
+ * Keeps the tasks of a chain side by side and in their order, where the first of them
+ * stands, or where `moved` stands if it is one of them. Open and finished ones apart.
+ */
+export function keepChains(tasks: Task[], { moved, bySection }: { moved?: string; bySection?: boolean } = {}): Task[] {
+  const keyOf = (t: Task) => t.chainId ? `${t.chainId}|${t.completed}|${(bySection && t.sectionId) || ''}` : t.id;
+  const groups = new Map<string, Task[]>();
+  for (const t of tasks) groups.set(keyOf(t), [...(groups.get(keyOf(t)) ?? []), t]);
+  return tasks.flatMap((t) => {
+    const group = groups.get(keyOf(t))!;
+    return t === (group.find(x => x.id === moved) ?? group[0]) ? [...group].sort(byChain) : [];
+  });
+}
+
+/** Open tasks first, the most pressing on top, newer before older. A chain goes where its most pressing task does. */
 export function sortTasks(tasks: Task[], now: number = Date.now()): Task[] {
   const score = new Map(tasks.map(t => [t.id, URGENCY_SCORE[getUrgency(t, now)] + (PRIORITY_SCORE[t.priority] ?? 0)]));
-  return [...tasks].sort((a, b) =>
-    Number(a.completed) - Number(b.completed) || score.get(b.id)! - score.get(a.id)! || b.createdAt - a.createdAt);
+  return keepChains([...tasks].sort((a, b) =>
+    Number(a.completed) - Number(b.completed) || score.get(b.id)! - score.get(a.id)! || b.createdAt - a.createdAt));
 }
 
 /**
  * A list in the order it was dragged into; what came later goes to the end. Until the
- * first drag it is sorted by urgency, with the tasks of a chain kept together.
+ * first drag it is sorted by urgency. Either way a chain stays together, in its own order.
  */
 export function orderTasks(tasks: Task[], place: 'rank' | 'todayRank', now: number): Task[] {
   const placed = tasks.filter(t => t[place] !== undefined).sort((a, b) => a[place]! - b[place]!);
   const rest = sortTasks(tasks.filter(t => t[place] === undefined), now);
-  const together = new Set(rest.flatMap(t => t.chainId ? rest.filter(x => x.chainId === t.chainId).sort(byChain) : [t]));
-  return [...placed, ...together];
+  // Under two separators of a folder, each part of a chain keeps its own place.
+  return keepChains([...placed, ...rest], { bySection: place === 'rank' });
 }
 export const isDragged = (tasks: Task[], place: 'rank' | 'todayRank') => tasks.some(t => t[place] !== undefined);
 
@@ -81,11 +97,23 @@ export function readFolderOrder(ids: string[]) {
   return { sectionIds, places };
 }
 
+/** A list right after `moved` was dropped, separators included: its chains are put together again around it. */
+export function settleOrder(ids: string[], tasks: Task[], moved: string): string[] {
+  const byId = new Map(tasks.map(t => [t.id, t]));
+  const settled: string[] = [];
+  let run: Task[] = [];
+  const endRun = () => { settled.push(...keepChains(run, { moved }).map(t => t.id)); run = []; };
+  for (const id of ids) {
+    const task = byId.get(id);
+    if (task) run.push(task); else { endRun(); settled.push(id); }
+  }
+  endRun();
+  return settled;
+}
+
 /** Finished Inbox tasks. A project keeps its own as its record. With a day, only what was finished before it. */
 export const canSweep = (t: Task, before?: string) =>
   t.completed && isLive(t) && !t.projectId && (!before || getFormatDateStr(new Date(t.completedAt ?? t.lastTouchedAt ?? t.createdAt)) < before);
-
-const byChain = (a: Task, b: Task) => (a.chainPos ?? 0) - (b.chainPos ?? 0);
 
 export type ChainPlace = { pos: number; total: number; waitsFor?: string };
 

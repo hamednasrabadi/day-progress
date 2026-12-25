@@ -39,7 +39,7 @@ const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
 const { addToLedger, logProgress, tidyLedger } = await load('lib/challengeLog.ts');
 const { notificationTarget } = await load('lib/notificationRoutes.ts');
-const { hexToHsv, hsvToHex, parseHex } = await load('lib/color.ts');
+const { hexToHsv, hsvToHex, parseHex, tintOver } = await load('lib/color.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
 const { calculateGlobalStrength } = await load('lib/habitScore.ts');
 const actions = await load('lib/taskActions.ts');
@@ -121,6 +121,7 @@ check('an unknown one only opens the app', [notificationTarget('0f8c-uuid'), not
 
 // ─── Colours ───
 check('there and back', ['#FF453A', '#0A84FF', '#AC8E68', '#000000', '#FFFFFF', '#6E7B95'].map((c) => hsvToHex(hexToHsv(c))), ['#FF453A', '#0A84FF', '#AC8E68', '#000000', '#FFFFFF', '#6E7B95']);
+check('a tint over a background', [tintOver('#000000', '#FF8000', 0.5), tintOver('#121214', '#A855F7', 0)], ['#804000', '#121214']);
 check('typed', ['0af', ' #12ab9F ', '12ab9', 'red', ''].map(parseHex), ['#00AAFF', '#12AB9F', null, null, null]);
 store().addCustomColor('#12AB9F'); store().addCustomColor('#12AB9F'); store().addCustomColor('#00AAFF'); store().removeCustomColor('#12AB9F');
 check('kept once, and removed', store().customColors, ['#00AAFF']);

@@ -1,7 +1,8 @@
 /** The steps of an open task: tap a step to tick it, write the next one in place. */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { inkOn } from '../../lib/color';
 import { tr } from '../../lib/i18n';
 import { Text, TextInput } from '../../lib/typography';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
@@ -15,6 +16,7 @@ export function SubtaskList({ steps, color, theme, onToggle, onAdd }: {
 }) {
   const canAdd = useIsUnlocked(FEATURE_IDS.SUBTASKS);
   const [text, setText] = useState('');
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   // Also when the line is left, so a step typed without pressing enter isn't lost.
   const add = () => { if (text.trim()) { onAdd(text.trim()); setText(''); } };
   if (!canAdd && steps.length === 0) return null;
@@ -37,8 +39,12 @@ export function SubtaskList({ steps, color, theme, onToggle, onAdd }: {
       ))}
       {canAdd ? (
         <View style={[ROW, { borderTopWidth: steps.length ? 1 : 0, borderTopColor: theme.border }]}>
-          <View style={{ width: 20, alignItems: 'center' }}><Feather name="plus" size={16} color={theme.textSub} /></View>
+          {/* The same as enter: adds the step, and the keyboard stays for the next one. */}
+          <TouchableOpacity onPress={() => { add(); input.current?.focus(); }} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Add step...')} style={{ width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: text.trim() ? color : 'transparent' }}>
+            <Feather name="plus" size={text.trim() ? 13 : 16} color={text.trim() ? inkOn(color) : theme.textSub} />
+          </TouchableOpacity>
           <TextInput
+            ref={input}
             value={text}
             onChangeText={setText}
             onSubmitEditing={add}

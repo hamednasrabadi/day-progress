@@ -8,7 +8,8 @@ import { Text, TextInput } from '../../lib/typography';
 import type { ProjectSection } from '../../store/useAppStore';
 import { persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
 
-export type SeparatorRequest = { projectId: string; section?: ProjectSection };
+/** `thenOrder`: asked for from the folder's drag list, so go back there to put it in place. */
+export type SeparatorRequest = { projectId: string; section?: ProjectSection; thenOrder?: boolean };
 
 export function SeparatorModal({ projectId, section, theme, onClose }: SeparatorRequest & { theme: Theme; onClose: () => void }) {
   const [name, setName] = useState(section?.name ?? '');

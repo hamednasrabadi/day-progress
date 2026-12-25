@@ -20,8 +20,8 @@ import { hexToRgba, type Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
 
 export type ReorderItem = { id: string; label: string; icon?: keyof typeof Feather.glyphMap; color?: string; /** A line between groups. It is dragged like any row. */ separator?: boolean };
-/** A second button beside Done, for going back to the automatic order. */
-export type ReorderReset = { label: string; onPress: () => void };
+/** A small button under the title, such as going back to the automatic order. */
+export type ReorderAction = { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void };
 
 const ROW = 58;
 /** The list runs to the sheet's edges, so a lifted row's edges and shadow aren't cut off. */
@@ -39,7 +39,7 @@ type Drag = {
 
 function Row({ item, index, theme, order, drag, scroll, onLift, onDrop, onStep }: {
   item: ReorderItem; index: number; theme: Theme; order: SharedValue<string[]>; drag: Drag; scroll: SharedValue<number>;
-  onLift: () => void; onDrop: (ids: string[]) => void; onStep: (id: string, by: number) => void;
+  onLift: () => void; onDrop: (ids: string[], moved: string) => void; onStep: (id: string, by: number) => void;
 }) {
   const { id } = item;
   const lifted = useDerivedValue(() => drag.id.value === id);
@@ -70,7 +70,7 @@ function Row({ item, index, theme, order, drag, scroll, onLift, onDrop, onStep }
       rest.value = drag.top.value;
       rest.value = withSpring(order.value.indexOf(id) * ROW, SETTLE);
       drag.id.value = null;
-      runOnJS(onDrop)(order.value);
+      runOnJS(onDrop)(order.value, id);
     });
 
   const place = useAnimatedStyle(() => {
@@ -111,8 +111,11 @@ function Row({ item, index, theme, order, drag, scroll, onLift, onDrop, onStep }
   );
 }
 
-export function ReorderSheet({ title, items, theme, reset, onReorder, onClose }: {
-  title: string; items: ReorderItem[]; theme: Theme; reset?: ReorderReset; onReorder: (ids: string[]) => void; onClose: () => void;
+export function ReorderSheet({ title, items, theme, actions = [], onReorder, onClose }: {
+  title: string; items: ReorderItem[]; theme: Theme; actions?: ReorderAction[];
+  /** Saves the new order. It may return another one, and the rows move into that. */
+  onReorder: (ids: string[], moved: string) => string[] | void;
+  onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const windowHeight = useWindowDimensions().height;
@@ -129,7 +132,11 @@ export function ReorderSheet({ title, items, theme, reset, onReorder, onClose }:
 
   const step = useCallback(() => { Haptics.selectionAsync(); }, []);
   const lift = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }, []);
-  const drop = useCallback((ids: string[]) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onReorder(ids); }, [onReorder]);
+  const drop = useCallback((ids: string[], moved: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const settled = onReorder(ids, moved);
+    if (settled) order.value = settled;
+  }, [onReorder, order]);
   const stepBy = useCallback((id: string, by: number) => {
     const ids = [...order.value];
     const at = ids.indexOf(id);
@@ -137,7 +144,7 @@ export function ReorderSheet({ title, items, theme, reset, onReorder, onClose }:
     ids.splice(at, 1);
     ids.splice(at + by, 0, id);
     order.value = ids;
-    drop(ids);
+    drop(ids, id);
   }, [drop, order]);
 
   // Every frame of a drag: scroll near the ends, follow the finger, make room.
@@ -173,11 +180,15 @@ export function ReorderSheet({ title, items, theme, reset, onReorder, onClose }:
               <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Done')}</Text>
             </TouchableOpacity>
           </View>
-          {reset ? (
-            <TouchableOpacity onPress={reset.onPress} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', marginBottom: 12 }}>
-              <Feather name="rotate-ccw" size={12} color={theme.textSub} />
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{reset.label}</Text>
-            </TouchableOpacity>
+          {actions.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10, marginBottom: 14 }}>
+              {actions.map(({ icon, label, onPress }) => (
+                <TouchableOpacity key={label} onPress={onPress} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                  <Feather name={icon} size={13} color={theme.textSub} />
+                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           ) : null}
           <Animated.ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{ height, flexGrow: 0, marginHorizontal: -SIDE }} contentContainerStyle={{ height: rows.length * ROW }}>
             {rows.map((item, index) => (

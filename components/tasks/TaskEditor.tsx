@@ -2,7 +2,7 @@
  * The add / edit page for a task. It owns the form; the Tasks tab only opens it.
  * Mount it with a new `key` for every opening.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LayoutAnimation, Modal, Pressable, Switch, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -71,6 +71,13 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
   const [recurDayOfMonth, setRecurDayOfMonth] = useState(task?.recurDayOfMonth);
   const [subTasks, setSubTasks] = useState<SubTask[]>(task?.subTasks ?? []);
   const [newSubTxt, setNewSubTxt] = useState('');
+  const newSubInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const addSubTask = () => {
+    markDotSeen(FEATURE_IDS.SUBTASKS);
+    if (!newSubTxt.trim()) return;
+    setSubTasks(p => [...p, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }]);
+    setNewSubTxt('');
+  };
   const [promised, setPromised] = useState(!!task?.promised);
   const [err, setErr] = useState('');
   const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
@@ -387,8 +394,8 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
               </View>
             ))}
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[{ flex: 1, backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 14 }, persianSafeInputStyle, rtlInputStyle(newSubTxt)]} placeholder={tr('Add step...')} placeholderTextColor={theme.textSub} value={newSubTxt} onChangeText={(t) => { markDotSeen(FEATURE_IDS.SUBTASKS); setNewSubTxt(t); }} onSubmitEditing={() => { if (newSubTxt.trim()) { setSubTasks(p => [...p, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }]); setNewSubTxt(''); } }} returnKeyType="done" />
-              <TouchableOpacity onPress={() => { markDotSeen(FEATURE_IDS.SUBTASKS); if (newSubTxt.trim()) { setSubTasks(p => [...p, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }]); setNewSubTxt(''); } }} style={{ backgroundColor: theme.textMain, borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' }}><Feather name="plus" size={16} color={theme.bg} /></TouchableOpacity>
+              <TextInput ref={newSubInput} style={[{ flex: 1, backgroundColor: theme.bg, color: theme.textMain, padding: 12, borderRadius: 10, fontSize: 14 }, persianSafeInputStyle, rtlInputStyle(newSubTxt)]} placeholder={tr('Add step...')} placeholderTextColor={theme.textSub} value={newSubTxt} onChangeText={(t) => { markDotSeen(FEATURE_IDS.SUBTASKS); setNewSubTxt(t); }} onSubmitEditing={addSubTask} submitBehavior="submit" returnKeyType="done" />
+              <TouchableOpacity onPress={() => { addSubTask(); newSubInput.current?.focus(); }} accessibilityRole="button" accessibilityLabel={tr('Add step...')} style={{ backgroundColor: theme.textMain, borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' }}><Feather name="plus" size={16} color={theme.bg} /></TouchableOpacity>
             </View>
           </Animated.View>
         ) : null}
