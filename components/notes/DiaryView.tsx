@@ -23,23 +23,20 @@ import { Feather } from '@expo/vector-icons';
 import type { Note, CalendarSystem } from '../../store/useAppStore';
 import { MarkdownContent } from './MarkdownContent';
 import { AudioPlayer } from './AudioPlayer';
-import { formatDisplayDate, moodById } from './shared';
+import { formatDisplayDate, moodById, shortDate } from './shared';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { compareEntries, daysSince, entryDateOf, entryTime } from '../../lib/diaryDate';
-import { g2j } from '../../lib/shamsi';
 import { IS_FA, tr } from '../../lib/i18n';
 import { WEEKDAYS, clockTime, withWeekday } from '../../lib/i18n/dates';
 
 // "Today", "Yesterday", a weekday for this week, or a formatted date for older.
 function formatHeaderDate(ms: number, cal: CalendarSystem): string {
   const diffDays = daysSince(ms);
-  const d = new Date(ms);
   if (diffDays === 0) return tr('Today');
   if (diffDays === 1) return tr('Yesterday');
-  if (diffDays > 0 && diffDays < 7) return WEEKDAYS[d.getDay()];
-  const yearOf = (day: Date) => (cal === 'shamsi' ? g2j(day.getFullYear(), day.getMonth() + 1, day.getDate())[0] : day.getFullYear());
-  return formatDisplayDate(ms, cal, yearOf(d) !== yearOf(new Date()));
+  if (diffDays > 0 && diffDays < 7) return WEEKDAYS[new Date(ms).getDay()];
+  return shortDate(ms, cal);
 }
 
 function formatTimeOfDay(ms: number): string {

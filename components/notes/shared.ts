@@ -5,6 +5,7 @@
 import type { CalendarSystem } from '../../store/useAppStore';
 import { num, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, dayMonth } from '../../lib/i18n/dates';
+import { daysSince } from '../../lib/diaryDate';
 import { g2j } from '../../lib/shamsi';
 
 export const artAccent = '#8B5CF6';
@@ -38,6 +39,18 @@ export const formatDisplayDate = (ms: number, cal: CalendarSystem, withYear = tr
     return dayMonth(jd, SHAMSI_MONTHS[jm - 1], withYear ? jy : undefined);
   }
   return dayMonth(d.getDate(), GREGORIAN_MONTHS_SHORT[d.getMonth()], withYear ? d.getFullYear() : undefined);
+};
+
+/** A day without its year, unless it is not this year's. */
+export const shortDate = (ms: number, cal: CalendarSystem): string => {
+  const yearOf = (d: Date) => (cal === 'shamsi' ? g2j(d.getFullYear(), d.getMonth() + 1, d.getDate())[0] : d.getFullYear());
+  return formatDisplayDate(ms, cal, yearOf(new Date(ms)) !== yearOf(new Date()));
+};
+
+/** The day of a diary entry on its date button. */
+export const dayLabel = (ms: number, cal: CalendarSystem): string => {
+  const days = daysSince(ms);
+  return days === 0 ? tr('Today') : days === 1 ? tr('Yesterday') : shortDate(ms, cal);
 };
 
 /** "1:05" for 65 seconds, in the digits of the UI language. */

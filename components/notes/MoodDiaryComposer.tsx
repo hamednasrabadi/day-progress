@@ -25,11 +25,12 @@ import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { persianSafeInputStyle } from '../../lib/rtl';
 import { tr } from '../../lib/i18n';
 import { DEFAULT_COLOR } from '../../lib/palette';
-import { entryDateOf } from '../../lib/diaryDate';
+import { daysSince, entryDateOf } from '../../lib/diaryDate';
 import { emptyFields, fieldsOf, isEmpty, sameFields, type NoteFields, type NoteTarget } from '../../lib/noteFields';
 import { saveNote } from '../../lib/noteSave';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
-import { MOOD_OPTIONS, formatDisplayDate, moodById } from './shared';
+import { DiaryDatePicker } from './DiaryDatePicker';
+import { MOOD_OPTIONS, dayLabel, moodById } from './shared';
 import { useDraft } from './useDraft';
 
 // 2–3 prompts per mood — rotated (tap the prompt / "ask me something else") so the
@@ -63,6 +64,8 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
   const [phase, setPhase] = useState<'pick' | 'write'>(note ? 'write' : 'pick');
   const [saved, setSaved] = useState(false);
   const [promptBump, setPromptBump] = useState(0);
+  const [pickingDate, setPickingDate] = useState(false);
+  const day = fields.entryDate ?? initial.entryDate ?? 0;
   // A ref, so a second tap in the same frame already sees it.
   const kept = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -168,7 +171,13 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
                     ) : (
                       <TouchableOpacity onPress={() => setPhase('pick')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}><Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{tr('add a feeling')}</Text></TouchableOpacity>
                     )}
-                    <Text style={{ color: C.faint, fontSize: 12, fontWeight: '600' }}>{formatDisplayDate(fields.entryDate ?? Date.now(), calSystem, false)}</Text>
+                    {/* The day this is about. Any day up to today, for new and old entries alike. */}
+                    <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPickingDate(true); }} hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }} accessibilityRole="button" accessibilityLabel={`${tr('Date for this entry')}: ${dayLabel(day, calSystem)}`}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 11, borderRadius: 100, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised }}>
+                      <Feather name="calendar" size={13} color={C.sub} />
+                      <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>{dayLabel(day, calSystem)}</Text>
+                      <Feather name="chevron-down" size={12} color={C.faint} />
+                    </TouchableOpacity>
                   </View>
                   <TouchableOpacity activeOpacity={0.7} onPress={() => setPromptBump(b => b + 1)}>
                     <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 23, lineHeight: 31, marginBottom: 18 }}>{prompt}</Text>
@@ -193,13 +202,18 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
                 <Animated.View entering={FadeIn.duration(220)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
                   <Feather name="check" size={26} color={accent} />
                   <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 24, marginTop: 12 }}>{tr('Kept.')}</Text>
-                  <Text style={{ color: C.sub, fontSize: 14, marginTop: 6 }}>{tr('That’s today.')}</Text>
+                  <Text style={{ color: C.sub, fontSize: 14, marginTop: 6 }}>{daysSince(day) === 0 ? tr('That’s today.') : dayLabel(day, calSystem)}</Text>
                 </Animated.View>
               ) : null}
             </KeyboardAvoidingView>
           )}
         </SafeAreaView>
       </View>
+      <DiaryDatePicker
+        visible={pickingDate} value={day} calSystem={calSystem}
+        theme={{ bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub }}
+        onClose={() => setPickingDate(false)} onPick={(entryDate) => { set({ entryDate }); setPickingDate(false); }}
+      />
     </Modal>
   );
 }

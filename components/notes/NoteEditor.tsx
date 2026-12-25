@@ -18,7 +18,7 @@ import { num, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS } from '../../lib/i18n/dates';
 import { dirIcon, inputAlignFor, inputIsRtl, isRtl, persianSafeInputStyle, rtlInputStyle } from '../../lib/rtl';
 import { DEFAULT_COLOR } from '../../lib/palette';
-import { daysSince, entryDateOf } from '../../lib/diaryDate';
+import { entryDateOf } from '../../lib/diaryDate';
 import type { Selection, TextEdit } from '../../lib/markdownEdit';
 import type { NoteDraft } from '../../lib/noteDraft';
 import { emptyFields, fieldsOf, sameFields, type NoteFields, type NoteTarget } from '../../lib/noteFields';
@@ -36,7 +36,7 @@ import { MoodPicker } from './MoodPicker';
 import { PhotoViewer, type ViewedPhotos } from './PhotoViewer';
 import { SealPill } from './SealPill';
 import { SealSheet } from './SealSheet';
-import { artAccent, formatDisplayDate, hexToRgba, moodById, storedDuration, type Theme } from './shared';
+import { artAccent, dayLabel, formatDisplayDate, hexToRgba, moodById, storedDuration, type Theme } from './shared';
 import { useDraft } from './useDraft';
 import { useNoteDoc } from './useNoteDoc';
 import { useVoiceRecorder } from './useVoiceRecorder';
@@ -173,7 +173,7 @@ export function NoteEditor({ visible, note, draft, group, locked, theme, calSyst
     const typed = title.trim();
     // An automatic date title follows the entry's day; the writer's own words stay.
     set({ entryDate: day });
-    if (typed === '' || AUTO_DATE_TITLE.test(typed)) page.change({ title: formatDisplayDate(day, calSystem, false) });
+    if (AUTO_DATE_TITLE.test(typed)) page.change({ title: formatDisplayDate(day, calSystem, false) });
     setSheet(null);
   };
 
@@ -181,7 +181,6 @@ export function NoteEditor({ visible, note, draft, group, locked, theme, calSyst
   const moodOption = moodById(mood);
   const chipColor = moodOption?.color ?? artAccent;
   const words = wordCount(content);
-  const daysAgo = entryDate === null ? 0 : daysSince(entryDate);
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={leave}>
@@ -200,7 +199,7 @@ export function NoteEditor({ visible, note, draft, group, locked, theme, calSyst
                   {target.diary && entryDate !== null && (
                     <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSheet('date'); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: hexToRgba(artAccent, 0.1), paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 }}>
                       <Feather name="calendar" size={12} color={artAccent} />
-                      <Text style={{ color: artAccent, fontWeight: '900', fontSize: 13 }}>{daysAgo === 0 ? tr('Today') : daysAgo === 1 ? tr('Yesterday') : formatDisplayDate(entryDate, calSystem, false)}</Text>
+                      <Text style={{ color: artAccent, fontWeight: '900', fontSize: 13 }}>{dayLabel(entryDate, calSystem)}</Text>
                     </TouchableOpacity>
                   )}
                   {target.diary && moodUnlocked && (
