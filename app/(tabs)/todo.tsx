@@ -100,6 +100,7 @@ export default function TodoScreen() {
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+  const [openDoneId, setOpenDoneId] = useState<string | null>(null);
   const [scheduledOpen, setScheduledOpen] = useState(false);
   const [editor, setEditor] = useState<EditorRequest>({ opened: 0, visible: false });
   const [pickingForToday, setPickingForToday] = useState(false);
@@ -116,8 +117,8 @@ export default function TodoScreen() {
   const projectSheet = useRef<ProjectSheetHandle>(null);
 
   const feed = useMemo(
-    () => buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, scheduledOpen }),
-    [tasks, projects, promiseStats, now, expandedId, expandedProjectId, scheduledOpen]);
+    () => buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen }),
+    [tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen]);
   const { today, activeProjects } = feed;
 
   // The ten most pressing tasks that wait for nothing, then today's unfinished habits.
@@ -146,7 +147,7 @@ export default function TodoScreen() {
   useFocusEffect(useCallback(() => {
     if (autoExpanded.current || expandedProjectId !== null) return;
     const { tasks: all, projects: folders } = useAppStore.getState();
-    const { open } = buildFeed({ tasks: all, projects: folders, promiseStats: useAppStore.getState().promiseStats, now: Date.now(), expandedId: null, expandedProjectId: null, scheduledOpen: false });
+    const { open } = buildFeed({ tasks: all, projects: folders, promiseStats: useAppStore.getState().promiseStats, now: Date.now(), expandedId: null, expandedProjectId: null, openDoneId: null, scheduledOpen: false });
     const top = mostPressing(open.filter(t => t.projectId), Date.now());
     if (!top?.task.projectId) return;
     autoExpanded.current = true;
@@ -218,6 +219,7 @@ export default function TodoScreen() {
     sweep,
     toggleScheduled: () => setScheduledOpen(open => !open),
     toggleProject: (id) => setExpandedProjectId(current => current === id ? null : id),
+    toggleDone: (id) => setOpenDoneId(current => current === id ? null : id),
     openProject: (id) => projectSheet.current?.open(id),
     showInProject: (projectId, taskId) => { setExpandedProjectId(projectId); setExpandedId(taskId); },
     archiveProject: putAwayProject,

@@ -157,7 +157,7 @@ check('given today as its due day, it returns', moved({ deadlineDate: day(4), to
 const { buildFeed } = await load('lib/taskFeed.ts');
 const noPromises = { madeTotal: 0, keptTotal: 0, brokenTotal: 0, monthKey: '', monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0 };
 const feedOf = (tasks, { projects = [], n = 0, ...open } = {}) =>
-  buildFeed({ tasks, projects, promiseStats: noPromises, now: local(day(n)), expandedId: null, expandedProjectId: null, scheduledOpen: false, ...open });
+  buildFeed({ tasks, projects, promiseStats: noPromises, now: local(day(n)), expandedId: null, expandedProjectId: null, openDoneId: null, scheduledOpen: false, ...open });
 const shown = (feed) => feed.rows.map((r) => r.type === 'task' ? r.task.id : r.type);
 const mixed = [task('late', { deadlineDate: day(-2) }), task('hand', { inToday: true }), task('plain'), task('later', { startDate: day(4) }), task('done', { completed: true })].map((t) => ({ ...t, lastTouchedAt: local(TODAY) }));
 check('the list', shown(feedOf(mixed)), ['today_header', 'late', 'hand', 'inbox_header', 'plain', 'scheduled_header', 'inbox_comp_header', 'done']);
@@ -235,6 +235,31 @@ useAppStore.setState({ tasks: before });
 actions.saveTask('b', { ...store().tasks.find((t) => t.id === 'b'), projectId: undefined });
 check('moved out of the folder, it forgets its place', [store().tasks[1].rank, store().tasks[1].sectionId], [undefined, undefined]);
 
+// ─── A folder's finished tasks ───
+const doneTask = (id) => task(id, { projectId: 'f', completed: true, completedAt: at9, lastTouchedAt: at9 });
+const folderRows = (tasks, open = {}) => feedOf(tasks, { projects: [folder], expandedProjectId: 'f', ...open }).rows
+  .filter((r) => r.type === 'project_header' || r.folder)
+  .map((r) => r.type === 'project_header' ? `${r.done}/${r.total}` : r.type === 'project_comp_header' ? `(${r.count}${r.isOpen ? ' open' : ''})` : r.type === 'task' ? r.task.id : r.type).join(' ');
+const three = [task('a', { projectId: 'f', lastTouchedAt: at9 }), doneTask('b'), doneTask('c')];
+check('counted, behind one line', folderRows(three), '2/3 a (2)');
+check('opened', folderRows(three, { openDoneId: 'f' }), '2/3 a (2 open) b c');
+check('another folder being open changes nothing', folderRows(three, { openDoneId: 'g' }), '2/3 a (2)');
+check('the line closes the panel', feedOf(three, { projects: [folder], expandedProjectId: 'f' }).rows.filter((r) => r.folder?.isLast).map((r) => r.type), ['project_comp_header']);
+check('a closed folder counts too', folderRows(three, { expandedProjectId: null }), '2/3');
+check('all done: archive it', folderRows(three.slice(1)), '2/2 project_arc_btn (2)');
+check('one of 200 left is not all done', folderRows([three[0], ...Array.from({ length: 199 }, (_, i) => doneTask(`d${i}`))]), '199/200 a (199)');
+check('nothing finished, no line', folderRows([three[0]]), '0/1 a');
+check('empty', folderRows([]), '0/0 project_empty');
+
+const { FOLDER_EMOJIS, FOLDER_ICONS, isFolderIcon, lastEmoji } = await load('lib/folderIcon.ts');
+check('the ready-made emojis are single ones', FOLDER_EMOJIS.map(lastEmoji), FOLDER_EMOJIS);
+const whole = ['👩🏽‍💻', '❤️', '🇮🇷', '✈️', '👨‍👩‍👧', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', '🏳️‍🌈', '☕'];
+check('one made of several characters stays whole', whole.map((e) => lastEmoji(`a🎓${e}`)), whole);
+check('two flags in a row', lastEmoji('🇮🇷🇩🇪'), '🇩🇪');
+check('letters, digits and stray marks are not one', ['', 'abc', 'کار ۲', '12', '\u200d', '\ufe0f'].map((x) => lastEmoji(x) ?? null), [null, null, null, null, null, null]);
+check('typed after it, letters are ignored', lastEmoji('🎓 a'), '🎓');
+check('names are icons, emojis are not', [FOLDER_ICONS.every(isFolderIcon), isFolderIcon('🎓'), isFolderIcon(undefined)], [true, false, false]);
+
 // ─── Sweep ───
 const finished = (id, n, extra = {}) => task(id, { completed: true, completedAt: local(day(n)), progress: 100, ...extra });
 const status = () => store().tasks.map((t) => `${t.id}:${t.status ?? 'on'}`).join(' ');
@@ -257,8 +282,8 @@ actions.deleteArchivedDone();
 check('emptying the archive of finished tasks', status(), 'new:on mine:on open:on gone:trash');
 
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
-const repaired = sanitizeStateSlice({ tasks: [{ id: 'x' }, null], projects: [{ id: 'p', sections: 'no' }, { id: 'q' }] });
-check('broken data from a file', [repaired.tasks, repaired.projects], [[{ id: 'x', subTasks: [] }], [{ id: 'p', sections: [] }, { id: 'q' }]]);
+const repaired = sanitizeStateSlice({ tasks: [{ id: 'x' }, null], projects: [{ id: 'p', sections: 'no', icon: 5 }, { id: 'q', icon: '🎓' }] });
+check('broken data from a file', [repaired.tasks, repaired.projects], [[{ id: 'x', subTasks: [] }], [{ id: 'p', sections: [] }, { id: 'q', icon: '🎓' }]]);
 
 // ─── What a session is for ───
 const { targetGroups } = await load('lib/deepWorkTargets.ts');

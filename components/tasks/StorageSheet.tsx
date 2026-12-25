@@ -11,6 +11,7 @@ import { deleteArchivedDone, deleteTask, emptyTrash, removeProject, restoreTask 
 import { Text } from '../../lib/typography';
 import { useAppStore, type Project, type Task } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
+import { FolderIcon } from './FolderMark';
 import { ConfirmModal, hexToRgba, rtlTextStyle, type ConfirmRequest, type Theme } from './shared';
 import { useSheet } from './useSheet';
 
@@ -110,7 +111,7 @@ export function StorageSheet({ ref: handle, theme }: { ref: React.Ref<StorageHan
                       <Feather name="check" size={13} color={theme.success} />
                     </View>
                   ) : (
-                    <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: p.color, marginRight: 14 }} />
+                    <View style={{ marginRight: p.icon ? 12 : 14 }}><FolderIcon icon={p.icon} color={p.color} size={18} dot={12} /></View>
                   )}
                   <View style={{ flex: 1 }}>
                     <Text style={[{ color: theme.textMain, fontSize: 16, fontWeight: '800' }, rtlTextStyle(p.name)]}>{p.name}</Text>

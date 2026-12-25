@@ -21,6 +21,7 @@ import { FEATURE_IDS, useIsNew, useIsUnlocked } from '../../lib/unlocks';
 import { useAppStore, type CalendarSystem, type Priority, type Project, type RecurType, type SubTask, type Task } from '../../store/useAppStore';
 import { CalendarPicker } from '../CalendarPicker';
 import { ColorPicker } from '../ColorPicker';
+import { FolderIcon } from './FolderMark';
 import { formatDisplayDate, persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
 
 const REPEAT_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'custom'] as RecurType[];
@@ -180,7 +181,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
               </TouchableOpacity>
               {projects.map((p: Project) => (
                 <TouchableOpacity key={p.id} onPress={() => { markDotSeen(FEATURE_IDS.PROJECTS); setProjectId(p.id); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: projectId === p.id ? p.color : theme.bg, borderWidth: 1, borderColor: projectId === p.id ? p.color : theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: projectId === p.id ? '#FFF' : p.color }} />
+                  <FolderIcon icon={p.icon} color={projectId === p.id ? '#FFF' : p.color} size={13} dot={6} />
                   <Text style={{ color: projectId === p.id ? '#FFF' : theme.textSub, fontSize: 12, fontWeight: '800' }}>{p.name}</Text>
                 </TouchableOpacity>
               ))}

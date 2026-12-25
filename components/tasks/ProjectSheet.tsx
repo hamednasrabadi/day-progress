@@ -10,6 +10,7 @@ import { getUrgency, sortTasks } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { useAppStore, type CalendarSystem, type Project, type Task } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
+import { FolderTile } from './FolderMark';
 import { formatDisplayDate, hexToRgba, rtlTextStyle, type Theme } from './shared';
 import { useSheet } from './useSheet';
 
@@ -45,10 +46,10 @@ export function ProjectSheet({ ref: handle, theme, calSystem, seedInfoOf, now, o
     const isComplete = pct === 100 && ptasks.length > 0;
     return (
       <View>
-        {/* ── HERO HEADER ── color chip + name + rename, then progress bar or seed-pressure row */}
+        {/* ── HERO HEADER ── icon or color chip + name + rename, then progress bar or seed-pressure row */}
         <View style={{ marginBottom: 20, marginTop: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: p.color }} />
+            {p.icon ? <FolderTile project={p} theme={theme} size={40} /> : <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: p.color }} />}
             <Text style={[{ flex: 1, fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }, rtlTextStyle(p.name)]} numberOfLines={1}>{p.name}</Text>
             <TouchableOpacity
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onRename(p); }}

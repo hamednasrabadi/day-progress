@@ -56,7 +56,11 @@ export function sanitizeNote(n: any): any {
 
 // Coerce one task's and one project's array fields: the card and the feed read them directly.
 export const sanitizeTask = (t: any): any => ({ ...t, subTasks: Array.isArray(t.subTasks) ? t.subTasks.filter(isObject) : [] });
-export const sanitizeProject = (p: any): any => ('sections' in p ? { ...p, sections: Array.isArray(p.sections) ? p.sections.filter(isObject) : [] } : p);
+export const sanitizeProject = (p: any): any => ({
+  ...p,
+  ...('sections' in p ? { sections: Array.isArray(p.sections) ? p.sections.filter(isObject) : [] } : {}),
+  ...('icon' in p && typeof p.icon !== 'string' ? { icon: undefined } : {}),
+});
 
 const SANITIZERS: Record<string, (item: any) => any> = { habits: sanitizeHabit, notes: sanitizeNote, tasks: sanitizeTask, projects: sanitizeProject };
 

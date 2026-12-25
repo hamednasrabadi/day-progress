@@ -20,7 +20,7 @@ export type TaskRow = {
   inToday: boolean; isExp: boolean; isSeed: boolean;
 };
 /** Set on the rows of the open folder, which share one panel under its header. */
-type InFolder = { folder?: { color: string; isLast: boolean } };
+type InFolder = { folder?: { color: string; isFirst: boolean; isLast: boolean } };
 export type FeedRow = InFolder & (
   | TaskRow
   | { type: 'promise_tally'; id: string; kept: number; broken: number; pending: number }
@@ -30,10 +30,11 @@ export type FeedRow = InFolder & (
   | { type: 'projects_header' | 'inbox_comp_header'; id: string; count: number }
   | { type: 'inbox_header'; id: string; count: number; canReorder: boolean }
   | { type: 'scheduled_header'; id: string; count: number; firstDate?: string; isOpen: boolean }
-  | { type: 'project_header'; id: string; project: Project; activeCount: number; pct: number; isExp: boolean; canOrder: boolean; isSeed: boolean; daysDormant: number }
+  | { type: 'project_header'; id: string; project: Project; done: number; total: number; isExp: boolean; canOrder: boolean; isSeed: boolean; daysDormant: number }
   | { type: 'project_urgent_preview'; id: string; task: Task; urgency: UrgencyLevel; projectId: string; projectColor: string }
   | { type: 'project_arc_btn'; id: string; projectId: string }
-  | { type: 'project_empty' | 'project_comp_header'; id: string }
+  | { type: 'project_empty'; id: string }
+  | { type: 'project_comp_header'; id: string; projectId: string; count: number; isOpen: boolean }
   | { type: 'project_section'; id: string; projectId: string; section: ProjectSection; count: number }
   | { type: 'project_seed_ctas'; id: string; project: Project });
 
@@ -49,9 +50,11 @@ export function mostPressing(tasks: Task[], now: number): { task: Task; urgency:
   return best;
 }
 
-export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, scheduledOpen }: {
+export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen }: {
   tasks: Task[]; projects: Project[]; promiseStats: PromiseStats; now: number;
   expandedId: string | null; expandedProjectId: string | null; scheduledOpen: boolean;
+  /** The folder whose finished tasks are shown. */
+  openDoneId: string | null;
 }) {
   const today = getFormatDateStr(new Date(now));
   // Tasks of an archived project stay with it and come back with it.
@@ -108,11 +111,10 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
     const todo = orderTasks(own.filter(t => !t.completed), 'rank', now);
     projectOrder.set(id, todo);
     const done = own.filter(t => t.completed);
-    const pct = own.length > 0 ? Math.round((done.length / own.length) * 100) : 0;
     const isExp = expandedProjectId === id;
     const { isSeed, daysDormant } = seedInfoOf.get(id)!;
     const sections = project.sections ?? [];
-    rows.push({ type: 'project_header', id: `p_${id}`, project, activeCount: todo.length, pct, isExp, canOrder: todo.length + sections.length > 0, isSeed, daysDormant });
+    rows.push({ type: 'project_header', id: `p_${id}`, project, done: done.length, total: own.length, isExp, canOrder: todo.length + sections.length > 0, isSeed, daysDormant });
     if (!isExp) {
       // A closed folder stays quiet unless something in it is due within a day.
       const top = mostPressing(todo, now);
@@ -120,7 +122,7 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
       continue;
     }
     const start = rows.length;
-    if (pct === 100) rows.push({ type: 'project_arc_btn', id: `p_arc_${id}`, projectId: id });
+    if (own.length > 0 && todo.length === 0) rows.push({ type: 'project_arc_btn', id: `p_arc_${id}`, projectId: id });
     if (own.length === 0) rows.push({ type: 'project_empty', id: `p_mt_${id}` });
     if (isSeed) rows.push({ type: 'project_seed_ctas', id: `p_sctas_${id}`, project });
     // A task can be here and in Today at once, so its row id names the folder.
@@ -132,9 +134,11 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
       rows.push({ type: 'project_section', id: `p_${id}_${section.id}`, projectId: id, section, count: list.length });
       addAll(list);
     }
-    if (done.length > 0) rows.push({ type: 'project_comp_header', id: `p_ch_${id}` });
-    addAll(done);
-    for (let i = start; i < rows.length; i++) rows[i].folder = { color: project.color, isLast: i === rows.length - 1 };
+    // Finished ones wait behind one line at the bottom.
+    const doneOpen = openDoneId === id;
+    if (done.length > 0) rows.push({ type: 'project_comp_header', id: `p_ch_${id}`, projectId: id, count: done.length, isOpen: doneOpen });
+    if (doneOpen) addAll(done);
+    for (let i = start; i < rows.length; i++) rows[i].folder = { color: project.color, isFirst: i === start, isLast: i === rows.length - 1 };
   }
 
   if (activeInbox.length > 0) {
