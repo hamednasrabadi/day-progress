@@ -1,0 +1,95 @@
+/**
+ * Rules for tasks: progress, urgency, how late, order, finishing, reminders. Pure,
+ * so scripts/verify-tasks.mjs can load it from plain Node.
+ */
+import type { Priority, SubTask, Task, UrgencyLevel } from '../store/useAppStore';
+import { diffInDays, getFormatDateStr } from './days';
+import { calculateNextOccurrence } from './recurrence';
+
+const HOUR = 3600000;
+
+export const progressOf = (subTasks?: SubTask[]) =>
+  subTasks?.length ? Math.round((subTasks.filter(s => s.completed).length / subTasks.length) * 100) : 0;
+
+/** On the list: not archived, in the trash or resting. */
+export const isLive = (t: Task) => (t.status ?? 'active') === 'active';
+
+const at = (day: string, time?: string): number => {
+  const [y, m, d] = day.split('-').map(Number);
+  const [h, min] = (time || '').split(':').map(Number);
+  return time ? new Date(y, m - 1, d, h, min || 0).getTime() : new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+};
+
+/** The moment a deadline passes. A deadline without a time lasts until the end of its day. */
+export const deadlineMs = (t: Task): number | null => {
+  const ms = t.deadlineDate ? at(t.deadlineDate, t.deadlineTime) : NaN;
+  return Number.isNaN(ms) ? null : ms;
+};
+
+export function getUrgency(t: Task, now: number = Date.now()): UrgencyLevel {
+  const due = t.completed ? null : deadlineMs(t);
+  if (due === null) return 'none';
+  if (due < now) return 'overdue';
+  const hours = (due - now) / HOUR;
+  return hours <= 3 ? 'critical' : hours <= 24 ? 'high' : hours <= 72 ? 'medium' : hours <= 168 ? 'low' : 'none';
+}
+
+/** How late an overdue task is, in its largest whole unit. Without a time, lateness counts in days. */
+export function lateBy(t: Task, now: number = Date.now()): { n: number; unit: 'm' | 'h' | 'd' } | null {
+  const due = t.completed ? null : deadlineMs(t);
+  if (due === null || due >= now) return null;
+  if (!t.deadlineTime) return { n: diffInDays(t.deadlineDate, getFormatDateStr(new Date(now))), unit: 'd' };
+  const minutes = Math.floor((now - due) / 60000);
+  if (minutes < 60) return { n: Math.max(1, minutes), unit: 'm' };
+  return minutes < 1440 ? { n: Math.floor(minutes / 60), unit: 'h' } : { n: Math.floor(minutes / 1440), unit: 'd' };
+}
+
+const URGENCY_SCORE: Record<UrgencyLevel, number> = { overdue: 1000, critical: 800, high: 600, medium: 400, low: 200, none: 0 };
+const PRIORITY_SCORE: Record<Priority, number> = { High: 30, Medium: 20, Low: 10 };
+
+/** Open tasks first, the most pressing on top, newer before older. */
+export function sortTasks(tasks: Task[], now: number = Date.now()): Task[] {
+  const score = new Map(tasks.map(t => [t.id, URGENCY_SCORE[getUrgency(t, now)] + (PRIORITY_SCORE[t.priority] ?? 0)]));
+  return [...tasks].sort((a, b) =>
+    Number(a.completed) - Number(b.completed) || score.get(b.id)! - score.get(a.id)! || b.createdAt - a.createdAt);
+}
+
+/** A promise whose deadline passed with no answer yet: kept, broken or done. */
+export function promiseDeadlinePassed(t: Task, now: number): boolean {
+  if (!t.promised || t.completed || t.promiseBrokenAt || t.promiseKeptAt) return false;
+  if (t.status === 'trash' || t.status === 'archived') return false;
+  const due = deadlineMs(t);
+  return due !== null && due < now;
+}
+
+export type FinishedTask = { task: Task; keptPromise: boolean };
+
+/**
+ * Ticking a task, wherever the tick comes from. A repeating task moves to its next
+ * date with its steps cleared; any other task is done, and a live promise is kept.
+ */
+export function finishTask(t: Task, now: number): FinishedTask {
+  if (t.recurType && t.recurType !== 'none') {
+    const next = calculateNextOccurrence(t, new Date(now));
+    return {
+      keptPromise: false,
+      task: {
+        ...t, completed: false, completedAt: undefined, status: undefined, startDate: next, deadlineDate: next, lastTouchedAt: now,
+        subTasks: (t.subTasks || []).map(s => ({ ...s, completed: false })), progress: 0,
+      },
+    };
+  }
+  const keptPromise = !!t.promised && !t.promiseBrokenAt && !t.promiseKeptAt;
+  return { keptPromise, task: { ...t, completed: true, completedAt: now, progress: 100, lastTouchedAt: now, ...(keptPromise ? { promiseKeptAt: now } : {}) } };
+}
+
+export const reopenTask = (t: Task): Task => ({ ...t, completed: false, completedAt: undefined, progress: progressOf(t.subTasks) });
+
+/** When a task's reminder should ring, or null when it has none. */
+export function reminderAt(t: Task): number | null {
+  if (!t.hasReminder || !t.deadlineDate || !t.reminderTime || t.completed || !isLive(t)) return null;
+  const [y, m, d] = t.deadlineDate.split('-').map(Number);
+  const [h, min] = t.reminderTime.split(':').map(Number);
+  const ms = new Date(y, m - 1, d - (t.reminderOffsetDays || 0), h, min || 0).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}

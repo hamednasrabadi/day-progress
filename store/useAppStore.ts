@@ -14,6 +14,7 @@ import { addDays, getFormatDateStr } from '../lib/days';
 import { canTickIntent, carriedCopy, carryIntent } from '../lib/intentRules';
 import { completionsOn } from '../lib/pactRules';
 import { reorderWithin } from '../lib/reorder';
+import { finishTask, reopenTask } from '../lib/taskRules';
 import { sanitizeStateSlice } from '../lib/sanitize';
 import { dropAllDrafts } from '../lib/noteDraft';
 import { tr } from '../lib/i18n';
@@ -116,7 +117,8 @@ export type Task = {
   id: string; text: string; notes: string; completed: boolean; status?: TaskStatus;
   completedAt?: number; createdAt: number;
   startDate?: string; deadlineDate: string; deadlineTime: string;
-  hasReminder: boolean; reminderTime?: string; reminderOffsetDays?: number; notificationId?: string;
+  hasReminder: boolean; reminderTime?: string; reminderOffsetDays?: number;
+  notificationId?: string; // set by older versions only; see lib/taskNotifications.ts
   priority: Priority; color: string;
   subTasks: SubTask[]; hasProgress: boolean; progress: number;
   projectId?: string; recurType: RecurType; recurDays?: string[]; recurDayOfMonth?: number;
@@ -382,6 +384,9 @@ export type ActiveDeepWork = {
   targetId?: string;
   targetTitle: string;
   open: boolean;                // open-ended count-up — no scheduled end alarm
+  pausedAt?: number;            // ms timestamp of the pause it is in now
+  pausedMs?: number;            // total length of earlier pauses, never counted as focus
+  endedAt?: number;             // ended, waiting for its reflection
 };
 
 // ─── DIARY TYPES ───
@@ -482,6 +487,37 @@ function completedTaskDelta(prev: Task[], next: Task[]): number {
 }
 export const DEFAULT_NOTES: Note[] = [];
 
+const sameMonthStats = (stats: PromiseStats): PromiseStats => {
+  const key = getFormatDateStr().slice(0, 7);
+  return stats.monthKey === key ? stats : { ...stats, monthKey: key, monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0 };
+};
+
+// Everything that changes when a task is ticked. completeTask and a ticked intent share it.
+function withTaskDone(s: AppState, id: string) {
+  const task = s.tasks.find(t => t.id === id);
+  if (!task || task.completed) return null;
+  const { task: finished, keptPromise } = finishTask(task, Date.now());
+  const repeats = !finished.completed;
+  const tasks = s.tasks.map(t => t.id === id ? finished : t);
+  const stats = sameMonthStats(s.promiseStats);
+  const today = getFormatDateStr();
+  return {
+    keptPromise, repeats,
+    state: {
+      tasks,
+      tasksCompletedCount: Math.max(0, (s.tasksCompletedCount ?? 0) + completedTaskDelta(s.tasks, tasks)),
+      // A repeating task is done for today only, so an intent for a later day stays open.
+      intents: s.intents.map(i => i.sourceType === 'task' && i.sourceId === id && !i.completed && !carriedCopy(i, s.intents) && (!repeats || i.date <= today) ? { ...i, completed: true } : i),
+      ...(keptPromise ? { promiseStats: { ...stats, keptTotal: stats.keptTotal + 1, monthlyKept: stats.monthlyKept + 1 } } : {}),
+    },
+  };
+}
+
+function withTaskReopened(s: AppState, id: string) {
+  const tasks = s.tasks.map(t => t.id === id && t.completed ? reopenTask(t) : t);
+  return { tasks, tasksCompletedCount: Math.max(0, (s.tasksCompletedCount ?? 0) + completedTaskDelta(s.tasks, tasks)) };
+}
+
 // ─── APP STATE INTERFACE ───
 
 export interface AppState {
@@ -551,6 +587,11 @@ export interface AppState {
   tasks: Task[];
   projects: Project[];
   setTasks: (tasks: Task[]) => void;
+  // The one way to tick or un-tick a task, from any screen. Also keeps its promise,
+  // the done counter and linked intents right. Says what happened, for the caller's
+  // sound and message; null when there was nothing to do.
+  completeTask: (id: string) => { keptPromise: boolean; repeats: boolean } | null;
+  reopenTask: (id: string) => boolean;
   // Sticky net count of completed tasks (see completedTaskDelta + v8→v9 migrate).
   // Moves only on complete/un-check — never on delete/sweep of a done task.
   tasksCompletedCount: number;
@@ -567,16 +608,10 @@ export interface AppState {
   incrementTotalTasksCreated: () => void;
 
   // ── Promise stats ── lifetime + monthly counters for Kept/Broken/Made.
-  // The UI calls these from three places:
-  //   - editor save: recordPromiseMade when toggle flips false→true
-  //   - completion: recordPromiseKept when a promised task is completed
-  //                 before its deadline (and not already broken)
-  //   - sweep:      recordPromiseBroken when deadline passes uncompleted
-  // Each action calls syncPromiseMonth first so monthly counters reset
-  // at month boundaries without a separate scheduler.
+  // Made: the toggle goes on in the editor. Kept: completeTask. Broken: the user
+  // says so after the deadline.
   promiseStats: PromiseStats;
   recordPromiseMade: () => void;
-  recordPromiseKept: () => void;
   recordPromiseBroken: () => void;
   syncPromiseMonth: () => void;
 
@@ -789,7 +824,6 @@ export interface AppState {
   // increment-challenge flows so intents linked to those sources tick themselves.
   // dateStr filters to the relevant day (mostly today). Habit/challenge passes today's
   // date because both are day-scoped completion semantics; task completion is global.
-  autoCheckIntentsForTask: (taskId: string) => void;
   autoCheckIntentsForHabit: (habitId: string, dateStr: string) => void;
   autoCheckIntentsForChallenge: (challengeId: string, dateStr: string) => void;
 
@@ -843,7 +877,7 @@ export interface AppState {
 
 export const useAppStore = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       // ── Settings ──
       isDarkMode: false,
       themeMode: 'light',
@@ -985,6 +1019,17 @@ export const useAppStore = create<AppState>()(
         tasks,
         tasksCompletedCount: Math.max(0, (s.tasksCompletedCount ?? 0) + completedTaskDelta(s.tasks, tasks)),
       })),
+      completeTask: (id) => {
+        const change = withTaskDone(get(), id);
+        if (!change) return null;
+        set(change.state);
+        return { keptPromise: change.keptPromise, repeats: change.repeats };
+      },
+      reopenTask: (id) => {
+        const done = get().tasks.some(t => t.id === id && t.completed);
+        if (done) set((s) => withTaskReopened(s, id));
+        return done;
+      },
       tasksCompletedCount: 0,
       setProjects: (projects) => set({ projects }),
 
@@ -1011,66 +1056,18 @@ export const useAppStore = create<AppState>()(
         madeTotal: 0, keptTotal: 0, brokenTotal: 0,
         monthKey: '', monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0,
       },
-      // Reset monthly counters when we cross into a new YYYY-MM. Lifetime
-      // totals untouched. Idempotent — calling it multiple times in the
-      // same month is a no-op. Called by the three record-* actions
-      // before they increment, and also by the sweep on focus, so the
-      // monthly view never lags behind reality.
+      // Rolls the monthly counters over when a new month starts; lifetime totals stay.
       syncPromiseMonth: () => set((s) => {
-        const d = new Date();
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        if (s.promiseStats.monthKey === key) return {};
-        return {
-          promiseStats: {
-            ...s.promiseStats,
-            monthKey: key,
-            monthlyMade: 0,
-            monthlyKept: 0,
-            monthlyBroken: 0,
-          },
-        };
+        const stats = sameMonthStats(s.promiseStats);
+        return stats === s.promiseStats ? {} : { promiseStats: stats };
       }),
       recordPromiseMade: () => set((s) => {
-        const d = new Date();
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        const base = s.promiseStats.monthKey === key
-          ? s.promiseStats
-          : { ...s.promiseStats, monthKey: key, monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0 };
-        return {
-          promiseStats: {
-            ...base,
-            madeTotal: base.madeTotal + 1,
-            monthlyMade: base.monthlyMade + 1,
-          },
-        };
-      }),
-      recordPromiseKept: () => set((s) => {
-        const d = new Date();
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        const base = s.promiseStats.monthKey === key
-          ? s.promiseStats
-          : { ...s.promiseStats, monthKey: key, monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0 };
-        return {
-          promiseStats: {
-            ...base,
-            keptTotal: base.keptTotal + 1,
-            monthlyKept: base.monthlyKept + 1,
-          },
-        };
+        const stats = sameMonthStats(s.promiseStats);
+        return { promiseStats: { ...stats, madeTotal: stats.madeTotal + 1, monthlyMade: stats.monthlyMade + 1 } };
       }),
       recordPromiseBroken: () => set((s) => {
-        const d = new Date();
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        const base = s.promiseStats.monthKey === key
-          ? s.promiseStats
-          : { ...s.promiseStats, monthKey: key, monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0 };
-        return {
-          promiseStats: {
-            ...base,
-            brokenTotal: base.brokenTotal + 1,
-            monthlyBroken: base.monthlyBroken + 1,
-          },
-        };
+        const stats = sameMonthStats(s.promiseStats);
+        return { promiseStats: { ...stats, brokenTotal: stats.brokenTotal + 1, monthlyBroken: stats.monthlyBroken + 1 } };
       }),
 
       // ── Notes ──
@@ -1368,13 +1365,8 @@ export const useAppStore = create<AppState>()(
         }
 
         if (sourceType === 'task') {
-          const now = Date.now();
-          const tasks = s.tasks.map(t => t.id === sourceId
-            ? { ...t, completed: done, completedAt: done ? now : undefined }
-            : t);
-          // Same sticky-counter bookkeeping as setTasks — completing/un-completing
-          // a task via its linked intent must move the count too.
-          return { intents, tasks, tasksCompletedCount: Math.max(0, (s.tasksCompletedCount ?? 0) + completedTaskDelta(s.tasks, tasks)) };
+          if (!done) return { intents, ...withTaskReopened(s, sourceId) };
+          return withTaskDone({ ...s, intents }, sourceId)?.state ?? { intents };
         }
 
         if (sourceType === 'challenge') {
@@ -1427,12 +1419,6 @@ export const useAppStore = create<AppState>()(
           pushCount: (i.pushCount ?? 0) + 1,
           pushedFromDate: i.pushedFromDate ?? i.date,
         } : i),
-      })),
-      autoCheckIntentsForTask: (taskId) => set((s) => ({
-        intents: s.intents.map(i =>
-          i.sourceType === 'task' && i.sourceId === taskId && !i.completed && !carriedCopy(i, s.intents)
-            ? { ...i, completed: true } : i
-        ),
       })),
       // Only once the day's target is reached: one glass of three doesn't finish the intent.
       autoCheckIntentsForHabit: (habitId, dateStr) => set((s) => {

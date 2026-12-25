@@ -31,6 +31,7 @@ import { UpdateBanner } from '../components/UpdateBanner';
 import { getTheme } from '../lib/timelineTheme';
 import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlocked, FEATURE_IDS } from '../lib/unlocks';
 import { useUnlockTriggers } from '../lib/unlockTriggers';
+import { watchTaskReminders } from '../lib/taskNotifications';
 import { syncLayoutDirection, tr } from '../lib/i18n';
 
 // ── Notification foreground behaviour ──────────────────────────────────────
@@ -64,6 +65,9 @@ export default function RootLayout() {
   // effect, not at module scope: this file also loads headless for background
   // notification events, where a reload would be wrong.
   useEffect(() => { syncLayoutDirection(); }, []);
+
+  // Task reminders follow the tasks, whichever screen changed them.
+  useEffect(() => watchTaskReminders(), []);
 
   // ── First-launch growth intro ───────────────────────────────────────────
   // Gated on hydration so a returning user (introSeen restored from backup)

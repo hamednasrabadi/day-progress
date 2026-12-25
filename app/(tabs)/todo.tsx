@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import {
   StyleSheet, View, TouchableOpacity, Modal, ScrollView,
   Platform, Switch, LayoutAnimation, UIManager, Animated as RNAnimated,
-  Easing as RNEasing, LogBox, BackHandler, Keyboard, Pressable, useWindowDimensions
+  Easing as RNEasing, AppState, LogBox, BackHandler, Keyboard, Pressable, useWindowDimensions
 } from 'react-native';
 import { Text, TextInput, uiFont } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,8 +13,6 @@ import { GestureHandlerRootView, Swipeable, ScrollView as GHScrollView } from 'r
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { KeyboardStickyView, KeyboardAvoidingView, KeyboardAwareScrollView, KeyboardProvider, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import * as Notifications from 'expo-notifications';
-import notifee, { TriggerType, AlarmType } from '@notifee/react-native';
-import { TASK_CHANNEL_ID, DEEPWORK_CHANNEL_ID, ensureAppChannels } from '../../lib/notifChannels';
 import Animated, { FadeInDown, FadeOut, FadeIn, LinearTransition, Easing, useAnimatedStyle } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 
@@ -31,19 +29,18 @@ import { AdhdMode } from '../../components/AdhdMode';
 import { playSfx } from '../../lib/sounds';
 import { DOT, IS_FA, LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, WEEKDAYS_SHORT, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
+import { clockFace, elapsedMs, endSession, isTimeUp, remainingMs } from '../../lib/deepWork';
+import { cancelDeepWorkAlerts, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
+import { g2j, j2g, shamsiMonthLength } from '../../lib/shamsi';
+import { getUrgency, lateBy, progressOf, promiseDeadlinePassed, sortTasks } from '../../lib/taskRules';
+import { dayToDate, getFormatDateStr } from '../../lib/days';
+import { useMinute } from '../../lib/useMinute';
 import { PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, inputAlignFor, textAlignFor } from '../../lib/rtl';
 
 LogBox.ignoreLogs(['setLayoutAnimationEnabledExperimental', 'SafeAreaView has been deprecated']);
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
 }
-
-// ─── NOTIFICATION CONFIG ───
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true, shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true,
-  }),
-});
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
@@ -62,11 +59,6 @@ const handleTimeBlur = (val: string, setter: (s: string) => void) => {
   if (h > 23) h = 23; if (m > 59) m = 59;
   setter(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
 };
-const calculateProgress = (subTasks?: SubTask[]) => {
-  if (!subTasks || subTasks.length === 0) return 0;
-  return Math.round((subTasks.filter(x => x.completed).length / subTasks.length) * 100);
-};
-
 // RTL detection for Arabic/Persian characters — apply to title/notes/subtasks
 const isRtl = (text?: string) => !!text && /[\u0600-\u06FF]/.test(text);
 // For display Text — safe to switch writingDirection freely
@@ -77,23 +69,6 @@ const rtlInputStyle = (text?: string) => isRtl(text) ? { textAlign: inputAlignFo
 // Ignored on iOS. Apply to every TextInput that can receive Persian/Arabic input.
 const persianSafeInputStyle = { includeFontPadding: false as const };
 
-// ─── CALENDAR MATH ───
-function g2j(gy: number, gm: number, gd: number) {
-  let g_d_m = [0,31,28,31,30,31,30,31,31,30,31,30,31]; let jy, jm, jd; let gy2=(gm>2)?(gy+1):gy;
-  let days=355666+(365*gy)+Math.floor((gy2+3)/4)-Math.floor((gy2+99)/100)+Math.floor((gy2+399)/400)+gd+g_d_m.slice(0,gm).reduce((a,b)=>a+b,0);
-  jy=-1595+33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;
-  if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365;}
-  jm=(days<186)?1+Math.floor(days/31):7+Math.floor((days-186)/30); jd=1+((days<186)?(days%31):((days-186)%30));return[jy,jm,jd];
-}
-function j2g(jy: number, jm: number, jd: number) {
-  let gy=(jy<=979)?621:1600;jy-=(jy<=979)?0:979;
-  let days=(365*jy)+Math.floor(jy/33)*8+Math.floor(((jy%33)+3)/4)+78+jd+((jm<7)?(jm-1)*31:((jm-7)*30)+186);
-  gy+=400*Math.floor(days/146097);days%=146097; if(days>36524){gy+=100*Math.floor(--days/36524);days%=36524;if(days>=365)days++;}
-  gy+=4*Math.floor(days/1461);days%=1461; if(days>365){gy+=Math.floor((days-1)/365);days=(days-1)%365;}
-  let gd=days+1;let sal_a=[0,31,((gy%4===0&&gy%100!==0)||(gy%400===0))?29:28,31,30,31,30,31,31,30,31,30,31];
-  let gm;for(gm=1;gm<=12;gm++){let v=sal_a[gm];if(gd<=v)break;gd-=v;}return[gy,gm,gd];
-}
-const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 
 // ─── HABIT SCHEDULING ───────────────────────────────────────────────────────
 // Ported from Timeline alongside the Deep Work / ADHD move so the ADHD pool can
@@ -119,49 +94,12 @@ const formatDisplayDate = (dStr: string, cal: CalendarSystem) => {
   return num(dStr);
 };
 
-// ─── NEXT WAKE DATE ─── calculateNextOccurrence moved to lib/recurrence.ts
-// (single source of truth, exercisable from Node — scripts/verify-recurrence.mjs).
-
-// ─── URGENCY & AUTO-SORTING ───
-function getUrgency(t: Task): UrgencyLevel {
-  if (!t.deadlineDate || t.completed) return 'none';
-  const now = Date.now(); let deadlineMs: number;
-  try {
-    const [y,m,d] = t.deadlineDate.split('-').map(Number); const dt = new Date(y, m-1, d);
-    if (t.deadlineTime) { const [h,mn]=t.deadlineTime.split(':').map(Number);dt.setHours(h,mn,0,0); } else dt.setHours(23,59,59,999);
-    deadlineMs = dt.getTime();
-  } catch { return 'none'; }
-  if (deadlineMs < now) return 'overdue';
-  const hoursLeft = (deadlineMs - now) / 3600000;
-  if (hoursLeft <= 3) return 'critical'; if (hoursLeft <= 24) return 'high'; if (hoursLeft <= 72) return 'medium'; if (hoursLeft <= 168) return 'low';
-  return 'none';
-}
-const sortTasks = (taskList: Task[]) => {
-  const urgencyScore = (t: Task) => { const u = getUrgency(t); return u === 'overdue' ? 1000 : u === 'critical' ? 800 : u === 'high' ? 600 : u === 'medium' ? 400 : u === 'low' ? 200 : 0; };
-  const priorityScore = (p: Priority) => p === 'High' ? 30 : p === 'Medium' ? 20 : 10;
-  return [...taskList].sort((a, b) => {
-    if (a.completed !== b.completed) return a.completed ? 1 : -1;
-    const scoreA = urgencyScore(a) + priorityScore(a.priority); const scoreB = urgencyScore(b) + priorityScore(b.priority);
-    if (scoreA === scoreB) return b.createdAt - a.createdAt; return scoreB - scoreA;
-  });
+/** "3 روز گذشته" / "3d late", or null while the deadline is still ahead. */
+const lateText = (t: Task, now: number) => {
+  const late = lateBy(t, now);
+  if (!late) return null;
+  return late.unit === 'm' ? tr('{n}m late', { n: late.n }) : late.unit === 'h' ? tr('{n}h late', { n: late.n }) : tr('{n}d late', { n: late.n });
 };
-
-// ─── PROMISE EXPIRY ───
-// True when a promised task's deadline has passed but it's neither completed,
-// kept, nor already broken — i.e. it needs the user to confirm what happened.
-// Mirrors the end-of-day boundary getUrgency uses (a date-only deadline isn't
-// "passed" until 23:59:59 of that day).
-function promiseDeadlinePassed(t: Task, now: number): boolean {
-  if (!t.promised || t.completed || t.promiseBrokenAt || t.promiseKeptAt || !t.deadlineDate) return false;
-  if (t.status === 'trash' || t.status === 'archived') return false;
-  try {
-    const [y, m, d] = t.deadlineDate.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    if (t.deadlineTime) { const [h, mn] = t.deadlineTime.split(':').map(Number); dt.setHours(h, mn, 0, 0); }
-    else dt.setHours(23, 59, 59, 999);
-    return dt.getTime() < now;
-  } catch { return false; }
-}
 
 // ─── THEME ───
 type Theme = { bg: string; surface: string; border: string; textMain: string; textSub: string; danger: string; warning: string; success: string; accent: string; };
@@ -214,7 +152,7 @@ const CalendarPicker = ({ value, onChange, theme, calSystem, minDate }: { value:
   };
   const init = initYear(); const [vy, setVy] = useState(init.y); const [vm, setVm] = useState(init.m);
   const changeMonth = (dir: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); let nm = vm + dir, ny = vy; if (nm > 12) { nm = 1; ny++; } else if (nm < 1) { nm = 12; ny--; } setVm(nm); setVy(ny); };
-  const buildGrid = () => { if (isShamsi) { const dim = vm <= 6 ? 31 : vm <= 11 ? 30 : 29; const [gy, gm, gd] = j2g(vy, vm, 1); const first = new Date(gy, gm-1, gd).getDay(); const offset = (first + 1) % 7; return { dim, offset }; } return { dim: new Date(vy, vm, 0).getDate(), offset: new Date(vy, vm-1, 1).getDay() }; };
+  const buildGrid = () => { if (isShamsi) { const dim = shamsiMonthLength(vy, vm); const [gy, gm, gd] = j2g(vy, vm, 1); const first = new Date(gy, gm-1, gd).getDay(); const offset = (first + 1) % 7; return { dim, offset }; } return { dim: new Date(vy, vm, 0).getDate(), offset: new Date(vy, vm-1, 1).getDay() }; };
   const { dim, offset } = buildGrid();
   const monthLabel = isShamsi ? `${SHAMSI_MONTHS[vm-1]} ${num(vy)}` : `${GREGORIAN_MONTHS[vm-1]} ${num(vy)}`;
   const wdays = isShamsi ? WEEKDAYS_MIN_FROM_SATURDAY : WEEKDAYS_MIN;
@@ -270,7 +208,7 @@ const makeTaskLeftActions = (theme: Theme) => (p: any, d: any) => {
 // ─── MEMOIZED TASK CARD ───
 // urgency is pre-computed in feedData — zero date math at render time
 const TaskCard = React.memo(function TaskCard({
-  task, urgency, isExp, isSeed, delayIdx, isFirstInFolder, indentInFolder, theme, calSystem, activeProjects,
+  task, urgency, late, isExp, isSeed, delayIdx, isFirstInFolder, indentInFolder, theme, calSystem, activeProjects,
   onCheck, onSubCheck, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
 }: any) {
   const isUrgent = urgency === 'overdue' || urgency === 'critical' || urgency === 'high';
@@ -340,7 +278,10 @@ const TaskCard = React.memo(function TaskCard({
 
               {isDead ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', fontStyle: 'italic' }}>{tr('Deadline passed')}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(theme.danger, 0.1) }}>
+                    <Feather name="clock" size={10} color={theme.danger} />
+                    <Text style={{ color: theme.danger, fontSize: 11, fontWeight: '800' }}>{late}</Text>
+                  </View>
                   {/* Broken promise scar — stays visible in the dead state so
                       the user sees the cost of the missed commitment. */}
                   {isBroken ? (
@@ -471,27 +412,15 @@ const TaskCard = React.memo(function TaskCard({
     </View>
   );
 }, (prev, next) => {
-  // Deep field check — prev.task === next.task is always false after Zustand spreads
+  // Changing one task keeps the others' objects, so identity is enough.
   return (
-    prev.task.id === next.task.id &&
-    prev.task.text === next.task.text &&
-    prev.task.completed === next.task.completed &&
-    prev.task.progress === next.task.progress &&
-    prev.task.color === next.task.color &&
-    prev.task.priority === next.task.priority &&
-    prev.task.deadlineDate === next.task.deadlineDate &&
-    prev.task.deadlineTime === next.task.deadlineTime &&
-    prev.task.hasReminder === next.task.hasReminder &&
-    prev.task.notes === next.task.notes &&
-    prev.task.subTasks === next.task.subTasks &&
-    prev.task.projectId === next.task.projectId &&
-    prev.task.promised === next.task.promised &&
-    prev.task.promiseBrokenAt === next.task.promiseBrokenAt &&
-    prev.task.promiseKeptAt === next.task.promiseKeptAt &&
+    prev.task === next.task &&
     prev.urgency === next.urgency &&
+    prev.late === next.late &&
     prev.isExp === next.isExp &&
     prev.isSeed === next.isSeed &&
     prev.indentInFolder === next.indentInFolder &&
+    prev.isFirstInFolder === next.isFirstInFolder &&
     prev.theme === next.theme &&
     prev.calSystem === next.calSystem &&
     prev.activeProjects === next.activeProjects
@@ -537,9 +466,7 @@ export default function TodoScreen() {
   // when unrelated slices of state change.
   const promiseStats = useAppStore(s => s.promiseStats);
   const recordPromiseMade = useAppStore(s => s.recordPromiseMade);
-  const recordPromiseKept = useAppStore(s => s.recordPromiseKept);
   const recordPromiseBroken = useAppStore(s => s.recordPromiseBroken);
-  const syncPromiseMonth = useAppStore(s => s.syncPromiseMonth);
   const themeMode = useAppStore(s => s.themeMode);
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
 
@@ -725,7 +652,7 @@ export default function TodoScreen() {
   // getState() — no stale closure, `tasks` removed from deps
   const wakePhoenixTasks = useCallback(() => {
     const currentTasks = useAppStore.getState().tasks;
-    let changed = false; const today = todayStr();
+    let changed = false; const today = getFormatDateStr();
     const updated = currentTasks.map((t): Task => {
       if (t.status !== 'resting') return t;
       // Wake when EITHER the explicit nextWakeDate has arrived (set by code
@@ -838,57 +765,6 @@ export default function TodoScreen() {
   // (incrementTotalTasksCreated) and the active-count selector in the root
   // layout drive the same thresholds without scattered checks.
 
-  const scheduleNotificationForTask = async (taskData: Partial<Task>): Promise<string | undefined> => {
-    if (!taskData.hasReminder || !taskData.deadlineDate || !taskData.reminderTime || taskData.completed) return undefined;
-    try {
-      const [y, m, d] = taskData.deadlineDate.split('-').map(Number); const [h, mn] = taskData.reminderTime.split(':').map(Number);
-      const offset = taskData.reminderOffsetDays || 0;
-      const triggerDate = new Date(y, m - 1, d - offset, h, mn, 0);
-      if (triggerDate.getTime() > Date.now()) {
-        const offsetLabel = offset === 0 ? tr('today') : offset === 1 ? tr('tomorrow') : tr('in {offset} days', { offset });
-        const body = taskData.notes ? taskData.notes.substring(0, 80) : (offset > 0 ? tr('Due {offsetLabel} at {deadlineTime}', { offsetLabel, deadlineTime: num(taskData.deadlineTime || taskData.reminderTime) }) : tr('Reminder for task due at {deadlineTime}', { deadlineTime: num(taskData.deadlineTime) || tr('today') }));
-        const title = taskData.priority === 'High' ? `🔴 ${taskData.text}` : (taskData.text || tr('Task reminder'));
-        // Android: schedule via notifee with SET_EXACT_AND_ALLOW_WHILE_IDLE so the
-        // reminder fires at its set time even in Doze (screen-off / idle). expo-
-        // notifications exposes no allow-while-idle control, so a locked phone
-        // deferred the alarm until the next unlock — the bug this fixes. Same
-        // proven path as the Deep Work end-alarm. iOS has no Doze deferral, so it
-        // keeps the expo scheduler that already works there.
-        if (Platform.OS === 'android') {
-          await ensureAppChannels();
-          const notifId = `task_${taskData.id ?? 'n'}_${triggerDate.getTime()}`;
-          await notifee.createTriggerNotification(
-            {
-              id: notifId,
-              title,
-              body,
-              android: { channelId: TASK_CHANNEL_ID, pressAction: { id: 'default' } },
-            },
-            { type: TriggerType.TIMESTAMP, timestamp: triggerDate.getTime(), alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } },
-          );
-          return notifId;
-        }
-        return await Notifications.scheduleNotificationAsync({
-          content: { title, body, sound: true },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: triggerDate },
-        });
-      }
-    } catch (e) { console.error("Failed to schedule notification:", e); }
-    return undefined;
-  };
-  const cancelTaskNotification = async (notificationId?: string) => {
-    // Swallow errors — already-fired, already-cancelled, or invalid IDs all
-    // throw on some platforms, and propagating that aborts the save-flow await
-    // chain (the new notificationId never gets persisted, leaving the task
-    // stamped with the OLD id pointing at nothing).
-    // Cancel via BOTH engines: tasks scheduled by a previous build hold an
-    // expo-notifications id; new Android ones hold a notifee trigger id. Trying
-    // both covers the migration window so no stale reminder survives an edit.
-    if (!notificationId) return;
-    try { await notifee.cancelTriggerNotification(notificationId); } catch {}
-    try { await Notifications.cancelScheduledNotificationAsync(notificationId); } catch {}
-  };
-
   // ─── OPTIMISTIC ACTIONS — all use getState() to avoid stale closures ───
   const handleQuickAdd = useCallback(() => {
     // ── The Void easter egg: exactly one space — creates an empty, uncompleted task ──
@@ -920,7 +796,7 @@ export default function TodoScreen() {
     }
   }, [quickTaskText, setTasks, markWhisperSeen, showWhisper]);
 
-  const handleSaveTaskFromSheet = useCallback(async () => {
+  const handleSaveTaskFromSheet = useCallback(() => {
     // ── The Void easter egg from sheet — creates an empty, uncompleted task ──
     if (txt === ' ' && !editingTask) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -969,8 +845,8 @@ export default function TodoScreen() {
       : { promiseBrokenAt: null, promiseKeptAt: undefined };
 
     let updatedTasks = [...currentTasks];
-    if (currentEditingTask) { updatedTasks = updatedTasks.map(t => t.id === targetId ? { ...t, ...data, ...promiseFields, lastTouchedAt: now, progress: calculateProgress(data.subTasks), hasProgress: (data.subTasks?.length || 0) > 0 } : t); }
-    else { updatedTasks.push({ id: targetId, completed: false, createdAt: now, hasProgress: (data.subTasks?.length || 0) > 0, progress: calculateProgress(data.subTasks), lastTouchedAt: now, ...data } as Task); }
+    if (currentEditingTask) { updatedTasks = updatedTasks.map(t => t.id === targetId ? { ...t, ...data, ...promiseFields, lastTouchedAt: now, progress: progressOf(data.subTasks), hasProgress: (data.subTasks?.length || 0) > 0 } : t); }
+    else { updatedTasks.push({ id: targetId, completed: false, createdAt: now, hasProgress: (data.subTasks?.length || 0) > 0, progress: progressOf(data.subTasks), lastTouchedAt: now, ...data } as Task); }
 
     setTasks(updatedTasks);
     // Only fresh creations push the counter; editing an existing task doesn't
@@ -982,75 +858,27 @@ export default function TodoScreen() {
       setTimeout(() => showWhisper(tr('First task captured. The list begins.')), 450);
     }
 
-    let newNotifId: string | undefined;
-    if (currentEditingTask && currentEditingTask.notificationId) await cancelTaskNotification(currentEditingTask.notificationId);
-    if (data.deadlineDate) newNotifId = await scheduleNotificationForTask(data);
-
-    // Re-read after async gap to avoid stale spread
-    setTasks(useAppStore.getState().tasks.map(t => t.id === targetId ? { ...t, notificationId: newNotifId } : t));
   }, [txt, notes, color, priority, projectId, startDate, deadlineDate, deadlineTime, hasReminder, reminderTime, reminderOffsetDays, recurType, recurDays, recurDayOfMonth, subTasks, calOpen, editingTask, setTasks, markWhisperSeen, showWhisper, promised, recordPromiseMade]);
 
-  const handleCheck = useCallback(async (id: string) => {
+  const handleCheck = useCallback((id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const now = Date.now(); let targetNotifId: string | undefined; let voidCompleted = false; let justCompleted = false; let justUncompleted = false;
-    // Track promise-kept transition so we can fire the stat increment AFTER
-    // the setTasks call resolves (avoids any chance of the increment beating
-    // the task update through a render).
-    let promiseKeptThisCheck = false;
-    const updated = useAppStore.getState().tasks.map((t): Task => {
-      if (t.id !== id) return t;
-      if (t.completed) { justUncompleted = true; return { ...t, completed: false, progress: 0, completedAt: undefined }; }
-      targetNotifId = t.notificationId;
-      if (t.text === ' ') voidCompleted = true;
-      // Recurring tasks: advance BOTH startDate AND deadlineDate to the next occurrence.
-      // Task reappears in the SCHEDULED section (not hidden) so the user can see the next instance
-      // coming without relying on the Sweep button. On the new date, Today/Inbox filters pick it up.
-      if (t.recurType && t.recurType !== 'none') {
-        const nextDate = calculateNextOccurrence(t);
-        return { ...t, completed: false, status: undefined, startDate: nextDate, deadlineDate: nextDate, lastTouchedAt: now, notificationId: undefined };
-      }
-      justCompleted = true;
-      // Promise-kept detection — completing a promised task that hasn't
-      // already been scarred = kept. We stamp `promiseKeptAt` once and
-      // never clear it (parallels promiseBrokenAt's permanence). If the
-      // user un-completes and re-completes, the stat counter doesn't fire
-      // again because `promiseKeptAt` is already set.
-      const isKeepingPromise = !!t.promised && !t.promiseBrokenAt && !t.promiseKeptAt;
-      if (isKeepingPromise) promiseKeptThisCheck = true;
-      return {
-        ...t,
-        completed: true,
-        progress: 100,
-        completedAt: now,
-        lastTouchedAt: now,
-        notificationId: undefined,
-        ...(isKeepingPromise ? { promiseKeptAt: now } : {}),
-      };
-    });
-    setTasks(updated);
-    if (promiseKeptThisCheck) { recordPromiseKept(); playSfx('success'); }
-    else if (justCompleted) playSfx('complete');
-    else if (justUncompleted) playSfx('undo');
-    // Auto-tick any intent items linked to this task. Cheap, idempotent — won't
-    // re-tick already-checked intents.
-    if (justCompleted) {
-      useAppStore.getState().autoCheckIntentsForTask(id);
-    }
-    if (targetNotifId) cancelTaskNotification(targetNotifId);
-    const seen = useAppStore.getState().whispersSeen || {};
-    if (voidCompleted && !seen['the_void']) {
+    const store = useAppStore.getState();
+    const isVoid = store.tasks.find(t => t.id === id)?.text === ' ';
+    if (store.reopenTask(id)) { playSfx('undo'); return; }
+    const done = store.completeTask(id);
+    if (!done) return;
+    playSfx(done.keptPromise ? 'success' : 'complete');
+    const seen = store.whispersSeen || {};
+    if (isVoid && !seen['the_void']) {
       markWhisperSeen('the_void');
       setTimeout(() => showWhisper(tr('You created nothing. The system accepted it. Some days are like that.')), 400);
       return;
     }
-    if (justCompleted && !seen['fifty_tasks']) {
-      const completedCount = updated.filter(x => x.completed && x.completedAt).length;
-      if (completedCount >= 50) {
-        markWhisperSeen('fifty_tasks');
-        setTimeout(() => showWhisper(tr("50 down. You're not just planning anymore.")), 450);
-      }
+    if (!done.repeats && !seen['fifty_tasks'] && useAppStore.getState().tasks.filter(x => x.completed && x.completedAt).length >= 50) {
+      markWhisperSeen('fifty_tasks');
+      setTimeout(() => showWhisper(tr("50 down. You're not just planning anymore.")), 450);
     }
-  }, [setTasks, markWhisperSeen, showWhisper, recordPromiseKept]);
+  }, [markWhisperSeen, showWhisper]);
 
   const handleSubCheck = useCallback((taskId: string, subId: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1058,21 +886,19 @@ export default function TodoScreen() {
     setTasks(useAppStore.getState().tasks.map(t => {
       if (t.id !== taskId) return t;
       const subs = (t.subTasks || []).map(s => s.id === subId ? { ...s, completed: !s.completed } : s);
-      return { ...t, subTasks: subs, progress: calculateProgress(subs), lastTouchedAt: Date.now() };
+      return { ...t, subTasks: subs, progress: progressOf(subs), lastTouchedAt: Date.now() };
     }));
   }, [setTasks]);
 
   const handleTrash = useCallback((t: Task) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     playSfx('undo');
-    if (t.notificationId) cancelTaskNotification(t.notificationId);
-    setTasks(useAppStore.getState().tasks.map(x => x.id === t.id ? { ...x, status: 'trash' as TaskStatus, notificationId: undefined } : x));
+    setTasks(useAppStore.getState().tasks.map(x => x.id === t.id ? { ...x, status: 'trash' as TaskStatus } : x));
   }, [setTasks]);
 
   const handleArchiveTask = useCallback((t: Task) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (t.notificationId) cancelTaskNotification(t.notificationId);
-    setTasks(useAppStore.getState().tasks.map(x => x.id === t.id ? { ...x, status: 'archived' as TaskStatus, notificationId: undefined } : x));
+    setTasks(useAppStore.getState().tasks.map(x => x.id === t.id ? { ...x, status: 'archived' as TaskStatus } : x));
   }, [setTasks]);
 
   // Opens the rest picker for an overdue task. The very first time the user
@@ -1095,12 +921,10 @@ export default function TodoScreen() {
   // is cancelled — it'd misfire while the task is dormant.
   const restTaskUntil = useCallback((task: Task, wakeDate: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    if (task.notificationId) cancelTaskNotification(task.notificationId);
     setTasks(useAppStore.getState().tasks.map(x => x.id === task.id ? {
       ...x,
       status: 'resting' as TaskStatus,
       nextWakeDate: wakeDate,
-      notificationId: undefined,
       lastTouchedAt: Date.now(),
     } : x));
     setRestTarget(null);
@@ -1122,8 +946,7 @@ export default function TodoScreen() {
         if (t.recurType !== 'none') {
           nextTasks.push({ ...t, completed: false, status: 'resting' as TaskStatus, deadlineDate: calculateNextOccurrence(t), lastTouchedAt: now });
         } else if (!t.projectId) {
-          if (t.notificationId) cancelTaskNotification(t.notificationId);
-        } else {
+              } else {
           nextTasks.push(t);
         }
       } else { nextTasks.push(t); }
@@ -1152,15 +975,8 @@ export default function TodoScreen() {
     const now = Date.now();
     const current = useAppStore.getState().tasks;
     if (alsoDelete) {
-      // Bulk-trash. Cancel any pending notifications for the affected tasks
-      // before the array is mutated so we still have access to their IDs.
-      for (const t of current) {
-        if (t.projectId === pid && t.notificationId) {
-          cancelTaskNotification(t.notificationId);
-        }
-      }
       setTasks(current.map(t => t.projectId === pid
-        ? { ...t, status: 'trash' as TaskStatus, projectId: undefined, notificationId: undefined, lastTouchedAt: now }
+        ? { ...t, status: 'trash' as TaskStatus, projectId: undefined, lastTouchedAt: now }
         : t));
     } else {
       setTasks(current.map(t => t.projectId === pid ? { ...t, projectId: undefined } : t));
@@ -1238,7 +1054,7 @@ export default function TodoScreen() {
   // their freshly-populated today section.
   const promoteToToday = useCallback((taskId: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const t = todayStr();
+    const t = getFormatDateStr();
     const cur = useAppStore.getState().tasks;
     setTasks(cur.map(x => x.id === taskId ? { ...x, startDate: t, lastTouchedAt: Date.now() } : x));
     setPickFromInboxVisible(false);
@@ -1254,38 +1070,6 @@ export default function TodoScreen() {
     setDwDurationMin(45); setDwCustomMin('');
     setDwOpenMode(false);
     setDwPickerVisible(true);
-  }, []);
-
-  // ── L1: schedule the OS-level "time's up" alarm at session start ──
-  // A focus timer must NOT depend on the JS thread staying alive — Android
-  // suspends background JS and aggressive OEM skins kill the process within
-  // minutes. So we hand the end time to the OS as a notifee TIMESTAMP trigger
-  // (exact, via SCHEDULE_EXACT_ALARM), which fires even if we were killed long
-  // ago. The id derives from startedAt so we can cancel on early-exit/completion.
-  const scheduleDeepWorkEnd = useCallback(async (session: ActiveDeepWork) => {
-    if (Platform.OS !== 'android') return;     // notifee triggers — Android target
-    if (session.open) return;                  // count-up sessions have no fixed end
-    const fireAt = session.startedAt + session.durationMs;
-    if (fireAt <= Date.now() + 1500) return;   // too short to be worth scheduling
-    try {
-      await ensureAppChannels();
-      await notifee.createTriggerNotification(
-        {
-          id: `dw_end_${session.startedAt}`,
-          title: tr('Deep Work complete'),
-          body: session.targetTitle ? tr("Time's up — {targetTitle}", { targetTitle: session.targetTitle }) : tr("Time's up."),
-          android: { channelId: DEEPWORK_CHANNEL_ID, pressAction: { id: 'default' } },
-          ios: { sound: 'default' },
-        },
-        // Exact + fires through Doze, so a 25-min timer can't be deferred by the
-        // OS's idle batching. Backed by SCHEDULE_EXACT_ALARM (declared in app.json).
-        { type: TriggerType.TIMESTAMP, timestamp: fireAt, alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } },
-      );
-    } catch (e) { console.warn('Deep Work end-alarm schedule failed', e); }
-  }, []);
-  const cancelDeepWorkEnd = useCallback((startedAt?: number) => {
-    if (startedAt == null) return;
-    notifee.cancelTriggerNotification(`dw_end_${startedAt}`).catch(() => {});
   }, []);
 
   const beginDeepWork = useCallback(() => {
@@ -1315,10 +1099,9 @@ export default function TodoScreen() {
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    // Defensive: if a prior session was never resolved, drop its pending alarm
-    // before this one replaces it — otherwise the old end-time could still fire.
+    // A session that was never resolved must not ring over this one.
     const prev = useAppStore.getState().activeDeepWork;
-    if (prev) cancelDeepWorkEnd(prev.startedAt);
+    if (prev) cancelDeepWorkAlerts(prev);
     const session: ActiveDeepWork = {
       startedAt: Date.now(),
       durationMs,
@@ -1331,120 +1114,74 @@ export default function TodoScreen() {
     setDwNow(session.startedAt);
     setDwPickerVisible(false);
     setDwFocusVisible(true);
-    // Hand the end time to the OS so completion survives a background kill.
-    scheduleDeepWorkEnd(session);
-  }, [dwIntent, dwTargetId, dwFreeLabel, dwDurationMin, dwCustomMin, dwOpenMode, tasks, habits, challenges, scheduleDeepWorkEnd, cancelDeepWorkEnd]);
+    scheduleDeepWorkAlerts(session);
+  }, [dwIntent, dwTargetId, dwFreeLabel, dwDurationMin, dwCustomMin, dwOpenMode, tasks, habits, challenges, setDwSession]);
 
+  // The finish screen. It says "time's up" by itself, so the alerts go first.
+  const showReflection = useCallback((session: ActiveDeepWork, celebrate: boolean) => {
+    cancelDeepWorkAlerts(session);
+    setDwSession(endSession(session, Date.now()));
+    setDwReflectionRating(null);
+    setDwReflectionText('');
+    setDwMarkDone(false);
+    const open = () => { setDwCelebrating(false); setDwFocusVisible(false); setDwReflectVisible(true); };
+    if (!celebrate) { open(); return; }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 200);
+    playSfx('success');
+    setDwCelebrating(true);
+    setTimeout(open, 1800);
+  }, [setDwSession]);
+
+  // Ending an open session is finishing it. A timed one ended early keeps the time
+  // spent, unless it was under a minute: that was a mistap.
   const cancelDeepWork = useCallback(() => {
     if (!dwSession) { setDwFocusVisible(false); return; }
-    const elapsed = Math.max(0, Date.now() - dwSession.startedAt);
-    // Ending early — kill the scheduled "time's up" alarm so it can't fire later.
-    cancelDeepWorkEnd(dwSession.startedAt);
-
-    // Open sessions: tapping cancel IS the natural completion (no fixed
-    // duration to complete against). Celebrate, then route to reflection —
-    // unchanged from prior behaviour.
-    if (dwSession.open) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 200);
-      setDwSession({ ...dwSession, durationMs: elapsed });
-      setDwCelebrating(true);
-      setDwReflectionRating(null);
-      setDwReflectionText('');
-      setDwMarkDone(false);
-      setTimeout(() => {
-        setDwCelebrating(false);
-        setDwFocusVisible(false);
-        setDwReflectVisible(true);
-      }, 1800);
-      return;
-    }
-
-    // Timed early-exit: previously this confirmed "won't be saved" and threw
-    // away whatever the user had done — losing a 1.5h chunk of a planned 2h
-    // session was the worst case. New shape: any session over 60s routes to
-    // the same reflection sheet as a naturally-completed session, with elapsed
-    // time captured. The reflection's "Skip this one" button remains the
-    // explicit discard path, so the user keeps control without an extra
-    // confirm. Sub-60s (mistaps, immediate "never mind") discard silently —
-    // popping a sheet over 20s of work would be noise.
-    const MIN_KEEP_MS = 60 * 1000;
-    if (elapsed >= MIN_KEEP_MS) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      setDwSession({ ...dwSession, durationMs: elapsed });
-      setDwReflectionRating(null);
-      setDwReflectionText('');
-      setDwMarkDone(false);
-      setDwFocusVisible(false);
-      setDwReflectVisible(true);
-      return;
-    }
-
+    if (dwCelebrating) return;
+    if (dwSession.open || elapsedMs(dwSession, Date.now()) >= 60000) { showReflection(dwSession, dwSession.open); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    cancelDeepWorkAlerts(dwSession);
     setDwFocusVisible(false);
     setDwSession(null);
-  }, [dwSession, cancelDeepWorkEnd]);
+  }, [dwSession, dwCelebrating, showReflection, setDwSession]);
 
   useEffect(() => {
-    if (!dwFocusVisible || !dwSession) return;
+    if (!dwFocusVisible || !dwSession || dwSession.endedAt) return;
+    // The alert is for when nobody is looking. With the timer on screen it is dropped
+    // just before zero, and set again if the app is left in those last seconds.
+    let muted = false;
     const id = setInterval(() => {
       const now = Date.now();
       setDwNow(now);
       if (dwSession.open) return;
-      const elapsed = now - dwSession.startedAt;
-      if (elapsed >= dwSession.durationMs) {
-        clearInterval(id);
-        // Completed in the foreground — cancel the OS alarm so it doesn't
-        // double-fire on top of the in-app celebration.
-        cancelDeepWorkEnd(dwSession.startedAt);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 200);
-        setDwCelebrating(true);
-        setDwReflectionRating(null);
-        setDwReflectionText('');
-        setDwMarkDone(false);
-        setTimeout(() => {
-          setDwCelebrating(false);
-          setDwFocusVisible(false);
-          setDwReflectVisible(true);
-        }, 1800);
-      }
+      if (isTimeUp(dwSession, now)) { clearInterval(id); showReflection(dwSession, true); return; }
+      if (!muted && remainingMs(dwSession, now) <= 4000 && AppState.currentState === 'active') { muted = true; cancelDeepWorkAlerts(dwSession); }
     }, 500);
-    return () => clearInterval(id);
-  }, [dwFocusVisible, dwSession, cancelDeepWorkEnd]);
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && muted) { muted = false; scheduleDeepWorkAlerts(dwSession); }
+    });
+    return () => { clearInterval(id); app.remove(); };
+  }, [dwFocusVisible, dwSession, showReflection]);
 
-  // ── L2: rehydrate the active session on mount ──
-  // activeDeepWork is persisted, so after a background kill (or any cold start)
-  // it's already in the store when this screen mounts. Restore the focus UI from
-  // wall-clock time: if the timer already elapsed while we were gone, jump to
-  // reflection; otherwise reopen the running timer (the interval recomputes from
-  // startedAt, and the end alarm, if still pending, is already scheduled).
+  // The session is only timestamps in the store: after a restart, carry on from them.
   const dwRehydratedRef = useRef(false);
   useEffect(() => {
     if (dwRehydratedRef.current) return;
     dwRehydratedRef.current = true;
-    const s = useAppStore.getState().activeDeepWork;
-    if (!s) return;
+    const session = useAppStore.getState().activeDeepWork;
+    if (!session) return;
+    if (session.endedAt || isTimeUp(session, Date.now())) { showReflection(session, false); return; }
     setDwNow(Date.now());
-    if (s.open) { setDwFocusVisible(true); return; }   // count-up: just resume
-    if (Date.now() - s.startedAt >= s.durationMs) {
-      setDwReflectionRating(null);
-      setDwReflectionText('');
-      setDwMarkDone(false);
-      setDwReflectVisible(true);                         // finished while away
-    } else {
-      setDwFocusVisible(true);                           // resume the live timer
-    }
-  }, []);
+    setDwFocusVisible(true);
+  }, [showReflection]);
 
   const saveDeepWorkReflection = useCallback(() => {
     if (!dwSession) { setDwReflectVisible(false); return; }
-    cancelDeepWorkEnd(dwSession.startedAt);
     const session: DeepWorkSession = {
       id: `dw_${dwSession.startedAt}`,
       startedAt: dwSession.startedAt,
-      endedAt: dwSession.startedAt + dwSession.durationMs,
-      durationMs: dwSession.durationMs,
+      endedAt: dwSession.endedAt ?? Date.now(),
+      durationMs: elapsedMs(dwSession, Date.now()),
       intent: dwSession.intent,
       intentTargetId: dwSession.targetId,
       intentTargetTitle: dwSession.targetTitle,
@@ -1465,13 +1202,9 @@ export default function TodoScreen() {
     // already at target → no-op above; challenge already logged today → the
     // logDates check below short-circuits.
     if (dwMarkDone && dwSession.targetId) {
-      const today = todayStr();
+      const today = getFormatDateStr();
       if (dwSession.intent === 'task') {
-        const cur = useAppStore.getState().tasks;
-        setTasks(cur.map(t => t.id === dwSession.targetId
-          ? { ...t, completed: true, completedAt: Date.now(), progress: 100, lastTouchedAt: Date.now() }
-          : t));
-        useAppStore.getState().autoCheckIntentsForTask(dwSession.targetId);
+        useAppStore.getState().completeTask(dwSession.targetId);
       } else if (dwSession.intent === 'habit') {
         useAppStore.getState().toggleHabitAction(dwSession.targetId, 'done', today);
         useAppStore.getState().autoCheckIntentsForHabit(dwSession.targetId, today);
@@ -1500,14 +1233,14 @@ export default function TodoScreen() {
     setDwReflectVisible(false);
     setDwSession(null);
     setDwMarkDone(false);
-  }, [dwSession, dwReflectionText, dwReflectionRating, dwMarkDone, addDeepWorkSession, setTasks, cancelDeepWorkEnd]);
+  }, [dwSession, dwReflectionText, dwReflectionRating, dwMarkDone, addDeepWorkSession, setDwSession]);
 
   const skipDeepWorkReflection = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setDwReflectVisible(false);
     setDwSession(null);
     setDwMarkDone(false);
-  }, []);
+  }, [setDwSession]);
 
   // Linked-target descriptor for the reflection sheet's Mark Done row. Returns
   // null when the session was Free, when there's no linkable target, or when
@@ -1515,7 +1248,7 @@ export default function TodoScreen() {
   // challenge dead / logged today / at target). null hides the toggle entirely.
   const linkedTarget = useMemo(() => {
     if (!dwSession || !dwSession.targetId) return null;
-    const today = todayStr();
+    const today = getFormatDateStr();
     if (dwSession.intent === 'task') {
       const t = tasks.find(x => x.id === dwSession.targetId);
       if (!t || t.completed) return null;
@@ -1566,12 +1299,11 @@ export default function TodoScreen() {
   // session pile. (`title` is part of the onComplete contract, but unused here.)
   const completeAdhdItem = useCallback((kind: 'task' | 'habit', id: string) => {
     if (kind === 'task') {
-      const cur = useAppStore.getState().tasks;
-      setTasks(cur.map(t => t.id === id ? { ...t, completed: true, completedAt: Date.now() } : t));
+      useAppStore.getState().completeTask(id);
     } else {
-      toggleHabitAction(id, 'done', todayStr());
+      toggleHabitAction(id, 'done', getFormatDateStr());
     }
-  }, [setTasks, toggleHabitAction]);
+  }, [toggleHabitAction]);
 
   // ─── FLASHLIST DATA PREP ───
   // getUrgency pre-computed here — TaskCard.render does zero date math
@@ -1582,8 +1314,10 @@ export default function TodoScreen() {
     t.status !== 'trash' && t.status !== 'archived' && t.status !== 'resting' &&
     !(t.projectId && archivedProjectIds.has(t.projectId))
   ), [tasks, archivedProjectIds]);
-  const displayTasks = useMemo(() => sortTasks(baseActiveTasks), [baseActiveTasks]);
-  const today = useMemo(() => todayStr(), [tasks.length]);
+  // Lateness and "today" move with the clock, not only when a task changes.
+  const minute = useMinute();
+  const today = getFormatDateStr(new Date(minute));
+  const displayTasks = useMemo(() => sortTasks(baseActiveTasks, minute), [baseActiveTasks, minute]);
   // Tasks with future start date are hidden from main feed until their date arrives
   const scheduledTasks = useMemo(() => displayTasks.filter(t => !t.completed && t.startDate && t.startDate > today), [displayTasks, today]);
   const scheduledIds = useMemo(() => new Set(scheduledTasks.map(t => t.id)), [scheduledTasks]);
@@ -1684,7 +1418,7 @@ export default function TodoScreen() {
       if (todayTasks.length > 0) {
         todayTasks.forEach((t, i) => {
           const urgency = getUrgency(t);
-          flatData.push({ type: 'task', id: t.id, task: t, urgency, isExp: expandedId === t.id, isSeed: false, delayIdx: i, isFirstInFolder: false, indentInFolder: false });
+          flatData.push({ type: 'task', id: t.id, task: t, urgency, late: lateText(t, minute), isExp: expandedId === t.id, isSeed: false, delayIdx: i, isFirstInFolder: false, indentInFolder: false });
         });
       } else {
         flatData.push({ type: 'today_empty', id: 'sys_today_empty' });
@@ -1736,7 +1470,7 @@ export default function TodoScreen() {
           }
         }
         if (topUrgent) {
-          flatData.push({ type: 'project_urgent_preview', id: `p_urg_${p.id}`, task: topUrgent, urgency: topUrgency, projectId: p.id, projectColor: p.color });
+          flatData.push({ type: 'project_urgent_preview', id: `p_urg_${p.id}`, task: topUrgent, urgency: topUrgency, late: lateText(topUrgent, minute), projectId: p.id, projectColor: p.color });
         }
       }
 
@@ -1750,13 +1484,13 @@ export default function TodoScreen() {
           // Key is project-scoped: a task due today appears BOTH here and in the
           // Today section above (same t.id), so a bare t.id collides → one renders
           // blank. The card still reads item.task.id; this only namespaces the list key.
-          flatData.push({ type: 'task', id: `p_${p.id}_${t.id}`, task: t, urgency, isExp: expandedId === t.id, isSeed: seedTasks.some(s => s.id === t.id), delayIdx: i, isFirstInFolder: i === 0, indentInFolder: true });
+          flatData.push({ type: 'task', id: `p_${p.id}_${t.id}`, task: t, urgency, late: lateText(t, minute), isExp: expandedId === t.id, isSeed: seedTasks.some(s => s.id === t.id), delayIdx: i, isFirstInFolder: i === 0, indentInFolder: true });
         });
         if (comp.length > 0) {
           flatData.push({ type: 'project_comp_header', id: `p_ch_${p.id}` });
           comp.forEach(t => {
             const urgency = getUrgency(t);
-            flatData.push({ type: 'task', id: `p_${p.id}_${t.id}`, task: t, urgency, isExp: false, isSeed: false, delayIdx: 0, isFirstInFolder: false, indentInFolder: true });
+            flatData.push({ type: 'task', id: `p_${p.id}_${t.id}`, task: t, urgency, late: lateText(t, minute), isExp: false, isSeed: false, delayIdx: 0, isFirstInFolder: false, indentInFolder: true });
           });
         }
         if (!seedInfo?.isSeed) flatData.push({ type: 'project_add_btn', id: `p_add_${p.id}`, project: p });
@@ -1767,7 +1501,7 @@ export default function TodoScreen() {
       if (activeProjects.length > 0 || todayTasks.length > 0) flatData.push({ type: 'inbox_header', id: 'sys_inb_hdr', count: activeInbox.length });
       activeInbox.forEach((t, i) => {
         const urgency = getUrgency(t);
-        flatData.push({ type: 'task', id: t.id, task: t, urgency, isExp: expandedId === t.id, isSeed: seedTasks.some(s => s.id === t.id), delayIdx: i, isFirstInFolder: false, indentInFolder: false });
+        flatData.push({ type: 'task', id: t.id, task: t, urgency, late: lateText(t, minute), isExp: expandedId === t.id, isSeed: seedTasks.some(s => s.id === t.id), delayIdx: i, isFirstInFolder: false, indentInFolder: false });
       });
     }
 
@@ -1777,7 +1511,7 @@ export default function TodoScreen() {
       if (scheduledOpen) {
         scheduledTasks.forEach((t, i) => {
           const urgency = getUrgency(t);
-          flatData.push({ type: 'task', id: t.id, task: t, urgency, isExp: expandedId === t.id, isSeed: false, delayIdx: i, isFirstInFolder: false, indentInFolder: false });
+          flatData.push({ type: 'task', id: t.id, task: t, urgency, late: lateText(t, minute), isExp: expandedId === t.id, isSeed: false, delayIdx: i, isFirstInFolder: false, indentInFolder: false });
         });
       }
     }
@@ -1786,19 +1520,19 @@ export default function TodoScreen() {
       flatData.push({ type: 'inbox_comp_header', id: 'sys_inb_comp_hdr', count: completedInbox.length });
       completedInbox.forEach(t => {
         const urgency = getUrgency(t);
-        flatData.push({ type: 'task', id: t.id, task: t, urgency, isExp: false, isSeed: false, delayIdx: 0, isFirstInFolder: false, indentInFolder: false });
+        flatData.push({ type: 'task', id: t.id, task: t, urgency, late: lateText(t, minute), isExp: false, isSeed: false, delayIdx: 0, isFirstInFolder: false, indentInFolder: false });
       });
     }
 
     return flatData;
-  }, [tasks, activeProjects, expandedProjectId, expandedId, visibleTasks, seedTasks, completedInbox, activeInbox, todayTasks, scheduledTasks, scheduledOpen, baseActiveTasks, projectSeedInfo, promiseStats]);
+  }, [tasks, activeProjects, expandedProjectId, expandedId, visibleTasks, seedTasks, completedInbox, activeInbox, todayTasks, scheduledTasks, scheduledOpen, baseActiveTasks, projectSeedInfo, promiseStats, minute]);
 
   // Stable date label — useMemo string, not a function call in JSX
   const todayLabel = useMemo(() => {
-    const d = new Date();
+    const d = dayToDate(today);
     if (calendarType === 'shamsi') { const [jy, jm, jd] = g2j(d.getFullYear(), d.getMonth()+1, d.getDate()); return withWeekday(WEEKDAYS[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[jm-1], jd)); }
     return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
-  }, [calendarType]);
+  }, [calendarType, today]);
 
   // Stable expand handler — isCurrentlyExp passed from feedData item so no closure needed
   const handleExpand = useCallback((id: string, isCurrentlyExp: boolean) => {
@@ -2023,7 +1757,7 @@ export default function TodoScreen() {
       // straight to the urgent task: open the project AND expand the task.
       const urg = item.urgency as UrgencyLevel;
       const urgColor = urg === 'overdue' || urg === 'critical' || urg === 'high' ? theme.danger : theme.warning;
-      const urgLabel = urg === 'overdue' ? tr('OVERDUE') : urg === 'critical' ? tr('CRITICAL') : urg === 'high' ? tr('< 24H') : tr(urg).toUpperCase();
+      const urgLabel = urg === 'overdue' ? item.late : urg === 'critical' ? tr('CRITICAL') : urg === 'high' ? tr('< 24H') : tr(urg).toUpperCase();
       return (
         <TouchableOpacity
           onPress={() => {
@@ -2045,6 +1779,7 @@ export default function TodoScreen() {
     return <TaskCard
       task={item.task}
       urgency={item.urgency}
+      late={item.late}
       isExp={item.isExp}
       isSeed={item.isSeed}
       delayIdx={item.delayIdx}
@@ -3005,16 +2740,9 @@ export default function TodoScreen() {
               <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
                 {(() => {
                   if (!dwSession) return null;
-                  const elapsed = dwNow - dwSession.startedAt;
                   const isOpen = dwSession.open;
-                  const totalSec = isOpen
-                    ? Math.floor(elapsed / 1000)
-                    : Math.ceil(Math.max(0, dwSession.durationMs - elapsed) / 1000);
-                  const showHours = isOpen && totalSec >= 3600;
-                  const h = Math.floor(totalSec / 3600);
-                  const m = Math.floor((totalSec % 3600) / 60);
-                  const sec = totalSec % 60;
-                  const progress = isOpen ? 0 : Math.min(1, elapsed / dwSession.durationMs);
+                  const face = clockFace(dwSession, dwNow);
+                  const progress = isOpen ? 0 : Math.min(1, elapsedMs(dwSession, dwNow) / dwSession.durationMs);
                   return (
                     <View style={{ flex: 1, justifyContent: 'space-between', paddingHorizontal: 32, paddingVertical: 24 }}>
                       <TouchableOpacity onPress={cancelDeepWork} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ alignSelf: 'flex-start' }}>
@@ -3028,11 +2756,7 @@ export default function TodoScreen() {
                           {isOpen ? (
                             <Text style={{ color: '#666', fontSize: 10, fontWeight: '900', letterSpacing: 4, marginBottom: 14 }}>{tr('OPEN')}</Text>
                           ) : null}
-                          <Text style={{ color: '#FFF', fontSize: showHours ? 72 : 88, fontWeight: '900', letterSpacing: -4, fontVariant: ['tabular-nums'] }}>
-                            {showHours
-                              ? num(`${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`)
-                              : num(`${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`)}
-                          </Text>
+                          <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#FFF', fontSize: face.length > 5 ? 68 : 88, fontWeight: '900', letterSpacing: -4, fontVariant: ['tabular-nums'] }}>{num(face)}</Text>
                         </View>
                         <View style={{ alignItems: 'center', gap: 6 }}>
                           <Text style={{ color: '#444', fontSize: 10, fontWeight: '900', letterSpacing: 2 }}>{tr('TOWARD')}</Text>
@@ -3071,7 +2795,7 @@ export default function TodoScreen() {
                   <>
                     <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10 }}>{tr('SESSION COMPLETE')}</Text>
                     <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 6 }}>
-                      {tr('{minutes} minutes on', { minutes: Math.round(dwSession.durationMs / 60000) })}
+                      {tr('{minutes} minutes on', { minutes: Math.round(elapsedMs(dwSession, Date.now()) / 60000) })}
                     </Text>
                     <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: '700', marginBottom: linkedTarget ? 16 : 24 }} numberOfLines={2}>
                       {dwSession.targetTitle}
@@ -3293,7 +3017,7 @@ export default function TodoScreen() {
                         <Text style={[{ flex: 1, color: theme.textMain, fontSize: 14, fontWeight: '700' }, rtlTextStyle(t.text)]} numberOfLines={1}>{t.text}</Text>
                         {urgentChipColor ? (
                           <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: hexToRgba(urgentChipColor, 0.12) }}>
-                            <Text style={{ color: urgentChipColor, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{u === 'overdue' ? tr('OVERDUE') : u === 'critical' ? tr('CRITICAL') : tr(u).toUpperCase()}</Text>
+                            <Text style={{ color: urgentChipColor, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{u === 'overdue' ? lateText(t, minute) : u === 'critical' ? tr('CRITICAL') : tr(u).toUpperCase()}</Text>
                           </View>
                         ) : t.priority === 'High' ? (
                           <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: theme.border }}>
