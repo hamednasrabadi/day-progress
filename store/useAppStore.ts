@@ -11,6 +11,7 @@ import { ALL_FEATURE_IDS } from '../lib/unlocks';
 // is erased at compile time — no circular dependency at runtime).
 import { isDayConquered } from '../lib/habitScore';
 import { sanitizeStateSlice } from '../lib/sanitize';
+import { dropAllDrafts } from '../lib/noteDraft';
 import { tr } from '../lib/i18n';
 
 // ─── STORAGE ───
@@ -665,6 +666,9 @@ interface AppState {
   // in the backup meta so a restoring user isn't shown it again.
   introSeen: boolean;
   setIntroSeen: (v: boolean) => void;
+  // Leaving the note editor saves. Off: it asks first. The diary always keeps the words.
+  noteAutoSave: boolean;
+  setNoteAutoSave: (v: boolean) => void;
   // UI sound effects (taps, completions, milestones). Default on; always
   // respects the phone's silent switch. This is the app-wide mute.
   soundEnabled: boolean;
@@ -1171,6 +1175,8 @@ export const useAppStore = create<AppState>()(
       whisperQueue: [],
       introSeen: false,
       setIntroSeen: (v) => set({ introSeen: v }),
+      noteAutoSave: true,
+      setNoteAutoSave: (v) => set({ noteAutoSave: v }),
       soundEnabled: true,
       setSoundEnabled: (v) => set({ soundEnabled: v }),
       unlock: (featureId) => set((s) => {
@@ -1543,41 +1549,44 @@ export const useAppStore = create<AppState>()(
       // the unlock slice (installDate, unlockedFeatures, etc.), and persist
       // metadata. The returning-user flow calls unlockAll() AFTER this so
       // the user lands on a fully-unlocked, empty app.
-      resetUserData: () => set({
-        habits: DEFAULT_HABITS,
-        totalHabitsCreated: 0,
-        maxSingleHabitCompletions: 0,
-        dayConqueredEver: false,
-        tasks: DEFAULT_TASKS,
-        projects: DEFAULT_PROJECTS,
-        totalTasksCreated: 0,
-        tasksCompletedCount: 0,
-        promiseStats: {
-          madeTotal: 0, keptTotal: 0, brokenTotal: 0,
-          monthKey: '', monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0,
-        },
-        notes: DEFAULT_NOTES,
-        totalNotesCreated: 0,
-        diaryEntriesCreated: 0,
-        dayLog: {},
-        totalBlocksCreated: 0,
-        dayRatingsCount: 0,
-        activeDaysWithBlock: 0,
-        lastActiveDayCounted: null,
-        challenges: [],
-        totalChallengesCreated: 0,
-        achievements: [],
-        challengesSeeded: false,
-        deepWorkSessions: [],
-        activeDeepWork: null,
-        diaryEntries: [],
-        intents: [],
-        weeklyReflections: {},
-        reflectedKeys: [],
-        whispersSeen: {},
-        lastDayConqueredCelebrated: undefined,
-        pact: undefined,
-      }),
+      resetUserData: () => {
+        dropAllDrafts(storage);
+        set({
+          habits: DEFAULT_HABITS,
+          totalHabitsCreated: 0,
+          maxSingleHabitCompletions: 0,
+          dayConqueredEver: false,
+          tasks: DEFAULT_TASKS,
+          projects: DEFAULT_PROJECTS,
+          totalTasksCreated: 0,
+          tasksCompletedCount: 0,
+          promiseStats: {
+            madeTotal: 0, keptTotal: 0, brokenTotal: 0,
+            monthKey: '', monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0,
+          },
+          notes: DEFAULT_NOTES,
+          totalNotesCreated: 0,
+          diaryEntriesCreated: 0,
+          dayLog: {},
+          totalBlocksCreated: 0,
+          dayRatingsCount: 0,
+          activeDaysWithBlock: 0,
+          lastActiveDayCounted: null,
+          challenges: [],
+          totalChallengesCreated: 0,
+          achievements: [],
+          challengesSeeded: false,
+          deepWorkSessions: [],
+          activeDeepWork: null,
+          diaryEntries: [],
+          intents: [],
+          weeklyReflections: {},
+          reflectedKeys: [],
+          whispersSeen: {},
+          lastDayConqueredCelebrated: undefined,
+          pact: undefined,
+        });
+      },
     }),
     {
       // Persistence config. TWO independent version levers — don't conflate them:

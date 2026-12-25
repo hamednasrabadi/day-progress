@@ -2,7 +2,8 @@
  * Media files of notes on disk: names for new ones, and the only place that deletes them.
  */
 import { copyAsync, deleteAsync, documentDirectory } from 'expo-file-system/legacy';
-import { useAppStore } from '../store/useAppStore';
+import { storage, useAppStore } from '../store/useAppStore';
+import { dropDraft, readDrafts } from './noteDraft';
 import { mediaUris, unusedMedia } from './noteMedia';
 
 let counter = 0;
@@ -14,9 +15,9 @@ export async function keepMediaFile(from: string, prefix: 'img' | 'audio', exten
   return to;
 }
 
-/** Delete the files no saved note refers to any more. Call it after the store has the final notes. */
+/** Delete the files no saved note or draft refers to any more. Call it after the store has the final notes. */
 export function deleteUnusedMedia(candidates: Iterable<string>): void {
-  for (const uri of unusedMedia(candidates, useAppStore.getState().notes)) {
+  for (const uri of unusedMedia(candidates, [...useAppStore.getState().notes, ...readDrafts(storage).map((d) => d.fields)])) {
     deleteAsync(uri, { idempotent: true }).catch((e) => console.warn('[notes] failed to delete media', uri, e));
   }
 }
@@ -25,6 +26,6 @@ export function deleteUnusedMedia(candidates: Iterable<string>): void {
 export function deleteNotesForever(ids: string[]): void {
   const { notes, deleteNote } = useAppStore.getState();
   const files = notes.filter((n) => ids.includes(n.id)).flatMap(mediaUris);
-  ids.forEach(deleteNote);
+  ids.forEach((id) => { deleteNote(id); dropDraft(storage, id); });
   deleteUnusedMedia(files);
 }

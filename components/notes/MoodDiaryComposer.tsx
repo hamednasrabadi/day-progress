@@ -7,16 +7,15 @@
  * feeling. EDITING an existing entry skips straight to the page (mood pill is
  * tap-to-change). Saving lands on a brief "Kept." before it closes.
  *
- * Self-contained (no lab deps). It persists nothing itself — it calls
- * onSubmit({ mood, content }); the Notes tab builds/saves the Note (preserving
- * any photos/audio on edits) and ticks the unlock counters. Close also saves
- * quietly when there's text, so a diary entry is never lost to a stray tap.
+ * It saves the entry itself. Every way out keeps the words: Close and Back save
+ * quietly, and a draft covers the app being closed mid-sentence. Mount it with a new
+ * `key` for every opening.
  *
  * Built against ui-ux-pro-max rules: one primary action, progressive disclosure,
  * 44pt targets, vector icons, ease-out motion, success feedback, safe areas, and
  * 4.5:1 contrast on the warm surface (light + dark variants).
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
 import { SERIF, Text, TextInput } from '../../lib/typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,9 +24,13 @@ import { Feather } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { persianSafeInputStyle } from '../../lib/rtl';
 import { tr } from '../../lib/i18n';
-
-type Mood = { id: string; label: string; icon: string; color: string };
-export type MoodComposerSubmit = { mood: string | null; content: string };
+import { DEFAULT_COLOR } from '../../lib/palette';
+import { entryDateOf } from '../../lib/diaryDate';
+import { emptyFields, fieldsOf, isEmpty, sameFields, type NoteFields, type NoteTarget } from '../../lib/noteFields';
+import { saveNote } from '../../lib/noteSave';
+import type { CalendarSystem, Note } from '../../store/useAppStore';
+import { MOOD_OPTIONS, formatDisplayDate, moodById } from './shared';
+import { useDraft } from './useDraft';
 
 // 2–3 prompts per mood — rotated (tap the prompt / "ask me something else") so the
 // daily ritual never goes stale. `_none` covers the "just write" path.
@@ -40,59 +43,52 @@ const PROMPTS: Record<string, string[]> = {
   _none:        [tr('What’s on your mind?'), tr('How was today?'), tr('Anything you want to keep from today?'), tr('What did you learn today?')],
 };
 
-export function MoodDiaryComposer({
-  visible, initial, isDark, moods, recentMoods, dateLabel, onClose, onSubmit,
-}: {
+export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMoods, onClosed }: {
   visible: boolean;
-  initial: { id: string; mood?: string; content: string } | null; // null = new entry
+  note: Note | null;       // null = new entry
   isDark: boolean;
-  moods: Mood[];
+  calSystem: CalendarSystem;
   recentMoods: string[];   // mood ids, most-recent first — the "lately" strip
-  dateLabel: string;       // the entry's date, already formatted by the Notes tab
-  onClose: () => void;
-  onSubmit: (payload: MoodComposerSubmit) => void;
+  onClosed: () => void;
 }) {
-  const [phase, setPhase] = useState<'pick' | 'write'>('pick');
-  const [mood, setMood] = useState<string | null>(null);
-  const [text, setText] = useState('');
+  const [target] = useState<NoteTarget>(() => ({ id: note?.id ?? Date.now().toString(), diary: true, locked: false }));
+  const [initial] = useState<NoteFields>(() =>
+    note ? { ...fieldsOf(note), entryDate: entryDateOf(note) } : { ...emptyFields(DEFAULT_COLOR), entryDate: Date.now() });
+  const [fields, setFields] = useState(initial);
+  const { mood, content } = fields;
+  const set = (patch: Partial<NoteFields>) => setFields((prev) => ({ ...prev, ...patch }));
+  const { finish: finishDraft } = useDraft(target, fields, !sameFields(initial, fields));
+
+  // New → the doorway; edit → straight to the page.
+  const [phase, setPhase] = useState<'pick' | 'write'>(note ? 'write' : 'pick');
   const [saved, setSaved] = useState(false);
   const [promptBump, setPromptBump] = useState(0);
   // A ref, so a second tap in the same frame already sees it.
   const kept = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Re-seed each time the sheet opens: new → doorway; edit → straight to the page.
-  useEffect(() => {
-    if (!visible) return;
-    kept.current = false;
-    if (initial) { setPhase('write'); setMood(initial.mood ?? null); setText(initial.content); }
-    else { setPhase('pick'); setMood(null); setText(''); }
-    setSaved(false); setPromptBump(0);
-  }, [visible, initial]);
-
   // Warm "Paper" skin — cream by day, candle-lit by night.
   const C = isDark
     ? { bg: '#17130E', raised: '#221B13', ink: '#EAE1D2', sub: '#9A8E7B', faint: '#6E6453', line: '#2E2619' }
     : { bg: '#F4EEE1', raised: '#FBF7EE', ink: '#2A2420', sub: '#6F6555', faint: '#A89D8B', line: '#E4DBC9' };
-  const moodObj = mood ? moods.find(m => m.id === mood) : null;
+  const moodObj = moodById(mood);
   const accent = moodObj ? moodObj.color : (isDark ? '#D9913F' : '#A6552B');
   const promptList = PROMPTS[mood ?? '_none'] ?? PROMPTS._none;
   const prompt = promptList[promptBump % promptList.length];
 
   const close = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = null;
-    onClose();
+    onClosed();
   };
 
   // Done celebrates with "Kept."; Close exits quietly. Both keep the words.
   const commit = (celebrate: boolean) => {
-    const body = text.trim();
-    // Already kept: "Kept." is on screen, and saving again would make a second entry.
-    if (!body || kept.current) { close(); return; }
+    // Already kept: "Kept." is on screen, and this tap only closes it sooner.
+    if (kept.current) { close(); return; }
     kept.current = true;
-    onSubmit({ mood, content: body });
-    if (celebrate) {
+    saveNote(target, fields);
+    finishDraft();
+    if (celebrate && !isEmpty(fields)) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSaved(true);
       closeTimer.current = setTimeout(close, 780);
@@ -101,8 +97,8 @@ export function MoodDiaryComposer({
     }
   };
 
-  const pickMood = (id: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setMood(id); setPromptBump(0); setPhase('write'); };
-  const justWrite = () => { setMood(null); setPromptBump(0); setPhase('write'); };
+  const pickMood = (id: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); set({ mood: id }); setPromptBump(0); setPhase('write'); };
+  const justWrite = () => { set({ mood: null }); setPromptBump(0); setPhase('write'); };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => commit(false)} statusBarTranslucent>
@@ -123,12 +119,12 @@ export function MoodDiaryComposer({
               <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 24 }}>
                 <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34 }}>{tr('How are you,')}</Text>
                 <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34, marginBottom: 22 }}>{tr('right now?')}</Text>
-                {moods.map((m, i) => (
+                {MOOD_OPTIONS.map((m, i) => (
                   <Animated.View key={m.id} entering={FadeInUp.delay(i * 45).duration(300)}>
                     <TouchableOpacity onPress={() => pickMood(m.id)} activeOpacity={0.85}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingHorizontal: 16, marginBottom: 10, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised }}>
                       <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: m.color + '24' }}>
-                        <Feather name={m.icon as any} size={17} color={m.color} />
+                        <Feather name={m.icon} size={17} color={m.color} />
                       </View>
                       <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 19 }}>{m.label}</Text>
                     </TouchableOpacity>
@@ -143,7 +139,7 @@ export function MoodDiaryComposer({
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 26 }}>
                     <Text style={{ color: C.faint, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginRight: 4 }}>{tr('Lately')}</Text>
                     {recentMoods.slice(0, 12).map((id, i) => {
-                      const mm = moods.find(x => x.id === id);
+                      const mm = moodById(id);
                       return <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: mm ? mm.color : C.line }} />;
                     })}
                   </View>
@@ -166,13 +162,13 @@ export function MoodDiaryComposer({
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                     {moodObj ? (
                       <TouchableOpacity onPress={() => setPhase('pick')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 11, borderRadius: 100, backgroundColor: moodObj.color + '22' }}>
-                        <Feather name={moodObj.icon as any} size={13} color={moodObj.color} />
+                        <Feather name={moodObj.icon} size={13} color={moodObj.color} />
                         <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>{moodObj.label}</Text>
                       </TouchableOpacity>
                     ) : (
                       <TouchableOpacity onPress={() => setPhase('pick')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}><Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{tr('add a feeling')}</Text></TouchableOpacity>
                     )}
-                    <Text style={{ color: C.faint, fontSize: 12, fontWeight: '600' }}>{dateLabel}</Text>
+                    <Text style={{ color: C.faint, fontSize: 12, fontWeight: '600' }}>{formatDisplayDate(fields.entryDate ?? Date.now(), calSystem, false)}</Text>
                   </View>
                   <TouchableOpacity activeOpacity={0.7} onPress={() => setPromptBump(b => b + 1)}>
                     <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 23, lineHeight: 31, marginBottom: 18 }}>{prompt}</Text>
@@ -185,7 +181,7 @@ export function MoodDiaryComposer({
                       characters correctly. Per-paragraph ALIGNMENT happens on
                       the reading surfaces (the DiaryView timeline + search's
                       MarkdownContent) the moment the entry is kept. */}
-                  <TextInput value={text} onChangeText={setText} placeholder={tr('Start where you are…')} placeholderTextColor={C.faint}
+                  <TextInput value={content} onChangeText={(text) => set({ content: text })} placeholder={tr('Start where you are…')} placeholderTextColor={C.faint}
                     multiline autoFocus selectionColor={accent}
                     style={[{ fontFamily: SERIF, color: C.ink, fontSize: 19, lineHeight: 31, minHeight: 240, textAlignVertical: 'top' }, persianSafeInputStyle]} />
                   <TouchableOpacity onPress={() => setPromptBump(b => b + 1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ alignSelf: 'flex-start', marginTop: 10 }}>

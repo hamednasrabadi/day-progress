@@ -12,7 +12,7 @@ import * as ImagePicker from 'expo-image-picker';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { KeyboardAwareScrollView, KeyboardProvider, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { AudioMemo, CalendarSystem, Note } from '../../store/useAppStore';
+import { useAppStore, type AudioMemo, type CalendarSystem, type Note } from '../../store/useAppStore';
 import { Text, TextInput } from '../../lib/typography';
 import { num, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS } from '../../lib/i18n/dates';
@@ -20,7 +20,8 @@ import { dirIcon, inputAlignFor, inputIsRtl, isRtl, persianSafeInputStyle, rtlIn
 import { DEFAULT_COLOR } from '../../lib/palette';
 import { daysSince, entryDateOf } from '../../lib/diaryDate';
 import type { Selection, TextEdit } from '../../lib/markdownEdit';
-import { emptyFields, fieldsOf, type NoteFields, type NoteTarget } from '../../lib/noteFields';
+import type { NoteDraft } from '../../lib/noteDraft';
+import { emptyFields, fieldsOf, sameFields, type NoteFields, type NoteTarget } from '../../lib/noteFields';
 import { deleteUnusedMedia, keepMediaFile } from '../../lib/noteFiles';
 import { mediaUris } from '../../lib/noteMedia';
 import { saveNote } from '../../lib/noteSave';
@@ -30,11 +31,13 @@ import { AudioPlayer } from './AudioPlayer';
 import { ConfirmModal, type ConfirmRequest } from './ConfirmModal';
 import { DiaryDatePicker } from './DiaryDatePicker';
 import { EditorToolbar } from './EditorToolbar';
+import { LeaveSheet } from './LeaveSheet';
 import { MoodPicker } from './MoodPicker';
 import { PhotoViewer, type ViewedPhotos } from './PhotoViewer';
 import { SealPill } from './SealPill';
 import { SealSheet } from './SealSheet';
 import { artAccent, formatDisplayDate, hexToRgba, moodById, storedDuration, type Theme } from './shared';
+import { useDraft } from './useDraft';
 import { useNoteDoc } from './useNoteDoc';
 import { useVoiceRecorder } from './useVoiceRecorder';
 
@@ -58,10 +61,12 @@ const swap = <T,>(list: T[], a: number, b: number): T[] => {
 
 const wordCount = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
 
-export function NoteEditor({ visible, note, group, locked, theme, calSystem, onClosed }: {
+export function NoteEditor({ visible, note, draft, group, locked, theme, calSystem, onClosed }: {
   visible: boolean;
   /** Null writes a new note into `group`; `locked` puts it behind the lock from the start. */
   note: Note | null;
+  /** Unsaved writing to continue; `note` is then what it started from. */
+  draft?: NoteDraft;
   group: string;
   locked: boolean;
   theme: Theme;
@@ -69,18 +74,22 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
   onClosed: (noteId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [target] = useState<NoteTarget>(() => ({ id: note?.id ?? Date.now().toString(), diary: note?.kind === 'diary', locked }));
+  const [target] = useState<NoteTarget>(() => draft?.target ?? ({ id: note?.id ?? Date.now().toString(), diary: note?.kind === 'diary', locked }));
   const [initial] = useState<NoteFields>(() =>
     note ? { ...fieldsOf(note), entryDate: note.kind === 'diary' ? entryDateOf(note) : note.entryDate ?? null } : emptyFields(DEFAULT_COLOR, group));
   // Undo covers the words and attachments; the settings around them stay as they are.
-  const page = useNoteDoc(() => ({ title: initial.title, content: initial.content, imageUris: initial.imageUris, audio: initial.audio }));
-  const [settings, setSettings] = useState(() => ({ group: initial.group, color: initial.color, mood: initial.mood, entryDate: initial.entryDate }));
+  const [start] = useState(() => draft?.fields ?? initial);
+  const page = useNoteDoc(() => ({ title: start.title, content: start.content, imageUris: start.imageUris, audio: start.audio }));
+  const [settings, setSettings] = useState(() => ({ group: start.group, color: start.color, mood: start.mood, entryDate: start.entryDate }));
   const set = (patch: Partial<typeof settings>) => setSettings((prev) => ({ ...prev, ...patch }));
   const { title, content, imageUris, audio } = page.doc;
   const { color, mood, entryDate } = settings;
   const fields = useMemo<NoteFields>(() => ({ ...settings, ...page.doc }), [settings, page.doc]);
+  const changed = useMemo(() => !sameFields(initial, fields), [initial, fields]);
   const latest = useRef(fields);
   useEffect(() => { latest.current = fields; }, [fields]);
+  const { keepNow, finish: finishDraft } = useDraft(target, fields, changed);
+  const autoSave = useAppStore((state) => state.noteAutoSave);
 
   // The day to seal until, applied on Commit. Null: a regular note.
   const [sealAt, setSealAt] = useState<number | null>(null);
@@ -94,7 +103,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
 
   // Files to look at when the page closes: what the note had plus what was added.
   // Those no saved note refers to by then are deleted.
-  const touchedMedia = useRef(new Set(note ? mediaUris(note) : []));
+  const touchedMedia = useRef(new Set([...mediaUris(initial), ...mediaUris(start)]));
   const recorder = useVoiceRecorder();
   const closing = useRef(false);
 
@@ -105,18 +114,27 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
     return { id: `a_${Date.now()}`, uri: take.uri, duration: storedDuration(take.seconds), name: tr('Voice Memo {count}', { count: latest.current.audio.length + 1 }) };
   };
 
-  const close = async (keep: boolean) => {
+  const [asking, setAsking] = useState(false);
+  // Close and the phone's Back button. Only Commit seals, so a waiting seal is asked about.
+  const leave = () => {
+    const pending = changed || recorder.isRecording;
+    if (sealAt !== null || (pending && !autoSave)) setAsking(true);
+    else close('save');
+  };
+
+  const close = async (how: 'commit' | 'save' | 'discard') => {
     if (closing.current) return;
     closing.current = true;
-    if (keep) {
+    if (how !== 'discard') {
       // A recording that is still running belongs to the note.
       const memo = await finishRecording();
       const last = latest.current;
-      const seal = sealAt !== null && sealAt > Date.now() ? sealAt : null;
+      const seal = how === 'commit' && sealAt !== null && sealAt > Date.now() ? sealAt : null;
       saveNote(target, memo ? { ...last, audio: [...last.audio, memo] } : last, seal);
     } else {
       recorder.cancel();
     }
+    finishDraft();
     deleteUnusedMedia(touchedMedia.current);
     onClosed(target.id);
   };
@@ -131,6 +149,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
     try {
       const { status } = useCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') return;
+      keepNow();
       const result = useCamera ? await ImagePicker.launchCameraAsync({ quality: 0.8 }) : await ImagePicker.launchImageLibraryAsync({ allowsMultipleSelection: true, quality: 0.8 });
       if (result.canceled || closing.current) return;
       const added: string[] = [];
@@ -165,7 +184,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
   const daysAgo = entryDate === null ? 0 : daysSince(entryDate);
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => close(false)}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={leave}>
       {/* A Modal is a separate window the root KeyboardProvider can't reach, so the
           editor needs its own. The translucent flags match the edge-to-edge config. */}
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
@@ -173,8 +192,8 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
           <SafeAreaView style={{ flex: 1 }} edges={['top']}>
             <View style={{ backgroundColor: theme.bg, borderBottomWidth: 1, borderBottomColor: theme.border }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 }}>
-                <TouchableOpacity hitSlop={15} onPress={() => close(false)}>
-                  <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Cancel')}</Text>
+                <TouchableOpacity hitSlop={15} onPress={leave}>
+                  <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Close')}</Text>
                 </TouchableOpacity>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   {words > 0 && <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSub, opacity: 0.4, fontVariant: ['tabular-nums'] }}>{tr('{count}w', { count: words })}</Text>}
@@ -194,7 +213,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
                   )}
                   {/* Never for the diary: a sealed memory would vanish from the view it lives in. */}
                   {!target.diary && <SealPill sealAt={sealAt} calSystem={calSystem} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setSheet('seal'); }} />}
-                  <TouchableOpacity onPress={() => close(true)} style={{ backgroundColor: theme.textMain, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 100 }}>
+                  <TouchableOpacity onPress={() => close('commit')} style={{ backgroundColor: theme.textMain, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 100 }}>
                     <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{tr('Commit')}</Text>
                   </TouchableOpacity>
                 </View>
@@ -315,6 +334,7 @@ export function NoteEditor({ visible, note, group, locked, theme, calSystem, onC
       <MoodPicker visible={sheet === 'mood'} mood={mood} theme={theme} onClose={() => setSheet(null)} onPick={(m) => { set({ mood: m }); setSheet(null); }} />
       <DiaryDatePicker visible={sheet === 'date'} value={entryDate ?? Date.now()} calSystem={calSystem} theme={theme} onClose={() => setSheet(null)} onPick={pickDate} />
       <PhotoViewer photos={photos} onClose={() => setPhotos(null)} />
+      {asking && <LeaveSheet sealing={sealAt !== null} theme={theme} onStay={() => setAsking(false)} onSave={() => { setAsking(false); close('save'); }} onDiscard={() => { setAsking(false); close('discard'); }} />}
       {confirm && <ConfirmModal {...confirm} theme={theme} onCancel={() => setConfirm(null)} />}
     </Modal>
   );

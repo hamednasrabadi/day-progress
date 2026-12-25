@@ -14,15 +14,16 @@ import { NoteAttachments } from "../../components/notes/NoteAttachments";
 import { NoteEditor } from "../../components/notes/NoteEditor";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
-import { MOOD_OPTIONS, artAccent, formatDisplayDate, getTheme, hexToRgba, type Theme } from "../../components/notes/shared";
+import { artAccent, formatDisplayDate, getTheme, hexToRgba, type Theme } from "../../components/notes/shared";
 import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
 import { getUnlockMoment } from "../../lib/capsule";
 import { entryDateOf, entryTime } from "../../lib/diaryDate";
-import { emptyFields, fieldsOf } from "../../lib/noteFields";
-import { deleteNotesForever } from "../../lib/noteFiles";
-import { saveNote, scheduleCapsule } from "../../lib/noteSave";
+import { dropDraft, type NoteDraft } from "../../lib/noteDraft";
+import { deleteNotesForever, deleteUnusedMedia } from "../../lib/noteFiles";
+import { mediaUris } from "../../lib/noteMedia";
+import { recoverDrafts, scheduleCapsule } from "../../lib/noteSave";
 import { g2j } from "../../lib/shamsi";
 import {
   AppState,
@@ -42,13 +43,12 @@ import {
 import { Text, TextInput } from "../../lib/typography";
 import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
 import Animated, { FadeInDown, FadeIn } from "react-native-reanimated";
-import { DEFAULT_COLOR } from "../../lib/palette";
 import { FEATURE_IDS, useIsUnlocked } from "../../lib/unlocks";
 
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
-import { Note, NoteSnapshot, NoteStatus, useAppStore } from "../../store/useAppStore";
+import { Note, NoteSnapshot, NoteStatus, storage, useAppStore } from "../../store/useAppStore";
 import { tr } from '../../lib/i18n';
 import { SHAMSI_MONTHS_SHORT, WEEKDAYS, clockTime, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
@@ -352,7 +352,10 @@ export default function NotesScreen() {
   const [viewingImages, setViewingImages] = useState<ViewedPhotos | null>(null);
   const [activeAudioUri, setActiveAudioUri] = useState<string | null>(null);
   // `key` is new for every opening, so the editor always starts from scratch.
-  const [editor, setEditor] = useState<{ key: number; open: boolean; note: Note | null } | null>(null);
+  const [editor, setEditor] = useState<{ key: number; open: boolean; note: Note | null; draft?: NoteDraft } | null>(null);
+  // Notes the app was closed on while auto-save is off. Everything else is saved here.
+  const [drafts, setDrafts] = useState<NoteDraft[]>([]);
+  useEffect(() => { setDrafts(recoverDrafts()); }, []);
   const [readingNote, setReadingNote] = useState<Note | null>(null);
   
   // Time Capsule States
@@ -388,6 +391,7 @@ export default function NotesScreen() {
 
   const closeEditor = (noteId: string) => {
     setEditor((prev) => prev && { ...prev, open: false });
+    setDrafts((prev) => prev.filter((d) => d.target.id !== noteId));
     // The reader may still be mounted underneath: show it the saved note.
     const saved = useAppStore.getState().notes.find((n) => n.id === noteId);
     setReadingNote((prev) => (prev?.id === noteId && saved ? saved : prev));
@@ -621,10 +625,10 @@ export default function NotesScreen() {
   // a Note = edit (its photos/audio survive — we merge onto the existing note).
   // Only reachable inside diaryMode, which is already biometric-gated, so there's
   // no extra auth here.
-  const [moodComposer, setMoodComposer] = useState<{ initial: Note | null } | null>(null);
-  const openMoodComposer = useCallback((initial: Note | null) => {
+  const [moodComposer, setMoodComposer] = useState<{ key: number; open: boolean; note: Note | null } | null>(null);
+  const openMoodComposer = useCallback((note: Note | null) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setMoodComposer({ initial });
+    setMoodComposer({ key: Date.now(), open: true, note });
   }, []);
 
   // Recent moods (most-recent first) feed the composer's "lately" strip — the
@@ -636,27 +640,6 @@ export default function NotesScreen() {
       .filter((m): m is string => !!m)
       .slice(0, 12),
   [diaryNotes]);
-
-  // Persist a mood-door entry. New → fresh diary Note + unlock ticks; edit →
-  // merge onto the existing note so photos/audio/entryDate survive untouched.
-  const persistDiaryEntry = useCallback((payload: { mood: string | null; content: string }) => {
-    const target = moodComposer?.initial;
-    const existing = target && useAppStore.getState().notes.find((n) => n.id === target.id);
-    const now = Date.now();
-    saveNote(
-      { id: target?.id ?? now.toString(), diary: true, locked: false },
-      { ...(existing ? fieldsOf(existing) : { ...emptyFields(DEFAULT_COLOR), entryDate: now }), ...payload },
-    );
-  }, [moodComposer]);
-
-  // Stable identity for the composer's `initial` so its open-time re-seed effect
-  // doesn't re-fire every render and wipe what the user is typing mid-entry.
-  const composerInitial = useMemo(
-    () => moodComposer?.initial
-      ? { id: moodComposer.initial.id, mood: moodComposer.initial.mood, content: moodComposer.initial.content }
-      : null,
-    [moodComposer],
-  );
 
   const handleGroupLongPress = useCallback((group: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -744,10 +727,23 @@ export default function NotesScreen() {
     }, 50);
   }, [addOrUpdateNote]);
 
-  const openEditor = (note: Note | null) => {
+  const openEditor = (note: Note | null, draft = drafts.find((d) => d.target.id === note?.id)) => {
     Keyboard.dismiss();
-    setEditor({ key: Date.now(), open: true, note });
+    setEditor({ key: Date.now(), open: true, note, draft });
   };
+
+  // A locked note's draft only shows behind the lock.
+  const noteOf = (draft: NoteDraft) => notes.find((n) => n.id === draft.target.id) ?? null;
+  const waitingDraft = drafts.find((d) => (noteOf(d)?.isLocked ?? d.target.locked) === (activeFilter === "$SYS_LOCKED"));
+  const discardDraft = (draft: NoteDraft) => setConfirmModal({
+    title: tr('Discard this draft?'), message: tr('This cannot be undone. Are you sure?'), label: tr('Discard'),
+    onConfirm: () => {
+      dropDraft(storage, draft.target.id);
+      deleteUnusedMedia(mediaUris(draft.fields));
+      setDrafts((prev) => prev.filter((d) => d !== draft));
+      setConfirmModal(null);
+    },
+  });
 
   const renderItem = useCallback(({ item }: { item: { note: Note; isFirst: boolean; isLast: boolean } }) => {
       const { note } = item;
@@ -900,6 +896,17 @@ export default function NotesScreen() {
               })}
             </ScrollView>
           </View>
+          )}
+
+          {!diaryMode && waitingDraft && (
+            <View style={{ marginHorizontal: 20, marginBottom: 12, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, flexDirection: "row", alignItems: "center", gap: 16 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: "800" }}>{tr('An unsaved note was kept.')}</Text>
+                <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 13, fontWeight: "500", marginTop: 2 }}>{stripAllMarkdown(waitingDraft.fields.title.trim() || waitingDraft.fields.content.trim()).split("\n")[0]}</Text>
+              </View>
+              <TouchableOpacity onPress={() => discardDraft(waitingDraft)} hitSlop={10}><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "800" }}>{tr('Discard')}</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => openEditor(noteOf(waitingDraft), waitingDraft)} hitSlop={10}><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: "900" }}>{tr('Open')}</Text></TouchableOpacity>
+            </View>
           )}
 
           <View style={{ flex: 1 }}>
@@ -1087,7 +1094,7 @@ export default function NotesScreen() {
 
           {editor && (
             <NoteEditor
-              key={editor.key} visible={editor.open} note={editor.note}
+              key={editor.key} visible={editor.open} note={editor.note} draft={editor.draft}
               group={activeFilter.startsWith("$SYS_") ? "" : activeFilter} locked={activeFilter === "$SYS_LOCKED"}
               theme={theme} calSystem={calendarType} onClosed={closeEditor}
             />
@@ -1162,16 +1169,13 @@ export default function NotesScreen() {
           </Modal>
 
           {/* MOOD-DOOR DIARY COMPOSER — the new-entry + edit surface for the diary. */}
-          <MoodDiaryComposer
-            visible={!!moodComposer}
-            initial={composerInitial}
-            isDark={isDarkMode}
-            moods={MOOD_OPTIONS}
-            recentMoods={recentDiaryMoods}
-            dateLabel={formatDisplayDate(moodComposer?.initial ? entryDateOf(moodComposer.initial) : Date.now(), calendarType, false)}
-            onClose={() => setMoodComposer(null)}
-            onSubmit={persistDiaryEntry}
-          />
+          {moodComposer && (
+            <MoodDiaryComposer
+              key={moodComposer.key} visible={moodComposer.open} note={moodComposer.note}
+              isDark={isDarkMode} calSystem={calendarType} recentMoods={recentDiaryMoods}
+              onClosed={() => setMoodComposer((prev) => prev && { ...prev, open: false })}
+            />
+          )}
 
           {/* DIARY SETTINGS SHEET — diary-only preferences. Currently houses
               the biometric lock toggle. Anything else diary-specific (export,

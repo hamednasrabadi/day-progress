@@ -20,6 +20,7 @@ const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { g2j, j2g, shamsiMonthLength } = await load('lib/shamsi.ts');
 const { compareEntries, daysAgo, daysSince, entryDateOf, entryTime, pickEntryDate, toYmd } = await load('lib/diaryDate.ts');
 const { mediaUris, unusedMedia } = await load('lib/noteMedia.ts');
+const { dropAllDrafts, dropDraft, keepDraft, readDrafts } = await load('lib/noteDraft.ts');
 const { buildNote, emptyFields, fieldsOf } = await load('lib/noteFields.ts');
 const { changeEnd, record, redo, startHistory, typingGroup, undo } = await load('lib/editorHistory.ts');
 const { lineDirectionText, stripAllMarkdown } = await load('lib/notesRichText.ts');
@@ -155,6 +156,7 @@ check('new note', [fresh.title, fresh.content, fresh.group, fresh.isSealed, fres
 check('an empty page makes no note', buildNote(undefined, page, { ...emptyFields('#fff', 'work'), content: ' \n ' }, null, now), null);
 check('emptying a note keeps the old one', buildNote(fresh, page, emptyFields('#fff'), null, now), null);
 check('no change, no save', buildNote(fresh, page, fieldsOf(fresh), null, now), null);
+check('key order is not a change', buildNote(fresh, page, Object.fromEntries(Object.entries(fieldsOf(fresh)).reverse()), null, now), null);
 check('a photo alone is a note', buildNote(undefined, page, { ...emptyFields('#fff'), imageUris: ['/a.jpg'] }, null, now)?.imageUris, ['/a.jpg']);
 check('locked from the start', buildNote(undefined, { ...page, locked: true }, typed, null, now).isLocked, true);
 const kept = buildNote({ ...fresh, isPinned: true, history: [{ content: 'x', savedAt: 1 }], createdAt: 5 }, page, { ...typed, content: 'new' }, null, now);
@@ -166,5 +168,22 @@ const opened = buildNote({ ...sealed, isSealed: false, unlockOnChallengeId: 'c1'
 check('editing an opened capsule leaves no lock behind', [opened.isSealed, opened.unlockDate, opened.unlockDateStr, opened.unlockOnChallengeId], [false, undefined, undefined, undefined]);
 const entry = buildNote(undefined, { ...page, diary: true }, { ...typed, mood: 'sun' }, null, now);
 check('diary entry', [entry.kind, entry.mood, entry.entryDate], ['diary', 'sun', now]);
+
+// ─── Drafts ───
+const memory = (seed = {}) => {
+  const map = new Map(Object.entries(seed));
+  return { map, getAllKeys: () => [...map.keys()], getString: (k) => map.get(k), set: (k, v) => map.set(k, v), remove: (k) => map.delete(k) };
+};
+const disk = memory({ 'titan-app-storage-v28': '{}', 'dawn-note-draft:bad': '{"target":', 'dawn-note-draft:odd': '{"target":{"id":"odd"},"fields":{}}' });
+const draftOf = (id, savedAt) => ({ target: { ...page, id }, fields: { ...typed, title: id }, savedAt });
+keepDraft(disk, draftOf('a', 1));
+keepDraft(disk, draftOf('b', 3));
+keepDraft(disk, draftOf('a', 2));
+check('drafts come back, newest first', readDrafts(disk), [draftOf('b', 3), draftOf('a', 2)]);
+check('unreadable drafts are gone, the app data is not touched', disk.getAllKeys().sort(), ['dawn-note-draft:a', 'dawn-note-draft:b', 'titan-app-storage-v28']);
+dropDraft(disk, 'b');
+check('dropped', readDrafts(disk).map((d) => d.target.id), ['a']);
+dropAllDrafts(disk);
+check('start fresh', disk.getAllKeys(), ['titan-app-storage-v28']);
 
 process.exit(failures.length ? 1 : 0);

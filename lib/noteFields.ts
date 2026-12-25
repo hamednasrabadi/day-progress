@@ -42,7 +42,10 @@ function clean(fields: NoteFields): NoteFields {
 }
 
 export function sameFields(a: NoteFields, b: NoteFields): boolean {
-  return JSON.stringify(clean(a)) === JSON.stringify(clean(b));
+  const x = clean(a);
+  const y = clean(b);
+  // Field by field: the two are built in different places, so their key order differs.
+  return (Object.keys(x) as (keyof NoteFields)[]).every((key) => JSON.stringify(x[key]) === JSON.stringify(y[key]));
 }
 
 /** Nothing written and nothing attached: not worth a note. */

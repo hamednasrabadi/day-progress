@@ -52,6 +52,8 @@ export function SettingsSheet({
   const setStreakRemindersEnabled = useAppStore(s => s.setStreakRemindersEnabled);
   const soundEnabled              = useAppStore(s => s.soundEnabled);
   const setSoundEnabled           = useAppStore(s => s.setSoundEnabled);
+  const noteAutoSave              = useAppStore(s => s.noteAutoSave);
+  const setNoteAutoSave           = useAppStore(s => s.setNoteAutoSave);
 
   const daysSinceInstall = useDaysSinceInstall();
   // Whether anything is still locked. The depth-map row hides once there's nothing
@@ -220,6 +222,24 @@ export function SettingsSheet({
                   <TouchableOpacity
                     key={opt.label}
                     onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSoundEnabled(opt.on); if (opt.on) playSfx('check'); }}
+                    style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
+                  >
+                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* AUTO-SAVE — what leaving the note editor does. */}
+            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('AUTO-SAVE NOTES')}</Text>
+            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('Leaving a note saves it. When off, the app asks first. The diary is always saved.')}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
+              {([{ on: true, label: tr('On') }, { on: false, label: tr('Off') }] as const).map(opt => {
+                const active = noteAutoSave === opt.on;
+                return (
+                  <TouchableOpacity
+                    key={opt.label}
+                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNoteAutoSave(opt.on); }}
                     style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
                   >
                     <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>

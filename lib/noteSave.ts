@@ -3,9 +3,10 @@
  * unlock counters, the capsule's notification, and files nobody needs any more.
  */
 import * as Notifications from 'expo-notifications';
-import { useAppStore } from '../store/useAppStore';
+import { storage, useAppStore } from '../store/useAppStore';
 import { tr } from './i18n';
 import { CAPSULE_CHANNEL_ID } from './notifChannels';
+import { dropDraft, readDrafts, type NoteDraft } from './noteDraft';
 import { buildNote, type NoteFields, type NoteTarget } from './noteFields';
 
 const capsuleNotification = (noteId: string) => `capsule-unlock-${noteId}`;
@@ -39,4 +40,18 @@ export function saveNote(target: NoteTarget, fields: NoteFields, sealUntil: numb
     if (target.diary) store.incrementDiaryEntriesCreated();
   }
   if (sealUntil !== null) scheduleCapsule(note.id, sealUntil);
+}
+
+/**
+ * Drafts the app was closed on. They are saved like a normal exit; notes drafts wait
+ * for an answer instead when auto-save is off. Returns the ones that wait.
+ */
+export function recoverDrafts(): NoteDraft[] {
+  const waiting: NoteDraft[] = [];
+  for (const draft of readDrafts(storage)) {
+    if (!draft.target.diary && !useAppStore.getState().noteAutoSave) { waiting.push(draft); continue; }
+    saveNote(draft.target, draft.fields);
+    dropDraft(storage, draft.target.id);
+  }
+  return waiting;
 }
