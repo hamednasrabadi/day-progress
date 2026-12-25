@@ -209,6 +209,21 @@ check('a deleted one leaves the chain', places().split(' ')[3], '2/2');
 actions.saveChain(['d'], 'ch');
 check('one task is no chain', [places(), store().tasks.some((t) => t.chainId)], ['- - - -', false]);
 
+// How a chain of four shows: the one whose turn it is in full, those after it faint.
+const four = (extra = {}) => [1, 2, 3, 4].map((n) => task(`${n}`, { chainId: 'q', chainPos: n - 1, lastTouchedAt: local(TODAY), deadlineDate: day(3), ...extra }));
+const finish = (list, ...ids) => list.map((t) => ids.includes(t.id) ? rules.finishTask(t, local(TODAY)).task : t);
+const looks = (list, open) => feedOf(list, open).rows.filter((r) => r.type === 'task').map((r) => `${r.id}${r.isFaint ? ' faint' : r.isExp ? ' open' : r.isSeed ? ' seed' : ''}`);
+check('only the first open one shows in full', looks(four()), ['1', '2 faint', '3 faint', '4 faint']);
+check('done, the next one shows in full', looks(finish(four(), '1')), ['2', '3 faint', '4 faint', '1']);
+check('done out of turn, the first still leads', looks(finish(four(), '2')), ['1', '3 faint', '4 faint', '2']);
+check('un-ticked, the next one waits again', looks(finish(four(), '1').map((t) => t.id === '1' ? rules.reopenTask(t) : t)), ['1', '2 faint', '3 faint', '4 faint']);
+check('a tap opens a faint one', looks(four(), { expandedId: '3' }), ['1', '2 faint', '3 open', '4 faint']);
+check('the last one is never faint', looks(finish(four(), '1', '2', '3')).slice(0, 1), ['4']);
+check('the same in a folder', looks(four({ projectId: 'f' }), { projects: [{ id: 'f', name: 'F', color: '#fff', createdAt: at9, lastTouchedAt: at9 }], expandedProjectId: 'f' }), ['p_f_1', 'p_f_2 faint', 'p_f_3 faint', 'p_f_4 faint']);
+const old = four({ lastTouchedAt: local(day(-40)), deadlineDate: '' });
+check('an old chain asks once, for the one whose turn it is', looks(old), ['1 seed', '2 faint', '3 faint', '4 faint']);
+check('its turn just came: not a seed', looks(finish(old, '1')), ['2', '3 faint', '4 faint', '1']);
+
 // ─── Separators ───
 const folder = { id: 'f', name: 'F', color: '#fff', createdAt: at9, lastTouchedAt: at9 };
 useAppStore.setState({ projects: [folder], tasks: ['a', 'b', 'c'].map((id, i) => task(id, { projectId: 'f', createdAt: 10 - i, lastTouchedAt: at9 })) });

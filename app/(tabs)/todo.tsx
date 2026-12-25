@@ -238,6 +238,7 @@ export default function TodoScreen() {
         inToday={item.inToday}
         chain={item.chain}
         isExp={item.isExp}
+        isFaint={item.isFaint}
         isSeed={item.isSeed}
         inFolder={!!item.folder}
         theme={theme}

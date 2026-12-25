@@ -1,6 +1,7 @@
 /**
  * One task on the list: tap to open, hold to edit, the circle ticks it. Swiping right
  * adds it to Today or takes it out, swiping left offers Archive and Trash. Dates and lateness are worked out by the list.
+ * One that waits for its turn in a chain is faint, only a title and a circle, until its turn comes or a tap opens it.
  */
 import React, { useMemo, useRef } from 'react';
 import { Animated as RNAnimated, TouchableOpacity, View } from 'react-native';
@@ -22,6 +23,7 @@ export type TaskCardProps = {
   inToday: boolean;
   chain?: ChainPlace;
   isExp: boolean;
+  isFaint: boolean;
   isSeed: boolean;
   inFolder: boolean;
   theme: Theme;
@@ -81,7 +83,7 @@ const detailLine = (t: Task, calSystem: CalendarSystem, projectName?: string, wa
 ].filter(Boolean).join(DOT);
 
 export const TaskCard = React.memo(function TaskCard({
-  task, urgency, late, inToday, chain, isExp, isSeed, inFolder, theme, calSystem, activeProjects,
+  task, urgency, late, inToday, chain, isExp, isFaint, isSeed, inFolder, theme, calSystem, activeProjects,
   onCheck, onSubCheck, onAddStep, onToday, onChain, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
 }: TaskCardProps) {
   const isUrgent = isPressing(urgency);
@@ -111,7 +113,7 @@ export const TaskCard = React.memo(function TaskCard({
   const isPromisePending = !!task.promised && !isBroken && !isKept;
   const promiseStripeWidth = (task.promised || isBroken || isKept) ? 5 : 3;
 
-  if (isSeed && !isExp && !task.completed) {
+  if (isSeed && !isExp && !isFaint && !task.completed) {
     const daysAgo = Math.floor((Date.now() - (task.lastTouchedAt || task.createdAt)) / 86400000);
     return (
       <View style={{ marginBottom: 16, borderWidth: 1, borderLeftWidth: 4, borderColor: theme.border, borderLeftColor: '#10B981', borderRadius: 16, overflow: 'hidden', backgroundColor: theme.surface }}>
@@ -146,7 +148,7 @@ export const TaskCard = React.memo(function TaskCard({
         animationOptions={{ speed: 24, bounciness: 0 }}
         onSwipeableOpen={(side) => { if (side === 'left') { swipe.current?.close(); onToday(task.id); } }}
       >
-        <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: promiseStripeWidth, borderColor: theme.border, borderLeftColor: isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: task.completed ? 0.65 : chain?.waitsFor && !isExp ? 0.55 : 1 }}>
+        <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: isFaint ? 1 : promiseStripeWidth, borderColor: theme.border, borderLeftColor: isFaint ? theme.border : isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: task.completed ? 0.65 : isFaint ? 0.55 : 1 }}>
           <TouchableOpacity
             activeOpacity={0.85}
             onLongPress={() => onEdit(task)}
@@ -155,9 +157,9 @@ export const TaskCard = React.memo(function TaskCard({
             // Swipes can't be reached with a screen reader; these are the same things.
             accessibilityActions={[{ name: 'today', label: inToday ? tr('Not today') : tr('Add to today') }, { name: 'archive', label: tr('Archive') }, { name: 'trash', label: tr('Trash') }]}
             onAccessibilityAction={({ nativeEvent }) => (nativeEvent.actionName === 'today' ? onToday(task.id) : nativeEvent.actionName === 'archive' ? onArchive(task) : onTrash(task))}
-            style={{ flexDirection: 'row', alignItems: 'center', padding: 18 }}>
-            <TouchableOpacity onPress={() => onCheck(task.id)} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ marginRight: 16 }}>
-              {(task.subTasks || []).length > 0 ? (
+            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: isFaint ? 12 : 18, paddingStart: isFaint ? 20 : 18, paddingEnd: 18 }}>
+            <TouchableOpacity onPress={() => onCheck(task.id)} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ width: 26, alignItems: 'center', marginRight: 16 }}>
+              {isFaint ? <Feather name="circle" size={20} color={theme.textSub} /> : (task.subTasks || []).length > 0 ? (
                 <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: isDead ? deadColor : task.color, overflow: 'hidden', justifyContent: 'flex-end' }}>
                   <View style={{ height: `${task.progress}%`, backgroundColor: isDead ? deadColor : task.color, width: '100%' }} />
                 </View>
@@ -167,9 +169,9 @@ export const TaskCard = React.memo(function TaskCard({
             </TouchableOpacity>
 
             <View style={{ flex: 1 }}>
-              <Text style={[{ color: isDead ? theme.textSub : theme.textMain, fontSize: 17, fontWeight: isDead ? '600' : '800', marginBottom: 6, textDecorationLine: task.completed ? 'line-through' : 'none' }, rtlTextStyle(task.text)]} numberOfLines={isExp ? undefined : 2}>{task.text}</Text>
+              <Text style={[{ color: isDead && !isFaint ? theme.textSub : theme.textMain, fontSize: isFaint ? 15 : 17, fontWeight: isDead || isFaint ? '600' : '800', marginBottom: isFaint ? 0 : 6, textDecorationLine: task.completed ? 'line-through' : 'none' }, rtlTextStyle(task.text)]} numberOfLines={isExp ? undefined : 2}>{task.text}</Text>
 
-              {isDead ? (
+              {isFaint ? null : isDead ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(theme.danger, 0.1) }}>
                     <Feather name="clock" size={10} color={theme.danger} />
@@ -271,6 +273,7 @@ export const TaskCard = React.memo(function TaskCard({
     prev.inToday === next.inToday &&
     prev.chain?.pos === next.chain?.pos && prev.chain?.total === next.chain?.total && prev.chain?.waitsFor === next.chain?.waitsFor &&
     prev.isExp === next.isExp &&
+    prev.isFaint === next.isFaint &&
     prev.isSeed === next.isSeed &&
     prev.inFolder === next.inFolder &&
     prev.theme === next.theme &&

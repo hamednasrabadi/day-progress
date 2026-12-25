@@ -4,7 +4,7 @@
  */
 import type { Project, ProjectSection, PromiseStats, Task, UrgencyLevel } from '../store/useAppStore';
 import { getFormatDateStr } from './days';
-import { chainPlaces, getUrgency, isInToday, isLive, isScheduled, orderTasks, sortTasks, type ChainPlace } from './taskRules';
+import { chainMembers, chainPlaces, getUrgency, isInToday, isLive, isScheduled, orderTasks, sortTasks, type ChainPlace } from './taskRules';
 
 const DAY = 86400000;
 /** Untouched this long, a task becomes a "seed": do it or let it go. */
@@ -18,6 +18,8 @@ export type TaskRow = {
   /** Set on finished Inbox tasks: the order they leave in when swept. */
   sweepIndex?: number;
   inToday: boolean; isExp: boolean; isSeed: boolean;
+  /** Waiting for its turn in a chain, and not opened: only its title and circle show. */
+  isFaint: boolean;
 };
 /** Set on the rows of the open folder, which share one panel under its header. */
 type InFolder = { folder?: { color: string; isFirst: boolean; isLast: boolean } };
@@ -65,7 +67,9 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   const visible = live.filter(t => !scheduled.includes(t));
   const todayTasks = orderTasks(visible.filter(t => isInToday(t, today)), 'todayRank', now);
   const inToday = new Set(todayTasks.map(t => t.id));
-  const isSeedTask = (t: Task) => !t.projectId && !inToday.has(t.id) && now - (t.lastTouchedAt || t.createdAt) >= SEED_TASK_DAYS * DAY;
+  // A chain is touched as one: waiting its turn is not neglect, and the next one doesn't come up as a seed.
+  const touchedAt = (t: Task) => Math.max(...(t.chainId ? [t, ...chainMembers(tasks, t.chainId)] : [t]).map(x => Math.max(x.lastTouchedAt || x.createdAt, x.completedAt ?? 0)));
+  const isSeedTask = (t: Task) => !t.projectId && !inToday.has(t.id) && now - touchedAt(t) >= SEED_TASK_DAYS * DAY;
   const inbox = visible.filter(t => !t.projectId && !t.completed && !inToday.has(t.id));
   const inboxOrder = orderTasks(inbox.filter(t => !isSeedTask(t)), 'rank', now);
   const activeInbox = [...inbox.filter(isSeedTask), ...inboxOrder];
@@ -86,10 +90,14 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   const chains = chainPlaces(tasks);
   const projectOrder = new Map<string, Task[]>();
   const rows: FeedRow[] = [];
-  const addTask = (task: Task, extra: Partial<TaskRow> = {}) => rows.push({
-    type: 'task', id: task.id, task, urgency: getUrgency(task, now), chain: chains.get(task.id), inToday: inToday.has(task.id), isExp: !task.completed && expandedId === task.id,
-    isSeed: false, ...extra,
-  });
+  const addTask = (task: Task, extra: Partial<TaskRow> = {}) => {
+    const chain = chains.get(task.id);
+    const isExp = !task.completed && expandedId === task.id;
+    rows.push({
+      type: 'task', id: task.id, task, urgency: getUrgency(task, now), chain, inToday: inToday.has(task.id), isExp,
+      isFaint: !!chain?.waitsFor && !isExp, isSeed: false, ...extra,
+    });
+  };
 
   // The month's promises, once there is something to tell.
   const thisMonth = promiseStats.monthKey === today.slice(0, 7);
