@@ -54,6 +54,37 @@ export function sortTasks(tasks: Task[], now: number = Date.now()): Task[] {
     Number(a.completed) - Number(b.completed) || score.get(b.id)! - score.get(a.id)! || b.createdAt - a.createdAt);
 }
 
+/**
+ * A list in the order it was dragged into; what came later goes to the end. Until the
+ * first drag it is sorted by urgency, with the tasks of a chain kept together.
+ */
+export function orderTasks(tasks: Task[], place: 'rank' | 'todayRank', now: number): Task[] {
+  const placed = tasks.filter(t => t[place] !== undefined).sort((a, b) => a[place]! - b[place]!);
+  const rest = sortTasks(tasks.filter(t => t[place] === undefined), now);
+  const together = new Set(rest.flatMap(t => t.chainId ? rest.filter(x => x.chainId === t.chainId).sort(byChain) : [t]));
+  return [...placed, ...together];
+}
+export const isDragged = (tasks: Task[], place: 'rank' | 'todayRank') => tasks.some(t => t[place] !== undefined);
+
+const byChain = (a: Task, b: Task) => (a.chainPos ?? 0) - (b.chainPos ?? 0);
+
+export type ChainPlace = { pos: number; total: number; waitsFor?: string };
+
+/** The tasks of a chain, in order. A deleted one leaves it; an archived one counts only if it was done. */
+export const chainMembers = (tasks: Task[], chainId: string) =>
+  tasks.filter(t => t.chainId === chainId && t.status !== 'trash' && (t.status !== 'archived' || t.completed)).sort(byChain);
+
+/** Each chained task's place, and the one it waits for: the first before it that is still open. */
+export function chainPlaces(tasks: Task[]): Map<string, ChainPlace> {
+  const places = new Map<string, ChainPlace>();
+  for (const id of new Set(tasks.map(t => t.chainId))) {
+    const members = id ? chainMembers(tasks, id) : [];
+    if (members.length < 2) continue;
+    members.forEach((t, i) => places.set(t.id, { pos: i + 1, total: members.length, waitsFor: t.completed ? undefined : members.slice(0, i).find(m => !m.completed)?.text }));
+  }
+  return places;
+}
+
 /** A promise whose deadline passed with no answer yet: kept, broken or done. */
 export function promiseDeadlinePassed(t: Task, now: number): boolean {
   if (!t.promised || t.completed || t.promiseBrokenAt || t.promiseKeptAt) return false;
@@ -72,7 +103,7 @@ export function isInToday(t: Task, today: string): boolean {
   return !!t.inToday || [t.startDate, t.deadlineDate].some(day => !!day && day <= today && (!t.todayOut || day > t.todayOut));
 }
 export const addedToToday = (): Partial<Task> => ({ inToday: true, todayOut: undefined });
-export const takenOutOfToday = (today: string): Partial<Task> => ({ inToday: undefined, todayOut: today });
+export const takenOutOfToday = (today: string): Partial<Task> => ({ inToday: undefined, todayOut: today, todayRank: undefined });
 
 /** Waiting for a start date still ahead, unless it was put in Today anyway. */
 export const isScheduled = (t: Task, today: string) => !t.completed && !!t.startDate && t.startDate > today && !t.inToday;
@@ -97,7 +128,7 @@ export function finishTask(t: Task, now: number): FinishedTask {
       keptPromise: false,
       task: {
         ...t, completed: false, completedAt: undefined, status: undefined, startDate: next, deadlineDate: next, lastTouchedAt: now,
-        inToday: undefined, todayOut: undefined,
+        inToday: undefined, todayOut: undefined, todayRank: undefined,
         subTasks: (t.subTasks || []).map(s => ({ ...s, completed: false })), progress: 0,
       },
     };

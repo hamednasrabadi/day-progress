@@ -1,5 +1,5 @@
 /**
- * Drag to reorder, for habits and intents. A sheet of its own, because on the cards a
+ * Drag to reorder, for habits, intents and tasks. A sheet of its own, because on the cards a
  * hold already completes and a swipe archives: here nothing else competes for the
  * finger. The handle lifts a row at once; the rest of the row after a short hold, so
  * the list still scrolls. Each drop is saved.
@@ -20,6 +20,8 @@ import { hexToRgba, type Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
 
 export type ReorderItem = { id: string; label: string; icon?: keyof typeof Feather.glyphMap; color?: string };
+/** A second button beside Done, for going back to the automatic order. */
+export type ReorderReset = { label: string; onPress: () => void };
 
 const ROW = 58;
 /** The list runs to the sheet's edges, so a lifted row's edges and shadow aren't cut off. */
@@ -108,8 +110,8 @@ function Row({ item, index, theme, order, drag, scroll, onLift, onDrop, onStep }
   );
 }
 
-export function ReorderSheet({ title, items, theme, onReorder, onClose }: {
-  title: string; items: ReorderItem[]; theme: Theme; onReorder: (ids: string[]) => void; onClose: () => void;
+export function ReorderSheet({ title, items, theme, reset, onReorder, onClose }: {
+  title: string; items: ReorderItem[]; theme: Theme; reset?: ReorderReset; onReorder: (ids: string[]) => void; onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const windowHeight = useWindowDimensions().height;
@@ -170,6 +172,12 @@ export function ReorderSheet({ title, items, theme, onReorder, onClose }: {
               <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Done')}</Text>
             </TouchableOpacity>
           </View>
+          {reset ? (
+            <TouchableOpacity onPress={reset.onPress} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', marginBottom: 12 }}>
+              <Feather name="rotate-ccw" size={12} color={theme.textSub} />
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{reset.label}</Text>
+            </TouchableOpacity>
+          ) : null}
           <Animated.ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{ height, flexGrow: 0, marginHorizontal: -SIDE }} contentContainerStyle={{ height: rows.length * ROW }}>
             {rows.map((item, index) => (
               <Row key={item.id} item={item} index={index} theme={theme} order={order} drag={drag} scroll={scroll} onLift={lift} onDrop={drop} onStep={stepBy} />

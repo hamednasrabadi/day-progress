@@ -16,8 +16,10 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
+import { ChainSheet } from '../../components/tasks/ChainSheet';
 import { DeleteProjectModal } from '../../components/tasks/DeleteProjectModal';
 import { FeedRowView, type FeedActions } from '../../components/tasks/FeedRowView';
+import { OrderSheet, type OrderRequest } from '../../components/tasks/OrderSheet';
 import { ProjectEditorSheet, type ProjectEditorHandle } from '../../components/tasks/ProjectEditorSheet';
 import { ProjectSheet, type ProjectSheetHandle } from '../../components/tasks/ProjectSheet';
 import { QuickAddBar } from '../../components/tasks/QuickAddBar';
@@ -97,6 +99,8 @@ export default function TodoScreen() {
   const [scheduledOpen, setScheduledOpen] = useState(false);
   const [editor, setEditor] = useState<EditorRequest>({ opened: 0, visible: false });
   const [pickingForToday, setPickingForToday] = useState(false);
+  const [ordering, setOrdering] = useState<OrderRequest | null>(null);
+  const [chaining, setChaining] = useState<Task | null>(null);
   const [restTarget, setRestTarget] = useState<Task | null>(null);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [adhdVisible, setAdhdVisible] = useState(false);
@@ -111,12 +115,12 @@ export default function TodoScreen() {
     [tasks, projects, promiseStats, now, expandedId, expandedProjectId, scheduledOpen]);
   const { today, activeProjects } = feed;
 
-  // The ten most pressing tasks, then today's unfinished habits.
+  // The ten most pressing tasks that wait for nothing, then today's unfinished habits.
   const adhdPool = useMemo((): AdhdItem[] => [
-    ...feed.open.slice(0, 10).map(t => ({ kind: 'task' as const, id: t.id, title: t.text, color: t.color })),
+    ...feed.open.filter(t => !feed.chains.get(t.id)?.waitsFor).slice(0, 10).map(t => ({ kind: 'task' as const, id: t.id, title: t.text, color: t.color })),
     ...habits.filter(h => h.status === 'active' && isHabitScheduledOn(h, today) && completionsOn(h, today) < h.targetCount)
       .map(h => ({ kind: 'habit' as const, id: h.id, title: h.title, color: h.color })),
-  ], [feed.open, habits, today]);
+  ], [feed.open, feed.chains, habits, today]);
 
   // ── Each time the tab opens ──
   useFocusEffect(useCallback(() => {
@@ -168,7 +172,18 @@ export default function TodoScreen() {
     setExpandedProjectId(null);
   }, []);
 
+  // Read when the button is pressed, so the buttons don't change with every task.
+  const latestFeed = useRef(feed);
+  useEffect(() => { latestFeed.current = feed; }, [feed]);
+  const openOrder = useCallback((list: Parameters<FeedActions['reorder']>[0]) => {
+    const { todayTasks, inboxOrder, projectOrder } = latestFeed.current;
+    if (list === 'today') setOrdering({ title: tr('Today'), tasks: todayTasks, place: 'todayRank' });
+    else if (list === 'inbox') setOrdering({ title: tr('Inbox'), tasks: inboxOrder, place: 'rank' });
+    else setOrdering({ title: useAppStore.getState().projects.find(p => p.id === list.projectId)?.name ?? '', tasks: projectOrder.get(list.projectId) ?? [], place: 'rank' });
+  }, []);
+
   const actions = useMemo((): FeedActions => ({
+    reorder: openOrder,
     addTask: (projectId) => openEditor(undefined, projectId),
     pickForToday: () => setPickingForToday(true),
     sweep: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); sweepDone(); },
@@ -179,7 +194,7 @@ export default function TodoScreen() {
     archiveProject: putAwayProject,
     reclaimProject: (id) => { reclaimProject(id); reclaimed(); },
     deleteProject: setDeletingProjectId,
-  }), [openEditor, putAwayProject]);
+  }), [openEditor, openOrder, putAwayProject]);
 
   const renderItem = useCallback(({ item }: { item: FeedRow }) => item.type !== 'task'
     ? <FeedRowView item={item} now={now} theme={theme} calSystem={calendarType} actions={actions} />
@@ -189,6 +204,7 @@ export default function TodoScreen() {
         urgency={item.urgency}
         late={lateText(item.task, now)}
         inToday={item.inToday}
+        chain={item.chain}
         isExp={item.isExp}
         isSeed={item.isSeed}
         isFirstInFolder={item.isFirstInFolder}
@@ -200,6 +216,7 @@ export default function TodoScreen() {
         onSubCheck={checkSubTask}
         onAddStep={addStepTo}
         onToday={moveToday}
+        onChain={setChaining}
         onTrash={trash}
         onArchive={archive}
         onEdit={editTask}
@@ -268,6 +285,8 @@ export default function TodoScreen() {
             visible={pickingForToday} tasks={feed.candidates} projects={activeProjects} now={now} theme={theme} onClose={() => setPickingForToday(false)}
             onPick={(id) => { moveToday(id); setPickingForToday(false); }}
           />
+          {ordering ? <OrderSheet {...ordering} theme={theme} onClose={() => setOrdering(null)} /> : null}
+          {chaining ? <ChainSheet task={chaining} projects={activeProjects} theme={theme} onClose={() => setChaining(null)} /> : null}
           <RestSheet
             task={restTarget} theme={theme} onClose={() => setRestTarget(null)}
             onRest={(id, until) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); restTask(id, until); setRestTarget(null); }}

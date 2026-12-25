@@ -40,7 +40,9 @@ export function saveTask(id: string, fields: Partial<Task>) {
   // Counted when the promise is made, not on every save. Taking it back clears its marks.
   if (fields.promised && !before?.promised) store().recordPromiseMade();
   changeTask(id, {
-    ...fields, ...(before ? afterDateChange(before, fields, getFormatDateStr()) : {}), ...(fields.promised ? {} : { promiseBrokenAt: null, promiseKeptAt: undefined }),
+    ...fields, ...(before ? afterDateChange(before, fields, getFormatDateStr()) : {}),
+    // Its old place means nothing in another folder.
+    ...(before && before.projectId !== fields.projectId ? { rank: undefined } : {}), ...(fields.promised ? {} : { promiseBrokenAt: null, promiseKeptAt: undefined }),
     hasProgress: !!fields.subTasks?.length, progress: progressOf(fields.subTasks), lastTouchedAt: Date.now(),
   });
 }
@@ -69,6 +71,18 @@ export function wakeRestingTasks(today: string) {
   if (store().tasks.some(isDue)) changeTasks(isDue, { status: undefined, nextWakeDate: undefined });
 }
 
+/** Saves a dragged order. `ids` is the whole list, top to bottom. */
+export const placeTasks = (ids: string[], place: 'rank' | 'todayRank') => changeTasks(t => ids.includes(t.id), t => ({ [place]: ids.indexOf(t.id) }));
+/** Back to sorting by urgency. */
+export const unplaceTasks = (ids: string[], place: 'rank' | 'todayRank') => changeTasks(t => ids.includes(t.id), { [place]: undefined });
+
+/** Links tasks in this order, in place of `chainId`'s old links. Fewer than two is no chain. */
+export function saveChain(ids: string[], chainId = `c_${Date.now()}`) {
+  const linked = ids.length > 1 ? ids : [];
+  changeTasks(t => t.chainId === chainId || linked.includes(t.id), t => linked.includes(t.id)
+    ? { chainId, chainPos: linked.indexOf(t.id), lastTouchedAt: Date.now() } : { chainId: undefined, chainPos: undefined });
+}
+
 /** "I didn't do it": the mark stays on the task for good. */
 export function breakPromise(id: string) {
   changeTask(id, { promiseBrokenAt: Date.now() });
@@ -92,7 +106,7 @@ export function archiveProject(id: string) {
 
 /** Deletes a project. Its tasks go to the Inbox, or to the trash with it. */
 export function removeProject(id: string, withTasks: boolean) {
-  changeTasks(t => t.projectId === id, withTasks ? { status: 'trash', projectId: undefined, lastTouchedAt: Date.now() } : { projectId: undefined });
+  changeTasks(t => t.projectId === id, withTasks ? { status: 'trash', projectId: undefined, rank: undefined, lastTouchedAt: Date.now() } : { projectId: undefined, rank: undefined });
   store().deleteProject(id);
 }
 

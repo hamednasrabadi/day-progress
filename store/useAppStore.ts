@@ -143,6 +143,12 @@ export type Task = {
   // ── Today ── see isInToday in lib/taskRules.ts.
   inToday?: boolean;    // put there by hand; stays until done or taken out
   todayOut?: string;    // YYYY-MM-DD it was last taken out
+  // Places given by dragging. Without one, a list is sorted by urgency.
+  rank?: number;        // in its folder, or in the Inbox
+  todayRank?: number;   // in Today
+  // Tasks meant to be done one after another; see chainPlaces in lib/taskRules.ts.
+  chainId?: string;
+  chainPos?: number;
 };
 
 // ─── PROMISE STATS ───

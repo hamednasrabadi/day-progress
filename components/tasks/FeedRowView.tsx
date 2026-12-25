@@ -7,10 +7,13 @@ import { num, tr } from '../../lib/i18n';
 import type { FeedRow } from '../../lib/taskFeed';
 import { Text } from '../../lib/typography';
 import type { CalendarSystem, UrgencyLevel } from '../../store/useAppStore';
+import { ReorderButton } from '../ReorderSheet';
 import { formatDisplayDate, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
 
 export type FeedActions = {
   addTask: (projectId?: string) => void;
+  /** Opens the drag list for Today, the Inbox, or a folder by its id. */
+  reorder: (list: 'today' | 'inbox' | { projectId: string }) => void;
   pickForToday: () => void;
   sweep: () => void;
   toggleScheduled: () => void;
@@ -129,6 +132,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
             <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{tr('SWEEP {sweepCount}', { sweepCount: item.sweepCount })}</Text>
           </TouchableOpacity>
         ) : null}
+        {item.count > 1 ? <ReorderButton theme={theme} onPress={() => actions.reorder('today')} /> : null}
         {item.canPick && item.count > 0 ? (
           <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.pickForToday(); }} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Add to today')} style={{ padding: 4 }}>
             <Feather name="plus" size={18} color={theme.textSub} />
@@ -169,7 +173,10 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
   );
   if (item.type === 'inbox_header') return (
     <View style={{ marginTop: 14, marginBottom: 14 }}>
-      <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('INBOX · {count}', { count: item.count })}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginLeft: 4, marginBottom: 6 }}>
+        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8 }}>{tr('INBOX · {count}', { count: item.count })}</Text>
+        {item.canReorder ? <ReorderButton theme={theme} onPress={() => actions.reorder('inbox')} /> : null}
+      </View>
       <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
     </View>
   );
@@ -197,9 +204,13 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
   );
   if (item.type === 'project_comp_header') return <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 8, marginLeft: 20, marginTop: 12 }}>{tr('COMPLETED')}</Text>;
   if (item.type === 'project_add_btn') return (
-    <TouchableOpacity onPress={() => { actions.addTask(item.project.id); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', marginTop: 8, marginHorizontal: 16, marginBottom: 16 }}>
-      <Feather name="plus" size={16} color={theme.textSub} /><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Add Task to {name}', { name: item.project.name })}</Text>
-    </TouchableOpacity>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 8, marginHorizontal: 16, marginBottom: 16 }}>
+      <TouchableOpacity onPress={() => actions.addTask(item.project.id)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed' }}>
+        <Feather name="plus" size={16} color={theme.textSub} />
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Add Task to {name}', { name: item.project.name })}</Text>
+      </TouchableOpacity>
+      {item.canReorder ? <ReorderButton theme={theme} onPress={() => actions.reorder({ projectId: item.project.id })} /> : null}
+    </View>
   );
   if (item.type === 'project_header') return (
     <View style={{ marginBottom: item.isExp ? 0 : 16, backgroundColor: theme.bg, borderRadius: 20, borderWidth: 1, borderLeftWidth: item.isSeed ? 4 : 1, borderColor: theme.border, borderLeftColor: item.isSeed ? '#10B981' : theme.border, overflow: 'hidden' }}>

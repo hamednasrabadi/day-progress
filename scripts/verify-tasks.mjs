@@ -169,6 +169,30 @@ useAppStore.setState({ tasks: [task('s', { subTasks: [{ id: 'x', text: 'x', comp
 actions.addStep('s', 'y');
 check('a new step', [store().tasks[0].subTasks.map((x) => [x.text, x.completed]), store().tasks[0].progress], [[['x', true], ['y', false]], 50]);
 
+// ─── Order and chains ───
+const names = (list) => list.map((t) => t.id).join('');
+const abc = ['a', 'b', 'c', 'd'].map((id, i) => task(id, { createdAt: 10 - i, lastTouchedAt: local(TODAY) }));
+useAppStore.setState({ tasks: abc, projects: [] });
+check('before the first drag, by urgency', names(rules.orderTasks([...abc, task('x', { deadlineDate: day(-1) })], 'rank', at9)), 'xabcd');
+actions.placeTasks(['d', 'a', 'c', 'b'], 'rank');
+check('dragged', names(rules.orderTasks(store().tasks, 'rank', at9)), 'dacb');
+check('a new one goes to the end, however urgent', names(rules.orderTasks([...store().tasks, task('x', { deadlineDate: day(-1) })], 'rank', at9)), 'dacbx');
+check('Today has an order of its own', names(rules.orderTasks(store().tasks, 'todayRank', at9)), 'abcd');
+actions.unplaceTasks(['a', 'b', 'c', 'd'], 'rank');
+check('and back to urgency', names(rules.orderTasks(store().tasks, 'rank', at9)), 'abcd');
+actions.saveChain(['c', 'a', 'd'], 'ch');
+const places = () => ['a', 'b', 'c', 'd'].map((id) => { const p = rules.chainPlaces(store().tasks).get(id); return p ? `${p.pos}/${p.total}${p.waitsFor ? `<${p.waitsFor}` : ''}` : '-'; }).join(' ');
+check('a chain', places(), '2/3<c - 1/3 3/3<c');
+check('kept together, in its order', names(rules.orderTasks(store().tasks, 'rank', at9)), 'cadb');
+store().completeTask('c');
+check('the next one is free, numbers stay', places(), '2/3 - 1/3 3/3<a');
+actions.archiveTask('c');
+check('archived when done, it still counts', places(), '2/3 - 1/3 3/3<a');
+actions.trashTask('a');
+check('a deleted one leaves the chain', places().split(' ')[3], '2/2');
+actions.saveChain(['d'], 'ch');
+check('one task is no chain', [places(), store().tasks.some((t) => t.chainId)], ['- - - -', false]);
+
 // ─── What a session is for ───
 const { targetGroups } = await load('lib/deepWorkTargets.ts');
 const many = Array.from({ length: 60 }, (_, i) => task(`n${i}`, { text: `Old ${i}`, createdAt: i }));

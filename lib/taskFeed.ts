@@ -4,7 +4,7 @@
  */
 import type { Project, PromiseStats, Task, UrgencyLevel } from '../store/useAppStore';
 import { getFormatDateStr } from './days';
-import { getUrgency, isInToday, isLive, isScheduled, sortTasks } from './taskRules';
+import { chainPlaces, getUrgency, isInToday, isLive, isScheduled, orderTasks, sortTasks, type ChainPlace } from './taskRules';
 
 const DAY = 86400000;
 /** Untouched this long, a task becomes a "seed": do it or let it go. */
@@ -14,7 +14,7 @@ const SEED_PROJECT_DAYS = 14;
 export type SeedInfo = { isSeed: boolean; daysDormant: number };
 
 export type TaskRow = {
-  type: 'task'; id: string; task: Task; urgency: UrgencyLevel;
+  type: 'task'; id: string; task: Task; urgency: UrgencyLevel; chain?: ChainPlace;
   inToday: boolean; isExp: boolean; isSeed: boolean; isFirstInFolder: boolean; indentInFolder: boolean;
 };
 export type FeedRow =
@@ -23,13 +23,15 @@ export type FeedRow =
   | { type: 'today_empty'; id: string; canPick: boolean }
   | { type: 'empty_art'; id: string }
   | { type: 'today_header'; id: string; count: number; sweepCount: number; canPick: boolean }
-  | { type: 'projects_header' | 'inbox_header' | 'inbox_comp_header'; id: string; count: number }
+  | { type: 'projects_header' | 'inbox_comp_header'; id: string; count: number }
+  | { type: 'inbox_header'; id: string; count: number; canReorder: boolean }
   | { type: 'scheduled_header'; id: string; count: number; firstDate?: string; isOpen: boolean }
   | { type: 'project_header'; id: string; project: Project; activeCount: number; pct: number; isExp: boolean; isSeed: boolean; daysDormant: number }
   | { type: 'project_urgent_preview'; id: string; task: Task; urgency: UrgencyLevel; projectId: string; projectColor: string }
   | { type: 'project_arc_btn'; id: string; projectId: string }
   | { type: 'project_empty' | 'project_comp_header'; id: string }
-  | { type: 'project_seed_ctas' | 'project_add_btn'; id: string; project: Project };
+  | { type: 'project_seed_ctas'; id: string; project: Project }
+  | { type: 'project_add_btn'; id: string; project: Project; canReorder: boolean };
 
 const PRESSING: Partial<Record<UrgencyLevel, number>> = { overdue: 3, critical: 2, high: 1 };
 
@@ -54,11 +56,12 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   const open = live.filter(t => !t.completed);
   const scheduled = open.filter(t => isScheduled(t, today));
   const visible = live.filter(t => !scheduled.includes(t));
-  const todayTasks = visible.filter(t => isInToday(t, today));
+  const todayTasks = orderTasks(visible.filter(t => isInToday(t, today)), 'todayRank', now);
   const inToday = new Set(todayTasks.map(t => t.id));
   const isSeedTask = (t: Task) => !t.projectId && !inToday.has(t.id) && now - (t.lastTouchedAt || t.createdAt) >= SEED_TASK_DAYS * DAY;
   const inbox = visible.filter(t => !t.projectId && !t.completed && !inToday.has(t.id));
-  const activeInbox = [...inbox.filter(isSeedTask), ...inbox.filter(t => !isSeedTask(t))];
+  const inboxOrder = orderTasks(inbox.filter(t => !isSeedTask(t)), 'rank', now);
+  const activeInbox = [...inbox.filter(isSeedTask), ...inboxOrder];
   // What could still go into Today: the Inbox first, then the folders, then what is scheduled.
   const candidates = [...activeInbox, ...visible.filter(t => t.projectId && !t.completed && !inToday.has(t.id)), ...scheduled];
   const doneInbox = visible.filter(t => !t.projectId && t.completed);
@@ -73,9 +76,11 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   const active = projects.filter(p => p.status !== 'archived');
   const activeProjects = [...active.filter(isSeedProject), ...active.filter(p => !isSeedProject(p))];
 
+  const chains = chainPlaces(tasks);
+  const projectOrder = new Map<string, Task[]>();
   const rows: FeedRow[] = [];
   const addTask = (task: Task, extra: Partial<TaskRow> = {}) => rows.push({
-    type: 'task', id: task.id, task, urgency: getUrgency(task, now), inToday: inToday.has(task.id), isExp: !task.completed && expandedId === task.id,
+    type: 'task', id: task.id, task, urgency: getUrgency(task, now), chain: chains.get(task.id), inToday: inToday.has(task.id), isExp: !task.completed && expandedId === task.id,
     isSeed: false, isFirstInFolder: false, indentInFolder: false, ...extra,
   });
 
@@ -96,7 +101,8 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   for (const project of activeProjects) {
     const { id } = project;
     const own = visible.filter(t => t.projectId === id);
-    const todo = own.filter(t => !t.completed);
+    const todo = orderTasks(own.filter(t => !t.completed), 'rank', now);
+    projectOrder.set(id, todo);
     const done = own.filter(t => t.completed);
     const pct = own.length > 0 ? Math.round((done.length / own.length) * 100) : 0;
     const isExp = expandedProjectId === id;
@@ -115,11 +121,11 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
     todo.forEach((t, i) => addTask(t, { id: `p_${id}_${t.id}`, indentInFolder: true, isFirstInFolder: i === 0 }));
     if (done.length > 0) rows.push({ type: 'project_comp_header', id: `p_ch_${id}` });
     done.forEach(t => addTask(t, { id: `p_${id}_${t.id}`, indentInFolder: true }));
-    if (!isSeed) rows.push({ type: 'project_add_btn', id: `p_add_${id}`, project });
+    if (!isSeed) rows.push({ type: 'project_add_btn', id: `p_add_${id}`, project, canReorder: todo.length > 1 });
   }
 
   if (activeInbox.length > 0) {
-    if (activeProjects.length > 0 || todayTasks.length > 0) rows.push({ type: 'inbox_header', id: 'sys_inb_hdr', count: activeInbox.length });
+    if (activeProjects.length > 0 || todayTasks.length > 0) rows.push({ type: 'inbox_header', id: 'sys_inb_hdr', count: activeInbox.length, canReorder: inboxOrder.length > 1 });
     activeInbox.forEach(t => addTask(t, { isSeed: isSeedTask(t) }));
   }
   if (scheduled.length > 0) {
@@ -130,5 +136,5 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
     rows.push({ type: 'inbox_comp_header', id: 'sys_inb_comp_hdr', count: doneInbox.length });
     doneInbox.forEach(t => addTask(t));
   }
-  return { rows, today, open, todayTasks, candidates, activeProjects, seedInfoOf };
+  return { rows, today, open, chains, todayTasks, inboxOrder, projectOrder, candidates, activeProjects, seedInfoOf };
 }

@@ -6,9 +6,10 @@ import React, { useMemo, useRef } from 'react';
 import { Animated as RNAnimated, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Swipeable } from 'react-native-gesture-handler';
-import { DOT, LIST_SEPARATOR, num, tr } from '../../lib/i18n';
+import { DOT, LIST_SEPARATOR, num, ratio, tr } from '../../lib/i18n';
 import { Text } from '../../lib/typography';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
+import type { ChainPlace } from '../../lib/taskRules';
 import type { CalendarSystem, Project, Task, UrgencyLevel } from '../../store/useAppStore';
 import { openPicker } from '../deepwork/session';
 import { SubtaskList } from './SubtaskList';
@@ -19,6 +20,7 @@ export type TaskCardProps = {
   urgency: UrgencyLevel;
   late: string | null;
   inToday: boolean;
+  chain?: ChainPlace;
   isExp: boolean;
   isSeed: boolean;
   isFirstInFolder: boolean;
@@ -30,6 +32,7 @@ export type TaskCardProps = {
   onSubCheck: (id: string, subId: string) => void;
   onAddStep: (id: string, text: string) => void;
   onToday: (id: string) => void;
+  onChain: (t: Task) => void;
   onTrash: (t: Task) => void;
   onArchive: (t: Task) => void;
   onEdit: (t: Task) => void;
@@ -67,7 +70,8 @@ const CardButton = ({ icon, label, theme, onPress }: { icon: keyof typeof Feathe
 );
 
 /** What the closed card doesn't show, in one quiet line. */
-const detailLine = (t: Task, calSystem: CalendarSystem, projectName?: string) => [
+const detailLine = (t: Task, calSystem: CalendarSystem, projectName?: string, waitsFor?: string) => [
+  waitsFor ? tr('After: {title}', { title: waitsFor }) : null,
   projectName,
   t.startDate ? tr('Start {date}', { date: formatDisplayDate(t.startDate, calSystem) }) : null,
   t.hasReminder && t.reminderTime ? tr('Reminder {when} {time}', {
@@ -78,14 +82,15 @@ const detailLine = (t: Task, calSystem: CalendarSystem, projectName?: string) =>
 ].filter(Boolean).join(DOT);
 
 export const TaskCard = React.memo(function TaskCard({
-  task, urgency, late, inToday, isExp, isSeed, isFirstInFolder, indentInFolder, theme, calSystem, activeProjects,
-  onCheck, onSubCheck, onAddStep, onToday, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
+  task, urgency, late, inToday, chain, isExp, isSeed, isFirstInFolder, indentInFolder, theme, calSystem, activeProjects,
+  onCheck, onSubCheck, onAddStep, onToday, onChain, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
 }: TaskCardProps) {
   const isUrgent = isPressing(urgency);
 
   const deepWorkUnlocked = useIsUnlocked(FEATURE_IDS.DEEP_WORK);
   // Inside its own folder the folder's name would only repeat the header.
-  const details = isExp ? detailLine(task, calSystem, indentInFolder ? undefined : activeProjects.find(p => p.id === task.projectId)?.name) : '';
+  const details = isExp ? detailLine(task, calSystem, indentInFolder ? undefined : activeProjects.find(p => p.id === task.projectId)?.name, chain?.waitsFor) : '';
+  const canChain = !task.recurType || task.recurType === 'none';
   const swipe = useRef<Swipeable>(null);
   const renderLeftActions = useMemo(() => makeTodayPanel(theme, inToday), [theme, inToday]);
   const renderRightActions = useMemo(() => makeRemovePanel(theme, () => onArchive(task), () => onTrash(task)), [theme, task, onArchive, onTrash]);
@@ -143,7 +148,7 @@ export const TaskCard = React.memo(function TaskCard({
         overshootRight={false}
         onSwipeableWillOpen={(side) => { if (side === 'left') { swipe.current?.close(); onToday(task.id); } }}
       >
-        <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: promiseStripeWidth, borderColor: theme.border, borderLeftColor: isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: task.completed ? 0.65 : 1 }}>
+        <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: promiseStripeWidth, borderColor: theme.border, borderLeftColor: isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: task.completed ? 0.65 : chain?.waitsFor && !isExp ? 0.55 : 1 }}>
           <TouchableOpacity
             activeOpacity={0.85}
             onLongPress={() => onEdit(task)}
@@ -172,6 +177,12 @@ export const TaskCard = React.memo(function TaskCard({
                     <Feather name="clock" size={10} color={theme.danger} />
                     <Text style={{ color: theme.danger, fontSize: 11, fontWeight: '800' }}>{late}</Text>
                   </View>
+                  {chain ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: theme.border }}>
+                      <Feather name="link" size={9} color={theme.textSub} />
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{ratio(chain.pos, chain.total)}</Text>
+                    </View>
+                  ) : null}
                   {/* Broken promise scar — stays visible in the dead state so
                       the user sees the cost of the missed commitment. */}
                   {isBroken ? (
@@ -201,6 +212,12 @@ export const TaskCard = React.memo(function TaskCard({
                   </View>
                 ) : null}
 
+                {chain ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: theme.border }}>
+                    <Feather name="link" size={9} color={theme.textSub} />
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{ratio(chain.pos, chain.total)}</Text>
+                  </View>
+                ) : null}
                 {/* In a folder, a task that is also in Today says so. */}
                 {inToday && indentInFolder ? <Feather name="sun" size={12} color={theme.warning} /> : null}
                 {task.hasReminder && !task.completed ? <Feather name="bell" size={12} color={theme.textSub} style={{ opacity: 0.7 }} /> : null}
@@ -238,6 +255,7 @@ export const TaskCard = React.memo(function TaskCard({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <CardButton icon="edit-3" label={tr('Edit')} theme={theme} onPress={() => onEdit(task)} />
                 {deepWorkUnlocked ? <CardButton icon="target" label={tr('Focus')} theme={theme} onPress={() => openPicker({ intent: 'task', id: task.id, title: task.text, color: task.color })} /> : null}
+                {canChain ? <CardButton icon="link" label={tr('Chain')} theme={theme} onPress={() => onChain(task)} /> : null}
                 {isDead ? <CardButton icon="moon" label={tr('Rest')} theme={theme} onPress={() => onRest(task)} /> : null}
               </View>
             </View>
@@ -253,6 +271,7 @@ export const TaskCard = React.memo(function TaskCard({
     prev.urgency === next.urgency &&
     prev.late === next.late &&
     prev.inToday === next.inToday &&
+    prev.chain?.pos === next.chain?.pos && prev.chain?.total === next.chain?.total && prev.chain?.waitsFor === next.chain?.waitsFor &&
     prev.isExp === next.isExp &&
     prev.isSeed === next.isSeed &&
     prev.indentInFolder === next.indentInFolder &&
