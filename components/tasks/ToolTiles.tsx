@@ -35,7 +35,7 @@ export function ToolTiles({ theme, adhdCount, onAdhd }: { theme: Theme; adhdCoun
   if (!showDeepWork && !showAdhd) return null;
   return (
     <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, marginBottom: 14 }}>
-      {showDeepWork ? <Tile filled icon="circle" title={tr('Deep Work')} sub={kept === 0 ? tr('Focus session') : tr('{count} kept', { count: kept })} theme={theme} onPress={openPicker} /> : null}
+      {showDeepWork ? <Tile filled icon="circle" title={tr('Deep Work')} sub={kept === 0 ? tr('Focus session') : tr('{count} kept', { count: kept })} theme={theme} onPress={() => openPicker()} /> : null}
       {showAdhd ? <Tile icon="zap" title={tr('ADHD Mode')} sub={tr('{count} pending', { count: adhdCount })} theme={theme} onPress={onAdhd} /> : null}
     </View>
   );

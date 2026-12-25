@@ -26,11 +26,14 @@ import { preloadSounds } from '../lib/sounds';
 import { ensureAppChannels } from '../lib/notifChannels';
 import { useAppStore } from '../store/useAppStore';
 import { Whisper } from '../components/Whisper';
+import { DeepWorkHost } from '../components/deepwork/DeepWorkHost';
+import { openSession } from '../components/deepwork/session';
 import { GrowthIntro } from '../components/GrowthIntro';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getTheme } from '../lib/timelineTheme';
 import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlocked, FEATURE_IDS } from '../lib/unlocks';
 import { useUnlockTriggers } from '../lib/unlockTriggers';
+import { isDeepWorkAlert } from '../lib/deepWorkNotifications';
 import { watchTaskReminders } from '../lib/taskNotifications';
 import { syncLayoutDirection, tr } from '../lib/i18n';
 
@@ -51,6 +54,7 @@ Notifications.setNotificationHandler({
 // even when the app is fully dead. Only one registration across the whole app —
 // previously duplicated in the tabs layout, removed from there.
 notifee.onBackgroundEvent(async ({ type, detail }) => {
+  if (type === EventType.PRESS && isDeepWorkAlert(detail.notification?.id)) openSession();
   if (type === EventType.ACTION_PRESS || type === EventType.DISMISSED) {
     if (detail.notification?.id) {
       await notifee.cancelNotification(detail.notification.id);
@@ -219,10 +223,12 @@ export default function RootLayout() {
       if (initial?.notification?.android?.category === 'alarm') {
         setActiveAlarm(initial.notification);
       }
+      if (isDeepWorkAlert(initial?.notification?.id)) openSession();
     });
 
     // Case 2: User is actively using the app when the alarm fires.
     const unsubscribe = notifee.onForegroundEvent(({ type, detail }) => {
+      if (type === EventType.PRESS && isDeepWorkAlert(detail.notification?.id)) openSession();
       if (
         type === EventType.DELIVERED &&
         detail.notification?.android?.category === 'alarm'
@@ -249,6 +255,10 @@ export default function RootLayout() {
       <ThemeProvider value={navTheme}>
         <Stack screenOptions={{ headerShown: false }} />
       </ThemeProvider>
+
+      {/* Deep Work goes on over every tab: its screens open from here, its strip sits
+          on the tab bar (components/AnimatedTabBar). */}
+      <DeepWorkHost />
 
       {/* Global unlock toast — drops from the top on every screen when a feature
           unlocks; auto-dismisses. Reads the whisperQueue. Sits BELOW the alarm

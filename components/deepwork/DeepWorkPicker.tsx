@@ -5,36 +5,30 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
-import { num, ratio, toLatinDigits, tr } from '../../lib/i18n';
+import type { Target } from '../../lib/deepWorkTargets';
+import { num, toLatinDigits, tr } from '../../lib/i18n';
 import { Text, TextInput } from '../../lib/typography';
-import { useAppStore, type DeepWorkIntent } from '../../store/useAppStore';
-import { hexToRgba, type Theme } from '../tasks/shared';
+import { useAppStore } from '../../store/useAppStore';
+import type { Theme } from '../tasks/shared';
 import { HistorySheet } from './HistorySheet';
+import { TargetField } from './TargetField';
 import { begin, closeDeepWork } from './session';
 import { useKeyboardBottomPad } from './useKeyboardBottomPad';
 
-export function DeepWorkPicker({ visible, theme }: { visible: boolean; theme: Theme }) {
-  const tasks = useAppStore(s => s.tasks);
-  const habits = useAppStore(s => s.habits);
-  const challenges = useAppStore(s => s.challenges);
+export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; preset?: Target; theme: Theme }) {
   const sessionCount = useAppStore(s => s.deepWorkSessions.length);
-  const [intent, setIntent] = useState<DeepWorkIntent>('free');
-  const [targetId, setTargetId] = useState<string | undefined>();
-  const [freeLabel, setFreeLabel] = useState('');
+  const [target, setTarget] = useState<Target | null>(preset ?? null);
+  const [query, setQuery] = useState('');
   const [durationMin, setDurationMin] = useState(45);
   const [customMin, setCustomMin] = useState('');
   const [openMode, setOpenMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const sheetBottomPadStyle = useKeyboardBottomPad();
 
-  const start = () => {
-    const title = intent === 'task' ? tasks.find(t => t.id === targetId)?.text
-      : intent === 'habit' ? habits.find(h => h.id === targetId)?.title
-        : intent === 'challenge' ? challenges.find(c => c.id === targetId)?.title
-          : freeLabel.trim() || tr('Free focus');
-    if (!title) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); return; }
-    begin({ intent, id: targetId, title }, openMode ? null : Math.min(Number(customMin) || durationMin, 600));
-  };
+  // With nothing chosen, what was typed is the target; with nothing typed, free focus.
+  const start = () => begin(
+    target ?? { intent: 'free', title: query.trim() || tr('Free focus') },
+    openMode ? null : Math.min(Number(customMin) || durationMin, 600));
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => closeDeepWork()}>
@@ -59,79 +53,7 @@ export function DeepWorkPicker({ visible, theme }: { visible: boolean; theme: Th
 
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={{ paddingBottom: 8 }}>
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('TOWARD WHAT')}</Text>
-            <View style={{ flexDirection: 'row', gap: 6, marginBottom: 18, backgroundColor: theme.isDark ? '#111' : theme.bg, borderRadius: 12, padding: 4 }}>
-              {([
-                { key: 'free' as DeepWorkIntent, label: tr('Free') },
-                { key: 'task' as DeepWorkIntent, label: tr('Task') },
-                { key: 'habit' as DeepWorkIntent, label: tr('Habit') },
-                { key: 'challenge' as DeepWorkIntent, label: tr('Goal') },
-              ]).map(opt => {
-                const active = intent === opt.key;
-                return (
-                  <TouchableOpacity
-                    key={opt.key}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIntent(opt.key); setTargetId(undefined); }}
-                    style={{ flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: active ? theme.textMain : 'transparent', alignItems: 'center' }}
-                  >
-                    <Text style={{ color: active ? theme.bg : theme.textSub, fontSize: 12, fontWeight: '900', letterSpacing: 0.3 }}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {intent === 'free' ? (
-              <View style={{ marginBottom: 22 }}>
-                <TextInput
-                  value={freeLabel}
-                  onChangeText={setFreeLabel}
-                  placeholder={tr('What are you focusing on? (optional)')}
-                  placeholderTextColor={theme.textSub}
-                  style={{ backgroundColor: theme.isDark ? '#111' : theme.bg, color: theme.textMain, padding: 14, borderRadius: 12, fontSize: 15, fontWeight: '600' }}
-                />
-              </View>
-            ) : (
-              <View style={{ marginBottom: 22, maxHeight: 220 }}>
-                <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled keyboardShouldPersistTaps="handled">
-                  {(() => {
-                    let rows: { id: string; title: string; sub?: string; color?: string }[] = [];
-                    if (intent === 'task') {
-                      rows = tasks
-                        .filter(t => !t.completed && (t.status ?? 'active') === 'active')
-                        .slice(0, 30)
-                        .map(t => ({ id: t.id, title: t.text, sub: num(t.deadlineDate) || undefined, color: t.color }));
-                    } else if (intent === 'habit') {
-                      rows = habits
-                        .filter(h => h.status === 'active')
-                        .map(h => ({ id: h.id, title: h.title, color: h.color }));
-                    } else if (intent === 'challenge') {
-                      rows = challenges
-                        .filter(c => c.deadState === 'active' || c.deadState === 'resurrected')
-                        .map(c => ({ id: c.id, title: c.title, sub: `${ratio(c.current, c.target)} ${c.unit}`, color: c.color }));
-                    }
-                    if (rows.length === 0) {
-                      return <Text style={{ color: theme.textSub, fontSize: 13, fontStyle: 'italic', paddingVertical: 18, textAlign: 'center' }}>{tr('Nothing here yet.')}</Text>;
-                    }
-                    return rows.map(row => {
-                      const sel = targetId === row.id;
-                      return (
-                        <TouchableOpacity
-                          key={row.id}
-                          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTargetId(row.id); }}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, marginBottom: 6, backgroundColor: sel ? hexToRgba(row.color || theme.textMain, 0.12) : (theme.isDark ? '#111' : theme.bg), borderWidth: 1, borderColor: sel ? (row.color || theme.textMain) : 'transparent' }}
-                        >
-                          {row.color ? <View style={{ width: 4, height: 28, borderRadius: 2, backgroundColor: row.color }} /> : null}
-                          <View style={{ flex: 1 }}>
-                            <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 14, fontWeight: '700' }}>{row.title}</Text>
-                            {row.sub ? <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{row.sub}</Text> : null}
-                          </View>
-                          {sel ? <Feather name="check" size={16} color={row.color || theme.textMain} /> : null}
-                        </TouchableOpacity>
-                      );
-                    });
-                  })()}
-                </ScrollView>
-              </View>
-            )}
+            <TargetField theme={theme} target={target} query={query} onQuery={setQuery} onPick={setTarget} />
 
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('DURATION')}</Text>
             <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
@@ -179,9 +101,8 @@ export function DeepWorkPicker({ visible, theme }: { visible: boolean; theme: Th
 
             <TouchableOpacity
               onPress={start}
-              disabled={intent !== 'free' && !targetId}
               activeOpacity={0.85}
-              style={{ paddingVertical: 17, borderRadius: 16, backgroundColor: theme.textMain, alignItems: 'center', opacity: intent !== 'free' && !targetId ? 0.4 : 1 }}
+              style={{ paddingVertical: 17, borderRadius: 16, backgroundColor: theme.textMain, alignItems: 'center' }}
             >
               <Text style={{ color: theme.bg, fontSize: 15, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Begin Deep Work')}</Text>
             </TouchableOpacity>

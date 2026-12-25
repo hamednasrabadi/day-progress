@@ -33,6 +33,7 @@ import { useTabBarMetrics } from '../lib/tabBarMetrics';
 import { getTheme } from '../lib/timelineTheme';
 import { tr } from '../lib/i18n';
 import { uiFont } from '../lib/typography';
+import { DeepWorkStrip } from './deepwork/DeepWorkStrip';
 
 const ACCENT = '#3B82F6';     // active icon + label — a blue that reads on every theme
 const SOFT = { damping: 20, stiffness: 150, mass: 1 };
@@ -90,8 +91,10 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
   return (
     <View
       onLayout={e => setTabBarHeight(e.nativeEvent.layout.height)}
-      style={{ flexDirection: 'row', backgroundColor: theme.bg, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) + 6 }}
+      style={{ backgroundColor: theme.bg, borderTopWidth: 1, borderTopColor: theme.border }}
     >
+      <DeepWorkStrip theme={theme} />
+      <View style={{ flexDirection: 'row', paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) + 6 }}>
       {state.routes.map((route, index) => {
         if (route.name === 'index') return null;            // hidden redirect
         if (!META[route.name]) return null;                 // unknown route guard
@@ -115,6 +118,7 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
 
         return <TabButton key={route.key} index={index} active={active} name={route.name} showLabel={showLabel} isNew={isNew} focused={focused} onPress={onPress} inactive={theme.textSub} bg={theme.bg} accent={accent} />;
       })}
+      </View>
     </View>
   );
 }

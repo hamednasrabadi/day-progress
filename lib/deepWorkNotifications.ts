@@ -15,6 +15,9 @@ const textFor = (s: ActiveDeepWork, hours?: number) => (hours
   ? { title: tr(hours === 1 ? '{hours} hour of deep work' : '{hours} hours of deep work', { hours }), body: tr('Still on {targetTitle}?', { targetTitle: s.targetTitle }) }
   : { title: tr('Deep Work complete'), body: s.targetTitle ? tr("Time's up — {targetTitle}", { targetTitle: s.targetTitle }) : tr("Time's up.") });
 
+/** Whether a tapped notification is one of these. */
+export const isDeepWorkAlert = (id?: string) => !!id?.startsWith('dw_');
+
 // One at a time: a quick pause and resume must not end with the cancel landing last.
 let queue: Promise<void> = Promise.resolve();
 const inOrder = (job: () => Promise<void>) => {

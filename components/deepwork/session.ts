@@ -4,28 +4,57 @@
  */
 import * as Haptics from 'expo-haptics';
 import { create } from 'zustand';
-import { elapsedMs, endSession, isTimeUp } from '../../lib/deepWork';
+import { elapsedMs, endSession, extendSession, isTimeUp, pauseSession, resumeSession } from '../../lib/deepWork';
 import { cancelDeepWorkAlerts, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
 import { getFormatDateStr } from '../../lib/days';
+import type { Target } from '../../lib/deepWorkTargets';
 import { playSfx } from '../../lib/sounds';
 import { makeLedgerEntry, useAppStore, type ActiveDeepWork, type DayRating, type DeepWorkIntent } from '../../store/useAppStore';
 
+/** With no screen open, a session that is on shows as a strip above the tab bar. */
 type View = 'picker' | 'focus' | 'reflection' | null;
 /** `celebrating` covers the timer for a moment between the end and the reflection. */
-export const useDeepWorkUi = create<{ view: View; celebrating: boolean; opened: number }>(() => ({ view: null, celebrating: false, opened: 0 }));
+export const useDeepWorkUi = create<{ view: View; celebrating: boolean; opened: number; target?: Target }>(() => ({ view: null, celebrating: false, opened: 0 }));
 
 const ui = useDeepWorkUi.setState;
 const current = () => useAppStore.getState().activeDeepWork;
 const keep = (s: ActiveDeepWork | null) => useAppStore.getState().setActiveDeepWork(s);
 
-export function openPicker() {
+/** Opens the picker, with a target already chosen when it comes from one. A session that is on comes first. */
+export function openPicker(target?: Target) {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  if (current()) { openSession(); return; }
   // `opened` gives the picker a clean form every time.
-  ui(s => ({ view: 'picker', opened: s.opened + 1 }));
+  ui(s => ({ view: 'picker', opened: s.opened + 1, target }));
 }
+/** Leaves whichever screen is open. The session, if there is one, goes on. */
 export const closeDeepWork = () => ui({ view: null });
 
-export function begin(target: { intent: DeepWorkIntent; id?: string; title: string }, minutes: number | null) {
+/** Back to the session: its timer, or its reflection once it has ended. */
+export function openSession() {
+  const session = current();
+  if (!session) return;
+  if (session.endedAt || isTimeUp(session, Date.now())) finish(false); else ui({ view: 'focus' });
+}
+
+function change(session: ActiveDeepWork) {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  keep(session);
+  scheduleDeepWorkAlerts(session);
+}
+export function togglePause() {
+  const session = current();
+  if (session && !session.endedAt) change((session.pausedAt ? resumeSession : pauseSession)(session, Date.now()));
+}
+/** More time, or simply carrying on for an open session. Also from the reflection. */
+export function addTime(minutes: number) {
+  const session = current();
+  if (!session || useDeepWorkUi.getState().celebrating) return;
+  change(extendSession(session, minutes, Date.now()));
+  ui({ view: 'focus' });
+}
+
+export function begin(target: Target, minutes: number | null) {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
   // A session that was never resolved must not ring over this one.
   const before = current();
@@ -73,11 +102,11 @@ export function discard() {
   closeDeepWork();
 }
 
-/** After a restart: carry on from the timestamps, or go to the reflection if it ended meanwhile. */
-export function resumeAfterRestart() {
+/** Time ran out. On the timer that is the finish screen; anywhere else the alert says it and the strip waits. */
+export function timeUp() {
   const session = current();
   if (!session) return;
-  if (session.endedAt || isTimeUp(session, Date.now())) finish(false); else ui({ view: 'focus' });
+  if (useDeepWorkUi.getState().view === 'focus') finish(true); else keep(endSession(session, Date.now()));
 }
 
 /** Keeps the session. `markDone` also ticks what it was for. */

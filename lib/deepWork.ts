@@ -25,6 +25,22 @@ export const isTimeUp = (s: ActiveDeepWork, now: number) => !s.open && remaining
 export const endSession = (s: ActiveDeepWork, now: number): ActiveDeepWork =>
   s.endedAt ? s : { ...s, endedAt: s.pausedAt ?? (s.open ? now : Math.min(now, endsAt(s))) };
 
+export const pauseSession = (s: ActiveDeepWork, now: number): ActiveDeepWork =>
+  s.pausedAt || s.endedAt || isTimeUp(s, now) ? s : { ...s, pausedAt: now };
+
+/** Carries on after a pause, or after ending: the time in between is not focus. */
+export function resumeSession(s: ActiveDeepWork, now: number): ActiveDeepWork {
+  const stoppedAt = s.endedAt ?? s.pausedAt;
+  return stoppedAt ? { ...s, endedAt: undefined, pausedAt: undefined, pausedMs: (s.pausedMs ?? 0) + now - stoppedAt } : s;
+}
+
+/** More time on a timed session. On one that ended, that much is left from now, and it runs again. */
+export function extendSession(s: ActiveDeepWork, minutes: number, now: number): ActiveDeepWork {
+  if (s.open) return resumeSession(s, now);
+  const more = minutes * 60000;
+  return s.endedAt ? resumeSession({ ...s, durationMs: elapsedMs(s, now) + more }, now) : { ...s, durationMs: s.durationMs + more };
+}
+
 /** The alerts a running session still owes, soonest first. */
 export function pendingAlerts(s: ActiveDeepWork, now: number): { id: string; at: number; hours?: number }[] {
   if (s.endedAt || s.pausedAt) return [];

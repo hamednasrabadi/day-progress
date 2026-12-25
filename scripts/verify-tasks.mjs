@@ -90,6 +90,29 @@ check('none once it ended', alerts(open({ endedAt: START + MIN }), 2), []);
 const ids = deepWork.allAlertIds(open());
 check('every alert can be cancelled by id', deepWork.pendingAlerts(open(), START).every((a) => ids.includes(a.id)) && ids.includes(deepWork.pendingAlerts(timed(25), START)[0].id), true);
 
+// ─── Pause and more time ───
+const at = (minutes) => START + minutes * MIN;
+const paused = deepWork.pauseSession(timed(60), at(20));
+check('a pause stops the clock', [face(paused, 20), face(paused, 500)], ['40:00', '40:00']);
+check('and its alerts', alerts(paused, 21), []);
+const resumed = deepWork.resumeSession(paused, at(50));
+check('after half an hour of pause', [face(resumed, 50), face(resumed, 60), alerts(resumed, 50)], ['40:00', '30:00', [90]]);
+const twice = deepWork.resumeSession(deepWork.pauseSession(resumed, at(60)), at(65));
+check('a second pause adds up', [deepWork.elapsedMs(twice, at(70)) / MIN, alerts(twice, 70)], [35, [95]]);
+const lateNight = local(TODAY, '23:50');
+const overnight = deepWork.resumeSession(deepWork.pauseSession({ ...timed(30), startedAt: lateNight }, lateNight + 5 * MIN), lateNight + 70 * MIN);
+check('a pause across midnight', deepWork.clockFace(overnight, lateNight + 75 * MIN), '20:00');
+check('ended while paused: the pause is not focus', deepWork.elapsedMs(deepWork.endSession(paused, at(300)), at(300)) / MIN, 20);
+check('open: the hours count focus, not pauses', alerts(deepWork.resumeSession(deepWork.pauseSession(open(), at(30)), at(45)), 45)[0], 75);
+check('pausing twice, or after the end, changes nothing', [deepWork.pauseSession(paused, at(30)).pausedAt, deepWork.pauseSession(timed(10), at(11)).pausedAt], [at(20), undefined]);
+check('+10 while running', [face(deepWork.extendSession(timed(25), 10, at(5)), 5), alerts(deepWork.extendSession(timed(25), 10, at(5)), 5)], ['30:00', [35]]);
+check('+10 while paused', face(deepWork.extendSession(paused, 10, at(30)), 30), '50:00');
+const ran = deepWork.endSession(timed(25), at(25));
+const more = deepWork.extendSession(ran, 10, at(28));
+check('+10 on the finish screen: ten from now', [face(more, 28), alerts(more, 28), deepWork.elapsedMs(more, at(38)) / MIN], ['10:00', [38], 35]);
+check('+10 after ending early', face(deepWork.extendSession(deepWork.endSession(timed(60), at(30)), 10, at(31)), 31), '10:00');
+check('an open session just goes on', face(deepWork.extendSession(deepWork.endSession(open(), at(30)), 10, at(40)), 45), '35:00');
+
 // ─── Late ───
 const late = (extra, now) => { const l = rules.lateBy(task('t', extra), now); return l && `${l.n}${l.unit}`; };
 const due = { deadlineDate: TODAY, deadlineTime: '10:00' };
@@ -140,6 +163,21 @@ const mixed = [task('late', { deadlineDate: day(-2) }), task('hand', { inToday: 
 check('the list', shown(feedOf(mixed)), ['today_header', 'late', 'hand', 'inbox_header', 'plain', 'scheduled_header', 'inbox_comp_header', 'done']);
 check('what can still go into Today', feedOf(mixed).candidates.map((t) => t.id), ['plain', 'later']);
 check('old tasks without the new fields', shown(feedOf([task('a')], { n: 0 })).includes('a'), true);
+
+// ─── What a session is for ───
+const { targetGroups } = await load('lib/deepWorkTargets.ts');
+const many = Array.from({ length: 60 }, (_, i) => task(`n${i}`, { text: `Old ${i}`, createdAt: i }));
+const targets = (query, extra = {}) => targetGroups({
+  tasks: [...many, task('report', { text: 'نوشتن گزارش', inToday: true }), task('kelid', { text: 'کتاب‌خانه ۲' })],
+  habits: [{ id: 'run', title: 'Run', status: 'active' }, { id: 'old', title: 'Old', status: 'archived' }],
+  challenges: [{ id: 'books', title: 'Books', deadState: 'active', current: 1, target: 12 }, { id: 'dead', title: 'Dead', deadState: 'dead' }],
+  sessions: [{ startedAt: 1, intent: 'habit', intentTargetId: 'run' }, { startedAt: 3, intent: 'task', intentTargetId: 'n3' }, { startedAt: 2, intent: 'task', intentTargetId: 'gone' }],
+  today: TODAY, now: at9, query, ...extra,
+}).map((g) => [g.key, g.items.length, g.items[0].id]);
+check('today, then recent, then the rest, nothing twice', targets(''), [['today', 1, 'report'], ['recent', 2, 'n3'], ['tasks', 60, 'n59'], ['goals', 1, 'books']]);
+check('the newest task can be found', targets('old 59'), [['tasks', 1, 'n59']]);
+check('Arabic letters, half-space and digits don\'t matter', targets('كتاب خانه 2'), [['tasks', 1, 'kelid']]);
+check('nothing found', targets('zzz'), []);
 
 // ─── The same tick from every screen ───
 const reset = (...tasks) => useAppStore.setState({

@@ -12,7 +12,7 @@ import { tr } from '../../lib/i18n';
 import { Text, TextInput } from '../../lib/typography';
 import { useAppStore, type ActiveDeepWork, type DayRating } from '../../store/useAppStore';
 import { hexToRgba, type Theme } from '../tasks/shared';
-import { discard, saveReflection } from './session';
+import { addTime, discard, saveReflection } from './session';
 import { useKeyboardBottomPad } from './useKeyboardBottomPad';
 
 /** What "mark done" would do for this session's target, or null when there is nothing left to mark. */
@@ -47,7 +47,13 @@ export function ReflectionSheet({ visible, session, theme }: { visible: boolean;
           <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 24 }} />
           {session ? (
             <>
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 10 }}>{tr('SESSION COMPLETE')}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2 }}>{tr('SESSION COMPLETE')}</Text>
+                <TouchableOpacity onPress={() => addTime(10)} hitSlop={12} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: theme.border }}>
+                  <Feather name="play" size={11} color={theme.textMain} />
+                  <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '800' }}>{session.open ? tr('Keep going') : tr('+10 min')}</Text>
+                </TouchableOpacity>
+              </View>
               <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 6 }}>
                 {tr('{minutes} minutes on', { minutes: Math.round(elapsedMs(session, Date.now()) / 60000) })}
               </Text>

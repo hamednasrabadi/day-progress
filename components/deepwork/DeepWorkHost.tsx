@@ -1,48 +1,55 @@
-/** Runs the Deep Work clock and shows whichever of its screens is open. Mounted once. */
-import React, { useEffect, useMemo, useState } from 'react';
+/**
+ * Watches the running session and shows whichever Deep Work screen is open. Mounted
+ * once, at the root, so a session goes on over every tab.
+ */
+import React, { useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { isTimeUp, remainingMs } from '../../lib/deepWork';
-import { cancelDeepWorkAlerts, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
+import { cancelDeepWorkAlerts, isDeepWorkAlert, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
 import { useAppStore } from '../../store/useAppStore';
 import { getTheme } from '../tasks/shared';
 import { DeepWorkPicker } from './DeepWorkPicker';
 import { FocusScreen } from './FocusScreen';
 import { ReflectionSheet } from './ReflectionSheet';
-import { finish, resumeAfterRestart, useDeepWorkUi } from './session';
+import { openSession, timeUp, useDeepWorkUi } from './session';
 
 export function DeepWorkHost() {
   const themeMode = useAppStore(s => s.themeMode);
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
   const session = useAppStore(s => s.activeDeepWork);
-  const { view, celebrating, opened } = useDeepWorkUi();
-  const [now, setNow] = useState(Date.now);
-
-  useEffect(resumeAfterRestart, []);
+  const { view, celebrating, opened, target } = useDeepWorkUi();
 
   useEffect(() => {
-    if (view !== 'focus' || !session || session.endedAt) return;
-    // The alert is for when nobody is looking. With the timer on screen it is dropped
-    // just before zero, and set again if the app is left in those last seconds.
-    let muted = false;
-    const tick = () => {
-      const time = Date.now();
-      setNow(time);
-      if (session.open) return;
-      if (isTimeUp(session, time)) { clearInterval(timer); finish(true); return; }
-      if (!muted && remainingMs(session, time) <= 4000 && AppState.currentState === 'active') { muted = true; cancelDeepWorkAlerts(session); }
-    };
-    const timer = setInterval(tick, 500);
-    tick();
-    const app = AppState.addEventListener('change', (state) => {
-      if (state === 'background' && muted) { muted = false; scheduleDeepWorkAlerts(session); }
+    // Ended while the app was closed: ask about it now. Still running: the strip shows it.
+    const left = useAppStore.getState().activeDeepWork;
+    if (left && (left.endedAt || isTimeUp(left, Date.now()))) openSession();
+    // iPhone taps arrive here; Android's come through notifee, in app/_layout.tsx.
+    const taps = Notifications.addNotificationResponseReceivedListener(({ notification }) => {
+      if (isDeepWorkAlert(notification.request.identifier)) openSession();
     });
-    return () => { clearInterval(timer); app.remove(); };
+    return () => taps.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!session || session.open || session.endedAt || session.pausedAt) return;
+    // The alert is for when the timer is out of sight. With the timer on screen it is
+    // dropped just before zero, and set again if the user leaves in those last seconds.
+    let muted = false;
+    const unmute = () => { if (muted) { muted = false; const s = useAppStore.getState().activeDeepWork; if (s) scheduleDeepWorkAlerts(s); } };
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (isTimeUp(session, now)) { muted = false; clearInterval(timer); timeUp(); return; }
+      if (!muted && view === 'focus' && AppState.currentState === 'active' && remainingMs(session, now) <= 4000) { muted = true; cancelDeepWorkAlerts(session); }
+    }, 500);
+    const app = AppState.addEventListener('change', (state) => { if (state === 'background') unmute(); });
+    return () => { clearInterval(timer); app.remove(); unmute(); };
   }, [view, session]);
 
   return (
     <>
-      <DeepWorkPicker key={opened} visible={view === 'picker'} theme={theme} />
-      {session ? <FocusScreen visible={view === 'focus'} session={session} now={now} celebrating={celebrating} /> : null}
+      <DeepWorkPicker key={opened} visible={view === 'picker'} preset={target} theme={theme} />
+      {session ? <FocusScreen visible={view === 'focus'} session={session} celebrating={celebrating} /> : null}
       <ReflectionSheet key={session?.startedAt ?? 'none'} visible={view === 'reflection'} session={session} theme={theme} />
     </>
   );

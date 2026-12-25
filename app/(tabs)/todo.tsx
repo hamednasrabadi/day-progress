@@ -15,7 +15,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
-import { DeepWorkHost } from '../../components/deepwork/DeepWorkHost';
 import { DeleteProjectModal } from '../../components/tasks/DeleteProjectModal';
 import { FeedRowView, type FeedActions } from '../../components/tasks/FeedRowView';
 import { ProjectEditorSheet, type ProjectEditorHandle } from '../../components/tasks/ProjectEditorSheet';
@@ -276,7 +275,6 @@ export default function TodoScreen() {
             />
           ) : null}
           <AdhdMode visible={adhdVisible} pool={adhdPool} onComplete={completeAdhdItem} onClose={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAdhdVisible(false); }} />
-          <DeepWorkHost />
         </SafeAreaView>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
