@@ -91,9 +91,9 @@ Multi-stage goal tracking with progression mechanics:
 ### 📝 Notes
 A note-taking surface that goes well past plain text:
 - **Markdown that formats while you type** - headings, bold, highlights, quotes and bullets look like themselves in the editor, and checklists have real checkboxes. No preview to switch to.
-- **Tap to write** - a tap anywhere on a note, or on the empty page under it, goes on after the last word.
+- **Read and write on one page** - a note opens to be read; a tap on a word puts the cursor there and the same page is the editor, without another screen. Commit goes back to reading.
 - **Pages inside a note** - a note can hold pages, shown as tabs. They follow their note into the lock, the archive and the trash.
-- **Video notes** - record a round clip of up to a minute inside the app, or add a video from the gallery in its own shape. Backups and exports take up to 80 MB of video and say what they left out.
+- **Video notes** - record a round clip of up to a minute inside the app with the front or the rear camera, and turn it around while recording (Android), or add a video from the gallery in its own shape. Backups and exports take up to 80 MB of video and say what they left out.
 - **Audio memos** - record voice notes inline with text and images.
 - **Image attachments** with a zoomable viewer.
 - **Biometric locks** - gate individual notes behind Face ID / fingerprint. *(Honest scope: this is an in-app visibility gate - note content is not yet encrypted at rest. On-device encryption is on the roadmap.)*
@@ -104,7 +104,7 @@ A note-taking surface that goes well past plain text:
 - **Search** across all notes.
 - **Markdown export** - share notes as `.md` files.
 - **Capsule notifications** - sealed-note unlock reminders.
-- **Diary view** - the last seven days as a row of moods, then the entries by day. Write about today or any day before it, and move an entry to another day later.
+- **Diary** - a book of days under a calendar of moods, a week or a whole month. A tap on any day goes to its page, and an empty day has a blank one: a mood takes one tap, words can follow. Entries can move to another day later.
 - **Weekly reviews** written on the Habits tab land here as notes.
 - Full RTL / Persian support with proper text-direction detection per line.
 

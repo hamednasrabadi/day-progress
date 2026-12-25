@@ -26,10 +26,8 @@ function cursorInText({ start, end }: Selection, page: NoteDoc): Selection {
 }
 
 export function useNoteDoc(initial: () => NoteDoc) {
-  const [history, setHistory] = useState<History<NoteDoc>>(() => {
-    const page = initial();
-    return startHistory({ ...page, content: openBody(page.content, page) });
-  });
+  const opened = (page: NoteDoc) => startHistory<NoteDoc>({ ...page, content: openBody(page.content, page) });
+  const [history, setHistory] = useState(() => opened(initial()));
   const doc = history.present;
   const blocks = splitBody(doc.content, doc);
   const [selection, setSelection] = useState<Selection>({ start: doc.content.length, end: doc.content.length });
@@ -132,6 +130,10 @@ export function useNoteDoc(initial: () => NoteDoc) {
     breakItem,
     backspace,
     toggleCheck: (block: WordsBlock) => change({ content: toggleCheck(doc.content, block.start) }),
+    /** Put other words on the page, with nothing to undo. */
+    load: (page: NoteDoc) => setHistory(opened(page)),
+    /** Go on writing at a place in the content. */
+    focusAt: (offset: number) => placeCursor({ start: offset, end: offset }, doc, true),
     /** Go on writing after the last word. */
     focusEnd: () => placeCursor({ start: doc.content.length, end: doc.content.length }, doc, true),
     change,

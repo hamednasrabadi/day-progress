@@ -1,6 +1,6 @@
 /**
  * The pages of a note as tabs: the note itself first, then its pages, then + for a new
- * one. Without pages it is only a quiet "Page" button.
+ * one. Shown once there is a second page.
  */
 import React, { useMemo } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
@@ -31,11 +31,10 @@ export function PageTabs({ rootId, current, theme, onOpen, onAdd, addDisabled }:
   const saved = root ? [root, ...pages] : pages;
   // A page being written for the first time is not stored yet, but has its tab.
   const tabs = saved.some((n) => n.id === current.id) ? saved : [...saved, current];
-  const alone = tabs.length === 1;
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 6, alignItems: 'center' }}>
-      {alone ? null : tabs.map((tab) => {
+      {tabs.map((tab) => {
         const here = tab.id === current.id;
         return (
           <TouchableOpacity
@@ -49,10 +48,9 @@ export function PageTabs({ rootId, current, theme, onOpen, onAdd, addDisabled }:
       })}
       <TouchableOpacity
         onPress={onAdd} disabled={addDisabled} accessibilityRole="button" accessibilityLabel={tr('New page')} accessibilityState={{ disabled: !!addDisabled }}
-        style={{ height: 36, minWidth: 36, paddingHorizontal: alone ? 12 : 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 100, borderWidth: 1, borderColor: theme.border, opacity: addDisabled ? 0.35 : 1 }}
+        style={{ height: 36, minWidth: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 100, borderWidth: 1, borderColor: theme.border, opacity: addDisabled ? 0.35 : 1 }}
       >
         <Feather name="plus" size={14} color={theme.textSub} />
-        {alone ? <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Page')}</Text> : null}
       </TouchableOpacity>
       <View style={{ width: 4 }} />
     </ScrollView>

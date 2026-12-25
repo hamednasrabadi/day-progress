@@ -84,6 +84,9 @@ export function useNoteMedia(page: NotePage, files: () => string[], beforePicker
       } catch (e) { console.warn('[notes] failed to add a photo', e); }
     },
 
+    /** Stop a running voice memo without keeping it. */
+    dropRecording: () => recorder.cancel(),
+
     /** The page to save. A recording that is still running belongs to it. */
     finalDoc: async () => page.docWith(await takeRecording()),
 

@@ -1,11 +1,12 @@
 /**
  * Checks for the Notes and Diary rules that are plain functions: calendar, entry
- * dates, toolbar edits, formatting, media references, pages. Runs itself in three time zones.
+ * dates, the diary's days, toolbar edits, formatting, taps, media references, pages. Runs itself in three time zones.
  *
  * Run: node scripts/verify-notes.mjs   (Node with native TS imports)
  * Exits 0 on PASS, 1 on FAIL.
  */
 import { spawnSync } from 'node:child_process';
+import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const ZONES = ['Asia/Tehran', 'America/Los_Angeles', 'Pacific/Auckland'];
@@ -16,14 +17,22 @@ if (!process.env.VERIFY_NOTES_ZONE) {
   process.exit(failed.length ? 1 : 0);
 }
 
+// The app's own imports have no extension; Node wants one.
+registerHooks({
+  resolve(name, context, next) {
+    try { return next(name, context); } catch (error) { if (!name.startsWith('.')) throw error; return next(`${name}.ts`, context); }
+  },
+});
+
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { g2j, j2g, shamsiMonthLength } = await load('lib/shamsi.ts');
 const { compareEntries, daysAgo, daysSince, entryDateOf, entryTime, pickEntryDate, toYmd } = await load('lib/diaryDate.ts');
 const { exportBody, mediaUris, moveMedia, openBody, placeMedia, removeMedia, replaceBlock, splitBody, unplacedMedia, unusedMedia, withoutMedia } = await load('lib/noteMedia.ts');
 const { dropAllDrafts, dropDraft, keepDraft, readDrafts } = await load('lib/noteDraft.ts');
-const { buildNote, emptyFields, fieldsOf } = await load('lib/noteFields.ts');
+const { diaryRows, entriesByDay, monthOf, turnTo, weekOf } = await load('lib/diaryDays.ts');
+const { buildNote, emptyFields, fieldsOf, isWordless } = await load('lib/noteFields.ts');
 const { changeEnd, record, redo, startHistory, typingGroup, undo } = await load('lib/editorHistory.ts');
-const { lineDirectionText, liveSpans, stripAllMarkdown } = await load('lib/notesRichText.ts');
+const { lineDirectionText, liveSpans, stripAllMarkdown, tapOffset } = await load('lib/notesRichText.ts');
 const { continueList, joinBack, startBlock, toggleBlock, toggleCheck, toggleInline } = await load('lib/markdownEdit.ts');
 const { pagesByNote, rootOf, withoutPages, withPages } = await load('lib/notePages.ts');
 const { videosThatFit } = await load('lib/videoBudget.ts');
@@ -273,6 +282,55 @@ const opened = buildNote({ ...sealed, isSealed: false, unlockOnChallengeId: 'c1'
 check('editing an opened capsule leaves no lock behind', [opened.isSealed, opened.unlockDate, opened.unlockDateStr, opened.unlockOnChallengeId], [false, undefined, undefined, undefined]);
 const entry = buildNote(undefined, { ...page, diary: true }, { ...typed, mood: 'sun' }, null, now);
 check('diary entry', [entry.kind, entry.mood, entry.entryDate], ['diary', 'sun', now]);
+
+const felt = buildNote(undefined, { ...page, diary: true }, { ...emptyFields('#fff'), mood: 'sun', entryDate: now }, null, now);
+check('a mood alone is a diary entry', [felt.kind, felt.mood, felt.content, isWordless(fieldsOf(felt))], ['diary', 'sun', '', true]);
+check('words added to a mood', buildNote(felt, { ...page, diary: true }, { ...fieldsOf(felt), content: 'hello' }, null, now + 5).createdAt, now);
+check('no mood and no words is nothing', buildNote(undefined, { ...page, diary: true }, { ...emptyFields('#fff'), entryDate: now }, null, now), null);
+
+// ─── The diary's days ───
+check('a Shamsi week starts on Saturday', weekOf('2026-12-24', 'shamsi'), ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']);
+check('a Saturday starts its own week', weekOf('2026-12-26', 'shamsi')[0], '2026-12-26');
+check('a Gregorian week starts on Sunday', weekOf('2026-12-24', 'gregorian')[0], '2026-12-20');
+const dey = monthOf('2026-12-24', 'shamsi');
+check('Dey 1405', [dey.days[0], dey.days.length, dey.days.at(-1), dey.blanks], ['2026-12-22', 30, '2027-01-20', 3]);
+const feb = monthOf('2028-02-10', 'gregorian');
+check('February 2028', [feb.days[0], feb.days.length, feb.blanks], ['2028-02-01', 29, 2]);
+for (const zone of ['shamsi', 'gregorian']) {
+  // Every day of six years is in its own week and month, clock changes included.
+  for (let t = Date.UTC(2023, 0, 1); t < Date.UTC(2029, 0, 1); t += 86400000) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    if (!weekOf(day, zone).includes(day) || !monthOf(day, zone).days.includes(day)) { check(`${zone} ${day} is in its week and month`, false, true); break; }
+  }
+}
+check('a week back', turnTo('2026-12-24', -1, 'week', 'shamsi', '2026-12-24'), '2026-12-18');
+check('a month back', turnTo('2026-12-24', -1, 'month', 'shamsi', '2026-12-24'), '2026-12-21');
+check('forward to this week lands on today', turnTo('2026-12-16', 1, 'week', 'shamsi', '2026-12-24'), '2026-12-24');
+check('nothing after this week', turnTo('2026-12-20', 1, 'week', 'shamsi', '2026-12-24'), null);
+check('tomorrow starts a week: still nothing', turnTo('2026-12-25', 1, 'week', 'shamsi', '2026-12-25'), null);
+const noon = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+const diary = [{ id: 'a', createdAt: noon(2026, 12, 23) }, { id: 'b', createdAt: noon(2026, 12, 24), entryDate: noon(2026, 12, 20) }, { id: 'c', createdAt: noon(2026, 12, 23) + 9 }, { id: 'd', createdAt: noon(2026, 12, 18) }];
+const byDay = entriesByDay(diary);
+check('entries by the day they are about', [...byDay].map(([day, list]) => [day, list.map((e) => e.id).join()]), [['2026-12-23', 'c,a'], ['2026-12-20', 'b'], ['2026-12-18', 'd']]);
+const rowsOf = (blank) => diaryRows(byDay, '2026-12-24', blank, 'shamsi').map((r) => (r.kind === 'month' ? `${r.day} month ${r.count}` : `${r.day} ${r.entries.length}`));
+check('today first, a title where a month ends', rowsOf(null), ['2026-12-24 0', '2026-12-23 2', '2026-12-20 month 2', '2026-12-20 1', '2026-12-18 1']);
+check('a blank page in its place', rowsOf('2026-12-19'), ['2026-12-24 0', '2026-12-23 2', '2026-12-20 month 2', '2026-12-20 1', '2026-12-19 0', '2026-12-18 1']);
+check('a blank page in a month without entries', rowsOf('2026-10-01').slice(-2), ['2026-10-01 month 0', '2026-10-01 0']);
+check('an empty diary has today', diaryRows(new Map(), '2026-12-24', null, 'shamsi'), [{ kind: 'day', day: '2026-12-24', entries: [] }]);
+
+// ─── A tap on the read page ───
+const row = (text, y = 0, width = text.trimEnd().length * 10, x = 0) => ({ text, x, y, width, height: 30 });
+/** The content with ¦ where the tap put the cursor. */
+const tapped = (content, line, x, y, rows, rtl = false) => { const o = tapOffset(content, line, { x, y, rtl, rows }); return `${content.slice(0, o)}¦${content.slice(o)}`; };
+check('at the nearest edge of a word', [tapped('one two three', 0, 41, 5, [row('one two three')]), tapped('one two three', 0, 68, 5, [row('one two three')])], ['one ¦two three', 'one two¦ three']);
+check('right of the words is the end', tapped('one two', 0, 300, 5, [row('one two')]), 'one two¦');
+check('from the right in Persian', [tapped('سلام به همه', 0, 108, 5, [row('سلام به همه')], true), tapped('سلام به همه', 0, 2, 5, [row('سلام به همه')], true)], ['¦سلام به همه', 'سلام به همه¦']);
+check('the second row of a long line', tapped('aaa bbb ccc ddd', 0, 0, 40, [row('aaa bbb '), row('ccc ddd', 30)]), 'aaa bbb ¦ccc ddd');
+check('under the last row', tapped('aaa bbb ccc ddd', 0, 999, 900, [row('aaa bbb '), row('ccc ddd', 30)]), 'aaa bbb ccc ddd¦');
+check('signs that are not shown', [tapped('x\n- go **now** ok', 1, 60, 5, [row('go now ok')]), tapped('=={pink}hi== you', 0, 0, 5, [row('hi you')])], ['x\n- go **now¦** ok', '=={pink}¦hi== you']);
+check('a checklist item', tapped('[x] buy milk\nb', 0, 0, 5, [row('buy milk')]), '[x] ¦buy milk\nb');
+check('an empty line', tapped('a\n\nb', 1, 5, 5, [row('')]), 'a\n¦\nb');
+check('a line that was not measured', tapped('ab\n# cd\ne', 1, 5, 5, undefined), 'ab\n# cd¦\ne');
 
 // ─── Drafts ───
 const memory = (seed = {}) => {

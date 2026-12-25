@@ -1,10 +1,11 @@
 /**
- * Records a video note: a circle, up to a minute, in the page's own colors. It is shown
- * once more before it goes into the note. The file is a normal upright video; the circle
- * is only how Dawn draws it.
+ * Records a video note: a circle, up to a minute, in the page's own colors. It starts with
+ * the front camera; the button beside the red one turns it around, before and while it
+ * records. The clip is shown once more before it goes into the note. The file is a normal
+ * upright video; the circle is only how Dawn draws it.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { AppState, Linking, Modal, Platform, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraType } from 'expo-camera';
 import { Feather } from '@expo/vector-icons';
@@ -12,12 +13,15 @@ import * as Haptics from 'expo-haptics';
 import Svg, { Path } from 'react-native-svg';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
+import { FlipCameraIcon } from './FlipCameraIcon';
 import type { MediaTheme } from './MediaBlock';
 import { formatSeconds } from './shared';
 import { Ring, RoundPreview } from './VideoBlock';
 
 const LONGEST = 60;
 const RECORD = '#E5484D';
+// Android goes on in the same file (patches/expo-camera). On an iPhone, changing the camera ends the recording.
+const TURNS_WHILE_RECORDING = Platform.OS !== 'ios';
 
 export type VideoTake = { uri: string; seconds: number };
 
@@ -55,34 +59,54 @@ function Recorder({ theme, accent, onKeep, onClose }: { theme: MediaTheme; accen
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [take, setTake] = useState<VideoTake | null>(null);
+  // Nothing is recorded while the camera turns around, so the clock stands still.
+  const pause = useRef<{ since: number | null; total: number }>({ since: null, total: 0 });
+  const recorded = (from: number) => {
+    const { since, total } = pause.current;
+    return ((since ?? Date.now()) - from - total) / 1000;
+  };
   const gone = useRef(false);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   useEffect(() => {
     if (startedAt === null) return;
-    const timer = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 100);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => setElapsed(recorded(startedAt)), 100);
+    // A camera in the background sends no pictures: the clip ends there.
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'background') camera.current?.stopRecording(); });
+    return () => { clearInterval(timer); sub.remove(); };
   }, [startedAt]);
 
   const record = async () => {
     if (!camera.current || !ready || startedAt !== null) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const from = Date.now();
+    pause.current = { since: null, total: 0 };
     setElapsed(0);
     setStartedAt(from);
     try {
       const video = await camera.current.recordAsync({ maxDuration: LONGEST });
-      if (video && !gone.current) setTake({ uri: video.uri, seconds: Math.min(LONGEST, Math.max(1, Math.round((Date.now() - from) / 1000))) });
+      if (video && !gone.current) setTake({ uri: video.uri, seconds: Math.min(LONGEST, Math.max(1, Math.round(recorded(from)))) });
     } catch (e) {
       // Stopped before the first picture was written: there is nothing to keep.
       console.warn('[notes] video note failed', e);
     }
     if (!gone.current) setStartedAt(null);
   };
+  const turnAround = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (startedAt !== null) pause.current.since = Date.now();
+    setReady(false);
+    setFacing((f) => (f === 'front' ? 'back' : 'front'));
+  };
+  const cameraReady = () => {
+    const { since, total } = pause.current;
+    if (since !== null) pause.current = { since: null, total: total + Date.now() - since };
+    setReady(true);
+  };
   const stop = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); camera.current?.stopRecording(); };
 
-  const button = (icon: 'x' | 'refresh-cw' | 'rotate-ccw', label: string, onPress: () => void, shown = true) => (
-    <TouchableOpacity onPress={onPress} disabled={!shown} accessibilityRole="button" accessibilityLabel={label} style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, opacity: shown ? 1 : 0 }}>
-      <Feather name={icon} size={20} color={theme.textMain} />
+  const button = (icon: 'x' | 'rotate-ccw' | 'flip', label: string, onPress: () => void, enabled = true) => (
+    <TouchableOpacity onPress={onPress} disabled={!enabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !enabled }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, opacity: enabled ? 1 : 0.4 }}>
+      {icon === 'flip' ? <FlipCameraIcon size={24} color={theme.textMain} /> : <Feather name={icon} size={20} color={theme.textMain} />}
     </TouchableOpacity>
   );
 
@@ -97,7 +121,7 @@ function Recorder({ theme, accent, onKeep, onClose }: { theme: MediaTheme; accen
             {allowed ? (
               <CameraView
                 ref={camera} mode="video" facing={facing} mirror videoQuality="480p" videoBitrate={1_500_000}
-                onCameraReady={() => setReady(true)} style={{ width: picture, height: picture }}
+                onCameraReady={cameraReady} style={{ width: picture, height: picture }}
               />
             ) : <View style={{ width: picture, height: picture, backgroundColor: theme.border }} />}
             {/* Android draws the camera on a surface of its own that ignores rounded corners,
@@ -131,16 +155,15 @@ function Recorder({ theme, accent, onKeep, onClose }: { theme: MediaTheme; accen
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
-            onPress={startedAt === null ? record : stop} disabled={!allowed || !ready} accessibilityRole="button" accessibilityLabel={startedAt === null ? tr('Record a video note') : tr('Stop recording')}
-            style={{ width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: theme.textMain, alignItems: 'center', justifyContent: 'center', opacity: allowed && ready ? 1 : 0.35 }}
+            onPress={startedAt === null ? record : stop} disabled={startedAt === null && (!allowed || !ready)} accessibilityRole="button" accessibilityLabel={startedAt === null ? tr('Record a video note') : tr('Stop recording')}
+            style={{ width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: theme.textMain, alignItems: 'center', justifyContent: 'center', opacity: startedAt !== null || (allowed && ready) ? 1 : 0.35 }}
           >
             <View style={startedAt === null ? { width: 58, height: 58, borderRadius: 29, backgroundColor: RECORD } : { width: 28, height: 28, borderRadius: 7, backgroundColor: RECORD }} />
           </TouchableOpacity>
         )}
         {take
           ? button('rotate-ccw', tr('Record again'), () => { setTake(null); setReady(false); setElapsed(0); })
-          // Turning the camera around ends a recording on Android.
-          : button('refresh-cw', tr('Turn the camera around'), () => { setReady(false); setFacing((f) => (f === 'front' ? 'back' : 'front')); }, startedAt === null && allowed)}
+          : button('flip', tr('Turn the camera around'), turnAround, allowed && ready && (startedAt === null || TURNS_WHILE_RECORDING))}
       </View>
     </SafeAreaView>
   );

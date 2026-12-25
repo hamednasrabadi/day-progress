@@ -1,0 +1,98 @@
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+index fc56526..bea4a55 100644
+--- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+@@ -38,6 +38,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
+ import androidx.camera.core.resolutionselector.ResolutionStrategy
+ import androidx.camera.lifecycle.ProcessCameraProvider
+ import androidx.camera.lifecycle.awaitInstance
++import androidx.camera.video.ExperimentalPersistentRecording
+ import androidx.camera.video.FallbackStrategy
+ import androidx.camera.video.FileOutputOptions
+ import androidx.camera.video.QualitySelector
+@@ -126,6 +127,8 @@ class ExpoCameraView(
+   private var imageCaptureUseCase: ImageCapture? = null
+   private var imageAnalysisUseCase: ImageAnalysis? = null
+   private var recorder: Recorder? = null
++  private var videoCapture: VideoCapture<Recorder>? = null
++  private var pausedRecording: Recording? = null
+   private var barcodeFormats: List<BarcodeType> = emptyList()
+   private var glSurfaceTexture: SurfaceTexture? = null
+   private var isRecording = false
+@@ -326,6 +329,7 @@ class ExpoCameraView(
+     }
+   }
+ 
++  @OptIn(ExperimentalPersistentRecording::class)
+   fun record(options: RecordingOptions, promise: Promise, cacheDirectory: File) {
+     val file = FileSystemUtils.generateOutputFile(cacheDirectory, "Camera", ".mp4")
+     val fileOutputOptions = FileOutputOptions.Builder(file)
+@@ -343,6 +347,8 @@ class ExpoCameraView(
+         return
+       }
+       activeRecording = it.prepareRecording(context, fileOutputOptions)
++        // Dawn: goes on when the camera is turned around; see createCamera.
++        .asPersistentRecording()
+         .apply {
+           if (!mute) {
+             withAudioEnabled()
+@@ -360,6 +366,9 @@ class ExpoCameraView(
+               isRecording = true
+             }
+             is VideoRecordEvent.Finalize -> {
++              isRecording = false
++              activeRecording = null
++              pausedRecording = null
+               when (event.error) {
+                 VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,
+                 VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED,
+@@ -449,7 +458,10 @@ class ExpoCameraView(
+       .setFlashMode(flashMode.mapToLens())
+       .build()
+ 
+-    val videoCapture = createVideoCapture()
++    // Dawn: a running recording belongs to its VideoCapture, so that one moves to the new camera.
++    val recording = activeRecording
++    val videoCapture = videoCapture?.takeIf { recording != null } ?: createVideoCapture()
++    this.videoCapture = videoCapture
+     imageAnalysisUseCase = createImageAnalyzer()
+ 
+     val useCases = UseCaseGroup.Builder().apply {
+@@ -467,6 +479,11 @@ class ExpoCameraView(
+     }.build()
+ 
+     try {
++      if (recording != null && isRecording) {
++        // The sound would go on without a picture. It resumes when the new camera is open.
++        recording.pause()
++        pausedRecording = recording
++      }
+       cameraProvider.unbindAll()
+       camera = cameraProvider.bindToLifecycle(currentActivity, cameraSelector, useCases)
+       camera?.let {
+@@ -476,6 +493,8 @@ class ExpoCameraView(
+       setCameraZoom(zoom)
+       this.cameraProvider = cameraProvider
+     } catch (_: Exception) {
++      // Dawn: keep what was recorded until here.
++      recording?.stop()
+       onMountError(
+         CameraMountErrorEvent("Camera component could not be rendered - is there any other instance running?")
+       )
+@@ -597,6 +616,8 @@ class ExpoCameraView(
+     cameraInfo.cameraState.observe(currentActivity) {
+       when (it.type) {
+         CameraState.Type.OPEN -> {
++          pausedRecording?.resume()
++          pausedRecording = null
+           onCameraReady(Unit)
+           setTorchEnabled(enableTorch)
+         }
+@@ -800,6 +821,7 @@ class ExpoCameraView(
+   fun cleanupCamera() {
+     orientationEventListener.disable()
+     cancelCoroutineScope()
++    activeRecording?.stop()
+     cameraProvider?.unbindAll()
+     glSurfaceTexture?.release()
+   }

@@ -38,11 +38,12 @@ export function fieldsOf(note: Note): NoteFields {
   };
 }
 
+/** The words as they are stored. An empty checklist item at the end keeps the space that makes it one. */
+export const cleanContent = (content: string): string => content.trim().replace(/(^|\n)\[[ xX]?\]$/, '$& ');
+
 /** The fields as they are stored: outer blank space gone, group names in lower case. */
 function clean(fields: NoteFields): NoteFields {
-  // An empty checklist item at the end keeps the space that makes it one.
-  const content = fields.content.trim().replace(/(^|\n)\[[ xX]?\]$/, '$& ');
-  return { ...fields, title: fields.title.trim(), group: fields.group.trim().toLowerCase(), content };
+  return { ...fields, title: fields.title.trim(), group: fields.group.trim().toLowerCase(), content: cleanContent(fields.content) };
 }
 
 export function sameFields(a: NoteFields, b: NoteFields): boolean {
@@ -52,9 +53,14 @@ export function sameFields(a: NoteFields, b: NoteFields): boolean {
   return (Object.keys(x) as (keyof NoteFields)[]).every((key) => JSON.stringify(x[key]) === JSON.stringify(y[key]));
 }
 
-/** Nothing written and nothing attached: not worth a note. */
-export function isEmpty(fields: NoteFields): boolean {
+/** Nothing written and nothing attached. */
+export function isWordless(fields: NoteFields): boolean {
   return !fields.title.trim() && !fields.content.trim() && !fields.imageUris.length && !fields.audio.length && !fields.videos.length;
+}
+
+/** Not worth storing. A diary entry can be a mood alone: how a day felt, without a word about it. */
+export function isEmpty(fields: NoteFields): boolean {
+  return isWordless(fields) && !fields.mood;
 }
 
 /**

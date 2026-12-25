@@ -10,11 +10,11 @@
  *   "[x] done"    → checked checkbox, struck through
  */
 
-import React from 'react';
-import { Linking, TouchableOpacity, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Linking, TouchableOpacity, View, type GestureResponderEvent, type TextLayoutEvent } from 'react-native';
 import { Text } from '../../lib/typography';
 import { Feather } from '@expo/vector-icons';
-import { HIGHLIGHT_ALPHA, INLINE, resolveHighlightColor, lineDirectionText } from '../../lib/notesRichText';
+import { HIGHLIGHT_ALPHA, INLINE, resolveHighlightColor, lineDirectionText, tapOffset, type DrawnRow } from '../../lib/notesRichText';
 import { isRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { isMediaLine } from '../../lib/noteMedia';
 import { hexToRgba } from './shared';
@@ -26,8 +26,8 @@ type Theme = {
 
 // `page` is the full-screen reader, `list` an entry inside a longer list.
 const SIZES = {
-  page: { font: 18, line: 30, heading: 24, headingLine: 30, headingTop: 8, headingBottom: 4, box: 18, boxTop: 6, checkTop: 6, bulletTop: 4, gutter: 8 },
-  list: { font: 16, line: 25, heading: 20, headingLine: 31, headingTop: 6, headingBottom: 2, box: 16, boxTop: 3, checkTop: 4, bulletTop: 2, gutter: 6 },
+  page: { font: 18, line: 30, heading: 24, headingLine: 30, headingTop: 8, headingBottom: 4, box: 20, boxTop: 5, checkTop: 4, checkGap: 12, bulletTop: 4, gutter: 8 },
+  list: { font: 16, line: 25, heading: 20, headingLine: 31, headingTop: 6, headingBottom: 2, box: 16, boxTop: 3, checkTop: 4, checkGap: 10, bulletTop: 2, gutter: 6 },
 };
 
 // Wrap any case-insensitive match of `highlight` inside `content` with a
@@ -99,7 +99,7 @@ function parseInline(content: string, accent: string, theme: Theme, highlight?: 
 }
 
 export const MarkdownContent = React.memo(function MarkdownContent({
-  text, theme, accent, size = 'page', color, highlight, onToggleCheckbox, renderMediaLine,
+  text, theme, accent, size = 'page', color, highlight, onToggleCheckbox, onPressText, renderMediaLine,
 }: {
   text: string;
   theme: Theme;
@@ -111,11 +111,20 @@ export const MarkdownContent = React.memo(function MarkdownContent({
   highlight?: string;
   /** Gets the line number of the tapped checkbox. */
   onToggleCheckbox?: (lineIndex: number) => void;
+  /** Gets the place in `text` that was tapped. Links and checkboxes keep their own taps. */
+  onPressText?: (offset: number) => void;
   /** Draws a line that places a photo or memo (lib/noteMedia). Without it such lines are left out. */
   renderMediaLine?: (line: string) => React.ReactNode;
 }) {
   const S = SIZES[size];
   const baseColor = color || theme.textMain;
+  const rows = useRef<Record<number, DrawnRow[]>>({});
+  /** What makes a line's words tappable. */
+  const tappable = (index: number, rtl: boolean) => (onPressText ? {
+    onTextLayout: (e: TextLayoutEvent) => { rows.current[index] = e.nativeEvent.lines; },
+    onPress: ({ nativeEvent: { locationX: x, locationY: y } }: GestureResponderEvent) => onPressText(tapOffset(text, index, { x, y, rtl, rows: rows.current[index] })),
+    suppressHighlighting: true,
+  } : null);
 
   return (
     <View>
@@ -134,6 +143,7 @@ export const MarkdownContent = React.memo(function MarkdownContent({
         // Judged on the words, not on markers or a highlight's colour name.
         const isLineRtl = isRtl(lineDirectionText(line));
         const parsed = parseInline(line.slice(isCheckbox ? 4 : isBullet || isHeading || isQuote ? 2 : 0), accent, theme, highlight);
+        const tap = tappable(i, isLineRtl);
         // Direction is set ONCE, on the line's outer Text. Inner spans inherit it;
         // setting it per span breaks mixed-language lines.
         const baseStyle = {
@@ -146,14 +156,14 @@ export const MarkdownContent = React.memo(function MarkdownContent({
         };
 
         if (isHeading) {
-          return <Text key={i} style={[baseStyle, { fontSize: S.heading, fontWeight: '900', lineHeight: S.headingLine, color: theme.textMain, marginTop: size === 'list' && i === 0 ? 0 : S.headingTop, marginBottom: S.headingBottom }]}>{parsed}</Text>;
+          return <Text key={i} {...tap} style={[baseStyle, { fontSize: S.heading, fontWeight: '900', lineHeight: S.headingLine, color: theme.textMain, marginTop: size === 'list' && i === 0 ? 0 : S.headingTop, marginBottom: S.headingBottom }]}>{parsed}</Text>;
         }
         if (isCheckbox) {
-          const box = <Feather name={isChecked ? 'check-square' : 'square'} size={S.box} color={isChecked ? accent : theme.textSub} style={{ marginTop: S.boxTop, marginHorizontal: S.gutter, opacity: isChecked ? 1 : 0.6 }} />;
+          const box = <Feather name={isChecked ? 'check-square' : 'square'} size={S.box} color={isChecked ? accent : theme.textSub} style={{ marginTop: S.boxTop, opacity: isChecked ? 1 : 0.6 }} />;
           return (
-            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: S.checkTop }}>
+            <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', gap: S.checkGap, marginTop: S.checkTop }}>
               {onToggleCheckbox ? <TouchableOpacity onPress={() => onToggleCheckbox(i)} hitSlop={10}>{box}</TouchableOpacity> : box}
-              <Text style={[baseStyle, { flex: 1, color: isChecked ? theme.textSub : baseColor, textDecorationLine: isChecked ? 'line-through' : 'none' }]}>{parsed}</Text>
+              <Text {...tap} style={[baseStyle, { flex: 1, color: isChecked ? theme.textSub : baseColor, textDecorationLine: isChecked ? 'line-through' : 'none' }]}>{parsed}</Text>
             </View>
           );
         }
@@ -161,7 +171,7 @@ export const MarkdownContent = React.memo(function MarkdownContent({
           return (
             <View key={i} style={{ flexDirection: rowFor(isLineRtl), alignItems: 'flex-start', marginTop: S.bulletTop }}>
               <Text style={[baseStyle, { marginHorizontal: S.gutter, fontWeight: '900' }]}>•</Text>
-              <Text style={[baseStyle, { flex: 1 }]}>{parsed}</Text>
+              <Text {...tap} style={[baseStyle, { flex: 1 }]}>{parsed}</Text>
             </View>
           );
         }
@@ -170,11 +180,11 @@ export const MarkdownContent = React.memo(function MarkdownContent({
           return (
             <View key={i} style={{ flexDirection: rowFor(isLineRtl), gap: 14, paddingVertical: 2 }}>
               <View style={{ width: 3, marginVertical: -2, backgroundColor: accent, opacity: 0.6 }} />
-              <Text style={[baseStyle, { flex: 1, color: theme.textSub }]}>{parsed}</Text>
+              <Text {...tap} style={[baseStyle, { flex: 1, color: theme.textSub }]}>{parsed}</Text>
             </View>
           );
         }
-        return <Text key={i} style={baseStyle}>{parsed}</Text>;
+        return <Text key={i} {...tap} style={baseStyle}>{parsed}</Text>;
       })}
     </View>
   );

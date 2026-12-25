@@ -150,3 +150,51 @@ export function liveSpans(text: string): LiveSpan[] {
     return runs;
   }, []);
 }
+
+// ─── A tap on the read page ───
+// Writing starts at the word that was tapped. The page tells which line it was and how it
+// was drawn; letters are not measured one by one, so the place is a close guess, moved to
+// the nearest edge of a word.
+
+/** One row of a drawn line: a long line wraps into several. From onTextLayout. */
+export type DrawnRow = { text: string; x: number; y: number; width: number; height: number };
+
+const CHECK = /^\[[ xX]\] /;
+
+/** How many drawn letters come before the point (x, y) inside the text. */
+function lettersBefore(rows: DrawnRow[], x: number, y: number, rtl: boolean): number {
+  let before = 0;
+  let row = rows[0];
+  for (const next of rows.slice(1)) {
+    if (y < next.y) break;
+    before += row.text.length;
+    row = next;
+  }
+  const words = row.text.trimEnd();
+  const along = row.width > 0 ? Math.min(1, Math.max(0, (x - row.x) / row.width)) : 1;
+  const guess = (rtl ? 1 - along : along) * words.length;
+  const edges = [0, words.length, ...[...words.matchAll(/\s+/g)].flatMap((gap) => [gap.index, gap.index + gap[0].length])];
+  return before + edges.reduce((best, edge) => (Math.abs(edge - guess) < Math.abs(best - guess) ? edge : best));
+}
+
+/** The same place in the raw line, whose signs the read page does not show. */
+function rawPlace(line: string, letters: number): number {
+  let at = CHECK.exec(line)?.[0].length ?? 0;
+  let left = letters;
+  for (const span of liveSpans(line.slice(at))) {
+    if (!span.mark && !span.lead) {
+      if (left <= span.text.length) return at + left;
+      left -= span.text.length;
+    }
+    at += span.text.length;
+  }
+  return line.length;
+}
+
+/** The offset in `content` of a tap on its line `index`. Without rows (not drawn yet) it is the end of that line. */
+export function tapOffset(content: string, index: number, tap: { x: number; y: number; rtl: boolean; rows?: DrawnRow[] }): number {
+  const lines = content.split('\n');
+  const start = lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+  const line = lines[index] ?? '';
+  return start + (tap.rows?.length ? rawPlace(line, lettersBefore(tap.rows, tap.x, tap.y, tap.rtl)) : line.length);
+}

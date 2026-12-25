@@ -5,7 +5,7 @@
  */
 import { storage, useAppStore } from '../store/useAppStore';
 import { dropDraft, readDrafts, type NoteDraft } from './noteDraft';
-import { buildNote, type NoteFields, type NoteTarget } from './noteFields';
+import { buildNote, fieldsOf, isWordless, type NoteFields, type NoteTarget } from './noteFields';
 
 /** Store the page. An empty or unchanged one writes nothing. */
 export function saveNote(target: NoteTarget, fields: NoteFields, sealUntil: number | null = null): void {
@@ -15,8 +15,9 @@ export function saveNote(target: NoteTarget, fields: NoteFields, sealUntil: numb
   if (!note) return;
   store.addOrUpdateNote(note);
   // Counters only grow with NEW notes. A diary entry is a note too, so it counts in both;
-  // a page is part of the note it is in.
-  if (!existing && !note.parentId) {
+  // a page is part of the note it is in, and a mood counts once it gets its first words.
+  const isNew = !existing || isWordless(fieldsOf(existing));
+  if (isNew && !isWordless(fields) && !note.parentId) {
     store.incrementTotalNotesCreated();
     if (target.diary) store.incrementDiaryEntriesCreated();
   }

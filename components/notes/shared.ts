@@ -18,6 +18,10 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+// The weekly-review group is saved by the Habits tab under a fixed key; every
+// other group name is the user's own text and is shown untouched.
+export const groupLabel = (group: string) => (group === 'weekly review' ? tr(group) : group);
+
 export type Theme = { bg: string; surface: string; border: string; textMain: string; textSub: string; danger: string; success: string; focusText: string; accent: string; };
 export function getTheme(mode: 'light' | 'dark' | 'blue' | 'sovereign'): Theme {
   switch (mode) {
@@ -71,3 +75,11 @@ export const MOOD_OPTIONS: MoodOption[] = [
   { id: 'moon',        label: tr('Heavy'),  icon: 'moon',           color: '#A78BFA' },
 ];
 export const moodById = (id?: string | null): MoodOption | undefined => MOOD_OPTIONS.find((m) => m.id === id);
+
+export type Paper = { bg: string; raised: string; ink: string; sub: string; faint: string; line: string; accent: string; onAccent: string };
+/** The diary's own colors, whatever the theme of the app: cream by day, candle-lit by night. */
+export const paperOf = (dark: boolean): Paper => (dark
+  ? { bg: '#17130E', raised: '#221B13', ink: '#EAE1D2', sub: '#9A8E7B', faint: '#6E6453', line: '#2E2619', accent: '#D9913F', onAccent: '#17130E' }
+  : { bg: '#F4EEE1', raised: '#FBF7EE', ink: '#2A2420', sub: '#6F6555', faint: '#A89D8B', line: '#E4DBC9', accent: '#A6552B', onAccent: '#FFFFFF' });
+/** The same as a theme, for the parts the notes use too. */
+export const paperTheme = (C: Paper) => ({ bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub });

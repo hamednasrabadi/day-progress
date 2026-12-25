@@ -1,6 +1,5 @@
 /** A whole note to read: the text with its photos, memos and videos in place, the rest below. */
 import React from 'react';
-import { ReviewHeader } from '../habits/ReviewHeader';
 import { mediaAt, unplacedMedia, type MediaHolder } from '../../lib/noteMedia';
 import { MarkdownContent } from './MarkdownContent';
 import { PhotoBlock, VoiceBlock, type PlayerState } from './MediaBlock';
@@ -9,21 +8,22 @@ import type { ViewedPhotos } from './PhotoViewer';
 import type { Theme } from './shared';
 import { VideoBlock } from './VideoBlock';
 
-export function NoteContent({ note, accent, theme, player, onOpenPhotos, onToggleCheckbox }: {
-  note: MediaHolder & { id?: string; content: string };
+export function NoteContent({ note, accent, theme, player, onOpenPhotos, onToggleCheckbox, onPressText }: {
+  note: MediaHolder & { content: string };
   accent: string;
   theme: Theme;
   player: PlayerState;
   onOpenPhotos: (photos: ViewedPhotos) => void;
   onToggleCheckbox?: (lineIndex: number) => void;
+  /** Gets the place in the content that was tapped. */
+  onPressText?: (offset: number) => void;
 }) {
   const uris = note.imageUris ?? [];
   const openPhoto = (uri: string) => onOpenPhotos({ uris, index: uris.indexOf(uri) });
   return (
     <>
-      {note.id?.startsWith('wr_') ? <ReviewHeader noteId={note.id} /> : null}
       <MarkdownContent
-        text={note.content} accent={accent} color={theme.focusText} theme={theme} onToggleCheckbox={onToggleCheckbox}
+        text={note.content} accent={accent} color={theme.focusText} theme={theme} onToggleCheckbox={onToggleCheckbox} onPressText={onPressText}
         renderMediaLine={(line) => {
           const media = mediaAt(line, note);
           if (!media) return null; // its file is gone
