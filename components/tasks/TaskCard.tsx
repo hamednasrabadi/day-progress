@@ -1,13 +1,12 @@
 /**
- * One task on the list: tap to open, hold to edit, the circle ticks it, swipe right
- * to archive, swipe left to trash. Dates and lateness are worked out by the list.
+ * One task on the list: tap to open, hold to edit, the circle ticks it. Swiping right
+ * adds it to Today or takes it out, swiping left offers Archive and Trash. Dates and lateness are worked out by the list.
  */
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Animated as RNAnimated, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Swipeable } from 'react-native-gesture-handler';
 import { DOT, LIST_SEPARATOR, num, tr } from '../../lib/i18n';
-import { PHYSICAL_LEFT, PHYSICAL_RIGHT } from '../../lib/rtl';
 import { Text } from '../../lib/typography';
 import type { CalendarSystem, Project, SubTask, Task, UrgencyLevel } from '../../store/useAppStore';
 import { formatDisplayDate, hexToRgba, isPressing, rtlTextStyle, type Theme } from './shared';
@@ -16,6 +15,7 @@ export type TaskCardProps = {
   task: Task;
   urgency: UrgencyLevel;
   late: string | null;
+  inToday: boolean;
   isExp: boolean;
   isSeed: boolean;
   isFirstInFolder: boolean;
@@ -25,6 +25,7 @@ export type TaskCardProps = {
   activeProjects: Project[];
   onCheck: (id: string) => void;
   onSubCheck: (id: string, subId: string) => void;
+  onToday: (id: string) => void;
   onTrash: (t: Task) => void;
   onArchive: (t: Task) => void;
   onEdit: (t: Task) => void;
@@ -33,34 +34,36 @@ export type TaskCardProps = {
   onRest: (t: Task) => void;
 };
 
+// Swiping past this adds to Today or takes out; letting go earlier does nothing.
+const TODAY_SWIPE = 84;
+
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
-const makeRightActions = (theme: Theme) => (p: any, d: any) => {
-  const scale = d.interpolate({ inputRange: [-100, 0], outputRange: [1, 0.5], extrapolate: 'clamp' });
-  return (
-    <View style={{ backgroundColor: theme.danger, width: '100%', justifyContent: 'center', alignItems: PHYSICAL_RIGHT, paddingHorizontal: 24, marginBottom: 12, borderRadius: 16 }}>
-      <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name="trash-2" size={24} color="#FFF" /></RNAnimated.View>
-    </View>
-  );
-};
+const makeTodayPanel = (theme: Theme, inToday: boolean) => (_: unknown, drag: RNAnimated.AnimatedInterpolation<number>) => (
+  <View style={{ width: TODAY_SWIPE + 28, marginBottom: 12, paddingRight: 28, alignItems: 'center', justifyContent: 'center' }}>
+    <RNAnimated.View style={{ alignItems: 'center', gap: 5, opacity: drag.interpolate({ inputRange: [20, TODAY_SWIPE], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: drag.interpolate({ inputRange: [0, TODAY_SWIPE], outputRange: [0.6, 1], extrapolate: 'clamp' }) }] }}>
+      <Feather name={inToday ? 'minus-circle' : 'sun'} size={22} color={inToday ? theme.textSub : theme.warning} />
+      <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '800', color: inToday ? theme.textSub : theme.warning }}>{inToday ? tr('Not today') : tr('Today')}</Text>
+    </RNAnimated.View>
+  </View>
+);
+
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
-const makeLeftActions = (theme: Theme) => (p: any, d: any) => {
-  const scale = d.interpolate({ inputRange: [0, 100], outputRange: [0.5, 1], extrapolate: 'clamp' });
-  return (
-    <View style={{ backgroundColor: theme.textMain, width: '100%', justifyContent: 'center', alignItems: PHYSICAL_LEFT, paddingHorizontal: 24, marginBottom: 12, borderRadius: 16 }}>
-      <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name="archive" size={24} color={theme.bg} /></RNAnimated.View>
-    </View>
-  );
-};
+const makeRemovePanel = (theme: Theme, onArchive: () => void, onTrash: () => void) => () => (
+  <View style={{ width: 128, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+    <TouchableOpacity onPress={onArchive} accessibilityRole="button" accessibilityLabel={tr('Archive')} style={{ backgroundColor: theme.textMain, padding: 14, borderRadius: 14 }}><Feather name="archive" size={18} color={theme.bg} /></TouchableOpacity>
+    <TouchableOpacity onPress={onTrash} accessibilityRole="button" accessibilityLabel={tr('Trash')} style={{ backgroundColor: theme.danger, padding: 14, borderRadius: 14 }}><Feather name="trash-2" size={18} color="#FFF" /></TouchableOpacity>
+  </View>
+);
 
 export const TaskCard = React.memo(function TaskCard({
-  task, urgency, late, isExp, isSeed, isFirstInFolder, indentInFolder, theme, calSystem, activeProjects,
-  onCheck, onSubCheck, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
+  task, urgency, late, inToday, isExp, isSeed, isFirstInFolder, indentInFolder, theme, calSystem, activeProjects,
+  onCheck, onSubCheck, onToday, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
 }: TaskCardProps) {
   const isUrgent = isPressing(urgency);
 
-  // Stable swipe renderers — memoized per theme, Swipeable never gets a new ref
-  const renderRightActions = useMemo(() => makeRightActions(theme), [theme]);
-  const renderLeftActions = useMemo(() => makeLeftActions(theme), [theme]);
+  const swipe = useRef<Swipeable>(null);
+  const renderLeftActions = useMemo(() => makeTodayPanel(theme, inToday), [theme, inToday]);
+  const renderRightActions = useMemo(() => makeRemovePanel(theme, () => onArchive(task), () => onTrash(task)), [theme, task, onArchive, onTrash]);
 
   // Lifeless state — deadline passed, task not completed. Colors drain to grey;
   // only the red date pill retains its alarm-color. The card still reads as a task,
@@ -105,7 +108,16 @@ export const TaskCard = React.memo(function TaskCard({
     <View
       style={{ paddingHorizontal: indentInFolder ? 16 : 0, paddingBottom: indentInFolder && !isExp && task.completed ? 8 : 0, marginTop: isFirstInFolder ? 16 : 0 }}
     >
-      <Swipeable key={task.id} renderLeftActions={renderLeftActions} renderRightActions={renderRightActions} onSwipeableOpen={dir => { if (dir === 'right') onTrash(task); else if (dir === 'left') onArchive(task); }}>
+      <Swipeable
+        key={task.id}
+        ref={swipe}
+        renderLeftActions={task.completed ? undefined : renderLeftActions}
+        renderRightActions={renderRightActions}
+        leftThreshold={TODAY_SWIPE}
+        rightThreshold={50}
+        overshootRight={false}
+        onSwipeableWillOpen={(side) => { if (side === 'left') { swipe.current?.close(); onToday(task.id); } }}
+      >
         <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: promiseStripeWidth, borderColor: theme.border, borderLeftColor: isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: task.completed ? 0.65 : 1 }}>
           <TouchableOpacity activeOpacity={0.85} onLongPress={() => onEdit(task)} delayLongPress={250} onPress={() => onExpand(task.id)} style={{ flexDirection: 'row', alignItems: 'center', padding: 18 }}>
             <TouchableOpacity onPress={() => onCheck(task.id)} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ marginRight: 16 }}>
@@ -156,6 +168,8 @@ export const TaskCard = React.memo(function TaskCard({
                   </View>
                 ) : null}
 
+                {/* In a folder, a task that is also in Today says so. */}
+                {inToday && indentInFolder ? <Feather name="sun" size={12} color={theme.warning} /> : null}
                 {task.hasReminder && !task.completed ? <Feather name="bell" size={12} color={theme.textSub} style={{ opacity: 0.7 }} /> : null}
 
                 {/* Promise micro-badge — three exclusive states. Pending shows
@@ -262,6 +276,7 @@ export const TaskCard = React.memo(function TaskCard({
     prev.task === next.task &&
     prev.urgency === next.urgency &&
     prev.late === next.late &&
+    prev.inToday === next.inToday &&
     prev.isExp === next.isExp &&
     prev.isSeed === next.isSeed &&
     prev.indentInFolder === next.indentInFolder &&

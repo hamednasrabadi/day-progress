@@ -35,7 +35,7 @@ import { isHabitScheduledOn } from '../../lib/habitScore';
 import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
 import { playSfx } from '../../lib/sounds';
-import { archiveProject, archiveTask, breakPromise, promoteToToday, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, trashTask, wakeRestingTasks } from '../../lib/taskActions';
+import { archiveProject, archiveTask, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, wakeRestingTasks } from '../../lib/taskActions';
 import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
 import { promiseDeadlinePassed } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
@@ -63,6 +63,7 @@ const checkTask = (id: string) => {
 const checkSubTask = (id: string, subId: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('tap'); toggleSubTask(id, subId); };
 const trash = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); playSfx('undo'); trashTask(t.id); };
 const archive = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); archiveTask(t.id); };
+const moveToday = (id: string) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); playSfx('tap'); toggleToday(id); };
 const reclaimed = () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); whisperOnce('reclaim_first', tr('Reclaimed. The drift ends.'), 350); };
 const reclaim = (id: string) => { reclaimTask(id); reclaimed(); };
 const firstTaskAdded = () => { if (useAppStore.getState().tasks.length === 1) whisperOnce('first_task', tr('First task captured. The list begins.'), 450); };
@@ -181,6 +182,7 @@ export default function TodoScreen() {
         task={item.task}
         urgency={item.urgency}
         late={lateText(item.task, now)}
+        inToday={item.inToday}
         isExp={item.isExp}
         isSeed={item.isSeed}
         isFirstInFolder={item.isFirstInFolder}
@@ -190,6 +192,7 @@ export default function TodoScreen() {
         activeProjects={activeProjects}
         onCheck={checkTask}
         onSubCheck={checkSubTask}
+        onToday={moveToday}
         onTrash={trash}
         onArchive={archive}
         onEdit={editTask}
@@ -254,8 +257,8 @@ export default function TodoScreen() {
           />
           <StorageSheet ref={storage} theme={theme} />
           <TodayPicker
-            visible={pickingForToday} tasks={feed.activeInbox} now={now} theme={theme} onClose={() => setPickingForToday(false)}
-            onPick={(id) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); promoteToToday(id, today); setPickingForToday(false); }}
+            visible={pickingForToday} tasks={feed.candidates} projects={activeProjects} now={now} theme={theme} onClose={() => setPickingForToday(false)}
+            onPick={(id) => { moveToday(id); setPickingForToday(false); }}
           />
           <RestSheet
             task={restTarget} theme={theme} onClose={() => setRestTarget(null)}

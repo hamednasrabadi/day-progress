@@ -119,48 +119,42 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
   );
   if (item.type === 'today_header') return (
     <View style={{ marginBottom: 18, marginTop: 4 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('TODAY')}</Text>
-          {item.count > 0 ? (
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{num(item.count)}</Text>
-          ) : null}
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {item.sweepCount > 0 ? (
-            <TouchableOpacity onPress={actions.sweep} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
-              <Feather name="wind" size={12} color={theme.textSub} />
-              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{tr('SWEEP {sweepCount}', { sweepCount: item.sweepCount })}</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 30, marginBottom: 10 }}>
+        <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('TODAY')}</Text>
+        {item.count > 0 ? <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{num(item.count)}</Text> : null}
+        <View style={{ flex: 1 }} />
+        {item.sweepCount > 0 ? (
+          <TouchableOpacity onPress={actions.sweep} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
+            <Feather name="wind" size={12} color={theme.textSub} />
+            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{tr('SWEEP {sweepCount}', { sweepCount: item.sweepCount })}</Text>
+          </TouchableOpacity>
+        ) : null}
+        {item.canPick && item.count > 0 ? (
+          <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.pickForToday(); }} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Add to today')} style={{ padding: 4 }}>
+            <Feather name="plus" size={18} color={theme.textSub} />
+          </TouchableOpacity>
+        ) : null}
       </View>
       {/* Accent underline — marks Today as the primary section */}
       <View style={{ height: 2, backgroundColor: theme.textMain, width: 28, borderRadius: 1 }} />
     </View>
   );
-  if (item.type === 'today_empty') {
-    // When the inbox has open items, the empty-today state is also an
-    // invitation: "pull something forward." The CTA isn't auto-applied
-    // because being clamped with new deadlines without consent feels worse
-    // than being asked. With no inbox, fall back to the plain quiet line.
-    return (
-      <View style={{ paddingVertical: 18, paddingHorizontal: 14, marginBottom: 16, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', alignItems: 'center', gap: item.canPick ? 12 : 0 }}>
-        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', opacity: 0.7, textAlign: 'center' }}>
-          {item.canPick ? tr("Nothing on today's plate. Pull from the inbox?") : tr('Nothing scheduled for today.')}
-        </Text>
-        {item.canPick ? (
-          <TouchableOpacity
-            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.pickForToday(); }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: theme.textMain }}
-          >
-            <Feather name="inbox" size={13} color={theme.bg} />
-            <Text style={{ color: theme.bg, fontSize: 12, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Add from inbox')}</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-    );
-  }
+  if (item.type === 'today_empty') return (
+    <View style={{ paddingVertical: 18, paddingHorizontal: 14, marginBottom: 16, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', alignItems: 'center', gap: 12 }}>
+      <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', opacity: 0.7, textAlign: 'center' }}>
+        {item.canPick ? tr("Nothing on today's plate. Swipe a task right, or pick one here.") : tr('Nothing scheduled for today.')}
+      </Text>
+      {item.canPick ? (
+        <TouchableOpacity
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.pickForToday(); }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: theme.textMain }}
+        >
+          <Feather name="sun" size={13} color={theme.bg} />
+          <Text style={{ color: theme.bg, fontSize: 12, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Add to today')}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
   if (item.type === 'scheduled_header') return (
     <View style={{ marginTop: 14, marginBottom: 14 }}>
       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.toggleScheduled(); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>

@@ -6,11 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tr } from '../../lib/i18n';
 import { getUrgency } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
-import type { Task } from '../../store/useAppStore';
+import type { Project, Task } from '../../store/useAppStore';
 import { SheetModal, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
 
-export function TodayPicker({ visible, tasks, now, theme, onPick, onClose }: {
-  visible: boolean; tasks: Task[]; now: number; theme: Theme; onPick: (id: string) => void; onClose: () => void;
+export function TodayPicker({ visible, tasks, projects, now, theme, onPick, onClose }: {
+  visible: boolean; tasks: Task[]; projects: Project[]; now: number; theme: Theme; onPick: (id: string) => void; onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -27,12 +27,9 @@ export function TodayPicker({ visible, tasks, now, theme, onPick, onClose }: {
         </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
-        {tasks.length === 0 ? (
-          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Inbox is empty.')}</Text>
-          </View>
-        ) : tasks.map(t => {
+        {tasks.map((t) => {
           const u = getUrgency(t, now);
+          const project = projects.find(p => p.id === t.projectId);
           const urgentChipColor = u === 'overdue' || u === 'critical' ? theme.danger : u === 'high' ? theme.danger : u === 'medium' ? theme.warning : null;
           return (
             <TouchableOpacity
@@ -42,7 +39,10 @@ export function TodayPicker({ visible, tasks, now, theme, onPick, onClose }: {
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 8, borderRadius: 12, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}
             >
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.color }} />
-              <Text style={[{ flex: 1, color: theme.textMain, fontSize: 14, fontWeight: '700' }, rtlTextStyle(t.text)]} numberOfLines={1}>{t.text}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[{ color: theme.textMain, fontSize: 14, fontWeight: '700' }, rtlTextStyle(t.text)]} numberOfLines={1}>{t.text}</Text>
+                {project ? <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>{project.name}</Text> : null}
+              </View>
               {urgentChipColor ? (
                 <View style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, backgroundColor: hexToRgba(urgentChipColor, 0.12) }}>
                   <Text style={{ color: urgentChipColor, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>{u === 'overdue' ? lateText(t, now) : u === 'critical' ? tr('CRITICAL') : tr(u).toUpperCase()}</Text>

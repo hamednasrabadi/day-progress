@@ -5,8 +5,9 @@
  */
 import { useAppStore, type Priority, type Task } from '../store/useAppStore';
 import { NEUTRAL_COLOR, DEFAULT_COLOR } from './palette';
+import { getFormatDateStr } from './days';
 import { calculateNextOccurrence } from './recurrence';
-import { isLive, progressOf } from './taskRules';
+import { addedToToday, afterDateChange, isInToday, isLive, progressOf, takenOutOfToday } from './taskRules';
 
 const store = () => useAppStore.getState();
 
@@ -39,7 +40,7 @@ export function saveTask(id: string, fields: Partial<Task>) {
   // Counted when the promise is made, not on every save. Taking it back clears its marks.
   if (fields.promised && !before?.promised) store().recordPromiseMade();
   changeTask(id, {
-    ...fields, ...(fields.promised ? {} : { promiseBrokenAt: null, promiseKeptAt: undefined }),
+    ...fields, ...(before ? afterDateChange(before, fields, getFormatDateStr()) : {}), ...(fields.promised ? {} : { promiseBrokenAt: null, promiseKeptAt: undefined }),
     hasProgress: !!fields.subTasks?.length, progress: progressOf(fields.subTasks), lastTouchedAt: Date.now(),
   });
 }
@@ -55,7 +56,7 @@ export const restoreTask = (id: string) => changeTask(id, { status: undefined })
 export const deleteTask = (id: string) => store().setTasks(store().tasks.filter(t => t.id !== id));
 export const emptyTrash = () => store().setTasks(store().tasks.filter(t => t.status !== 'trash'));
 
-export const restTask = (id: string, wakeDate: string) => changeTask(id, { status: 'resting', nextWakeDate: wakeDate, lastTouchedAt: Date.now() });
+export const restTask = (id: string, wakeDate: string) => changeTask(id, { status: 'resting', nextWakeDate: wakeDate, inToday: undefined, lastTouchedAt: Date.now() });
 
 /** Brings back resting tasks whose day has come. */
 export function wakeRestingTasks(today: string) {
@@ -90,7 +91,11 @@ export function removeProject(id: string, withTasks: boolean) {
   store().deleteProject(id);
 }
 
-export const promoteToToday = (id: string, today: string) => changeTask(id, { startDate: today, lastTouchedAt: Date.now() });
+/** Puts a task in Today, or takes it out if it is there. Its own dates are not touched. */
+export const toggleToday = (id: string) => changeTask(id, (t) => {
+  const today = getFormatDateStr();
+  return { ...(isInToday(t, today) ? takenOutOfToday(today) : addedToToday()), lastTouchedAt: Date.now() };
+});
 
 /** Clears finished tasks. Those in a project stay as its record; repeating ones rest until their next date. */
 export function sweepDone() {

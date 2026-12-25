@@ -62,6 +62,28 @@ export function promiseDeadlinePassed(t: Task, now: number): boolean {
   return due !== null && due < now;
 }
 
+/**
+ * Today holds what was put there by hand, and what has reached its start or due day.
+ * Both stay, day after day, until the task is done or taken out. A task taken out
+ * comes back only when another of its dates arrives.
+ */
+export function isInToday(t: Task, today: string): boolean {
+  if (t.completed) return false;
+  return !!t.inToday || [t.startDate, t.deadlineDate].some(day => !!day && day <= today && (!t.todayOut || day > t.todayOut));
+}
+export const addedToToday = (): Partial<Task> => ({ inToday: true, todayOut: undefined });
+export const takenOutOfToday = (today: string): Partial<Task> => ({ inToday: undefined, todayOut: today });
+
+/** Waiting for a start date still ahead, unless it was put in Today anyway. */
+export const isScheduled = (t: Task, today: string) => !t.completed && !!t.startDate && t.startDate > today && !t.inToday;
+
+/** New dates put a task where they say: an old "take it out" no longer counts, a later start leaves Today. */
+export const afterDateChange = (before: Task, after: Partial<Task>, today: string): Partial<Task> => {
+  const moved = (after.startDate ?? '') !== (before.startDate ?? '');
+  if (!moved && (after.deadlineDate ?? '') === before.deadlineDate) return {};
+  return { todayOut: undefined, ...(moved && (after.startDate ?? '') > today ? { inToday: undefined } : {}) };
+};
+
 export type FinishedTask = { task: Task; keptPromise: boolean };
 
 /**
@@ -75,6 +97,7 @@ export function finishTask(t: Task, now: number): FinishedTask {
       keptPromise: false,
       task: {
         ...t, completed: false, completedAt: undefined, status: undefined, startDate: next, deadlineDate: next, lastTouchedAt: now,
+        inToday: undefined, todayOut: undefined,
         subTasks: (t.subTasks || []).map(s => ({ ...s, completed: false })), progress: 0,
       },
     };

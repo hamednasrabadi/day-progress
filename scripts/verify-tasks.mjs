@@ -114,6 +114,33 @@ check('a day-before reminder', rules.reminderAt({ ...repeating, reminderOffsetDa
 check('no reminder once done, archived or resting', [{ completed: true }, { status: 'archived' }, { status: 'resting' }, { status: 'trash' }].map((x) => rules.reminderAt({ ...repeating, ...x })), [null, null, null, null]);
 check('un-ticking goes back to the progress of its steps', rules.reopenTask(task('t', { completed: true, progress: 100, subTasks: [{ completed: true }, { completed: false }] })).progress, 50);
 
+// ─── Today ───
+const inToday = (extra, n = 0) => rules.isInToday(task('t', extra), day(n));
+check('added by hand, it stays the next days too', [0, 1, 9].map((n) => inToday({ inToday: true }, n)), [true, true, true]);
+check('due today, it stays until done', [-1, 0, 1, 5].map((n) => inToday({ deadlineDate: TODAY }, n)), [false, true, true, true]);
+check('from its start day on', [-1, 0, 3].map((n) => inToday({ startDate: TODAY, deadlineDate: day(8) }, n)), [false, true, true]);
+check('a finished task is not', inToday({ inToday: true, completed: true }), false);
+check('no dates, not added', inToday({}), false);
+check('taken out, it stays out', [0, 1].map((n) => inToday({ deadlineDate: TODAY, todayOut: TODAY }, n)), [false, false]);
+check('taken out early, back on its due day', [0, 2, 3].map((n) => inToday({ startDate: day(-4), deadlineDate: day(3), todayOut: TODAY }, n)), [false, false, true]);
+check('added by hand beats a later start', rules.isScheduled(task('t', { startDate: day(3), inToday: true }), TODAY), false);
+check('a later start waits', rules.isScheduled(task('t', { startDate: day(3) }), TODAY), true);
+check('ticked, a repeating task leaves until its next date', [0, 1].map((n) => rules.isInToday(rules.finishTask({ ...repeating, inToday: true }, at9).task, day(n))), [false, true]);
+const moved = (before, after) => { const t = task('t', before); return rules.isInToday({ ...t, ...after, ...rules.afterDateChange(t, { deadlineDate: t.deadlineDate, startDate: t.startDate, ...after }, TODAY) }, TODAY); };
+check('moved to a later start, it leaves', moved({ inToday: true }, { startDate: day(2) }), false);
+check('other edits leave it there', moved({ inToday: true }, { text: 'new' }), true);
+check('given today as its due day, it returns', moved({ deadlineDate: day(4), todayOut: TODAY }, { deadlineDate: TODAY }), true);
+
+const { buildFeed } = await load('lib/taskFeed.ts');
+const noPromises = { madeTotal: 0, keptTotal: 0, brokenTotal: 0, monthKey: '', monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0 };
+const feedOf = (tasks, { projects = [], n = 0, ...open } = {}) =>
+  buildFeed({ tasks, projects, promiseStats: noPromises, now: local(day(n)), expandedId: null, expandedProjectId: null, scheduledOpen: false, ...open });
+const shown = (feed) => feed.rows.map((r) => r.type === 'task' ? r.task.id : r.type);
+const mixed = [task('late', { deadlineDate: day(-2) }), task('hand', { inToday: true }), task('plain'), task('later', { startDate: day(4) }), task('done', { completed: true })].map((t) => ({ ...t, lastTouchedAt: local(TODAY) }));
+check('the list', shown(feedOf(mixed)), ['today_header', 'late', 'hand', 'inbox_header', 'plain', 'scheduled_header', 'inbox_comp_header', 'done']);
+check('what can still go into Today', feedOf(mixed).candidates.map((t) => t.id), ['plain', 'later']);
+check('old tasks without the new fields', shown(feedOf([task('a')], { n: 0 })).includes('a'), true);
+
 // ─── The same tick from every screen ───
 const reset = (...tasks) => useAppStore.setState({
   tasks, tasksCompletedCount: 0, promiseStats: { madeTotal: 1, keptTotal: 0, brokenTotal: 0, monthKey: '', monthlyMade: 0, monthlyKept: 0, monthlyBroken: 0 },

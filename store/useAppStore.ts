@@ -140,6 +140,9 @@ export type Task = {
   // re-completes, and re-promising a completed-then-reopened task can't
   // accidentally inflate the Kept counter.
   promiseKeptAt?: number;
+  // ── Today ── see isInToday in lib/taskRules.ts.
+  inToday?: boolean;    // put there by hand; stays until done or taken out
+  todayOut?: string;    // YYYY-MM-DD it was last taken out
 };
 
 // ─── PROMISE STATS ───
