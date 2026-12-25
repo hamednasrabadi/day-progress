@@ -164,6 +164,11 @@ check('the list', shown(feedOf(mixed)), ['today_header', 'late', 'hand', 'inbox_
 check('what can still go into Today', feedOf(mixed).candidates.map((t) => t.id), ['plain', 'later']);
 check('old tasks without the new fields', shown(feedOf([task('a')], { n: 0 })).includes('a'), true);
 
+const actions = await load('lib/taskActions.ts');
+useAppStore.setState({ tasks: [task('s', { subTasks: [{ id: 'x', text: 'x', completed: true }], progress: 100 })] });
+actions.addStep('s', 'y');
+check('a new step', [store().tasks[0].subTasks.map((x) => [x.text, x.completed]), store().tasks[0].progress], [[['x', true], ['y', false]], 50]);
+
 // ─── What a session is for ───
 const { targetGroups } = await load('lib/deepWorkTargets.ts');
 const many = Array.from({ length: 60 }, (_, i) => task(`n${i}`, { text: `Old ${i}`, createdAt: i }));

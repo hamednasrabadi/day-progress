@@ -4,7 +4,7 @@
  * each card, row and sheet is its own file in components/tasks.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, TouchableOpacity, View } from 'react-native';
+import { Keyboard, TouchableOpacity, View, type ScrollView, type ScrollViewProps } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
@@ -34,7 +35,7 @@ import { isHabitScheduledOn } from '../../lib/habitScore';
 import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
 import { playSfx } from '../../lib/sounds';
-import { archiveProject, archiveTask, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, wakeRestingTasks } from '../../lib/taskActions';
+import { addStep, archiveProject, archiveTask, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, wakeRestingTasks } from '../../lib/taskActions';
 import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
 import { promiseDeadlinePassed } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
@@ -45,6 +46,11 @@ import { useAppStore, type Task } from '../../store/useAppStore';
 // The tool tiles sit above the list and start scrolled out of view, with a strip showing.
 const TILES_HEIGHT = 74;
 const TILES_PEEK = 14;
+
+// Keeps the step being typed above the keyboard and the quick-add bar.
+const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function KeyboardList(props, ref) {
+  return <KeyboardAwareScrollView {...props} ref={ref} bottomOffset={110} />;
+});
 
 type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string };
 
@@ -62,6 +68,7 @@ const checkTask = (id: string) => {
 const checkSubTask = (id: string, subId: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('tap'); toggleSubTask(id, subId); };
 const trash = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); playSfx('undo'); trashTask(t.id); };
 const archive = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); archiveTask(t.id); };
+const addStepTo = (id: string, text: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); useAppStore.getState().markDotSeen(FEATURE_IDS.SUBTASKS); addStep(id, text); };
 const moveToday = (id: string) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); playSfx('tap'); toggleToday(id); };
 const reclaimed = () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); whisperOnce('reclaim_first', tr('Reclaimed. The drift ends.'), 350); };
 const reclaim = (id: string) => { reclaimTask(id); reclaimed(); };
@@ -191,6 +198,7 @@ export default function TodoScreen() {
         activeProjects={activeProjects}
         onCheck={checkTask}
         onSubCheck={checkSubTask}
+        onAddStep={addStepTo}
         onToday={moveToday}
         onTrash={trash}
         onArchive={archive}
@@ -234,6 +242,7 @@ export default function TodoScreen() {
               // One recycling pool per kind of row: a cell reused across kinds can paint blank.
               getItemType={item => item.type}
               renderItem={renderItem}
+              renderScrollComponent={KeyboardList}
               contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="always"

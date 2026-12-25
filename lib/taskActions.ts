@@ -50,6 +50,11 @@ export const toggleSubTask = (id: string, subId: string) => changeTask(id, (t) =
   return { subTasks, progress: progressOf(subTasks), lastTouchedAt: Date.now() };
 });
 
+export const addStep = (id: string, text: string) => changeTask(id, (t) => {
+  const subTasks = [...(t.subTasks || []), { id: String(Date.now()), text, completed: false }];
+  return { subTasks, hasProgress: true, progress: progressOf(subTasks), lastTouchedAt: Date.now() };
+});
+
 export const trashTask = (id: string) => changeTask(id, { status: 'trash' });
 export const archiveTask = (id: string) => changeTask(id, { status: 'archived' });
 export const restoreTask = (id: string) => changeTask(id, { status: undefined });
