@@ -23,14 +23,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 // Android fails to lift inputs inside full-screen Modals (e.g. the Ledger's add row).
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { CHALLENGE_PALETTE, CHALLENGE_DEFAULT } from '../../lib/palette';
+import { EmptyState } from '../../components/EmptyState';
 import { ColorPicker } from '../../components/ColorPicker';
 import { playSfx } from '../../lib/sounds';
 import Reanimated, { useSharedValue, useAnimatedProps, useAnimatedStyle, withTiming, withDelay, withSequence, withSpring, withRepeat, cancelAnimation, interpolate, Easing as ReEasing, runOnJS, FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { useAppStore, Task, Habit, CalendarSystem, Challenge, Achievement, AchievementId, Milestone, NoteEntry, DeadState, ChallengeUrgency, UrgencyStyle, NarratorTone, Note, ChallengeLink, LedgerEntry, LedgerSource, Stake, StakeKind, inferChallengeCadence, makeLedgerEntry } from '../../store/useAppStore';
 import { logProgress, tidyLedger } from '../../lib/challengeLog';
 import { getFormatDateStr } from '../../lib/days';
 import { useMinute } from '../../lib/useMinute';
+import { useAppStore, Task, Habit, CalendarSystem, Challenge, Achievement, AchievementId, Milestone, NoteEntry, DeadState, ChallengeUrgency, UrgencyStyle, NarratorTone, Note, ChallengeLink, LedgerEntry, LedgerSource, Stake, StakeKind, inferChallengeCadence, makeLedgerEntry } from '../../store/useAppStore';
 import { calculateGlobalStrength } from '../../lib/habitScore';
 import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
@@ -963,11 +964,7 @@ const AchievementsScreen = ({ visible, achievements, theme, onClose, onTrigger }
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
           {unlocked.length === 0 ? (
-            <View style={{ alignItems: 'center', paddingTop: 80, paddingHorizontal: 24 }}>
-              <Feather name="award" size={36} color={theme.textSub} style={{ opacity: 0.18, marginBottom: 18 }} />
-              <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', textAlign: 'center', marginBottom: 6 }}>{tr('Empty so far.')}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 18, opacity: 0.85 }}>{tr('Achievements appear here as you earn them. Their names won’t be shown until you do.')}</Text>
-            </View>
+            <EmptyState scene="medal" title={tr('Empty so far.')} body={tr('Achievements appear here as you earn them. Their names won’t be shown until you do.')} theme={theme} />
           ) : (
             <>
               {/* Trophy-room summary header — large numeral + small
@@ -1260,10 +1257,10 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
     if (!overreachGate && allMet) {
       armSovereignOverreach({ tasks: tasksDone, promise: promisesKept });
     }
-  // How full the ring and each bar are drawn, 0 to 1.
   }, [overreachGate, allMet, tasksDone, promisesKept, armSovereignOverreach]);
   const size = 132, stroke = 6, r = (size - stroke) / 2, circ = 2 * Math.PI * r;
 
+  // How full the ring and each bar are drawn, 0 to 1.
   const ringAnim = useRef(new Animated.Value(0)).current;
   const barAnims = useRef([0, 0, 0, 0].map(() => new Animated.Value(0))).current;
   const [displayCount, setDisplayCount] = useState(0);
@@ -1509,11 +1506,7 @@ const GraveyardScreen = ({ visible, challenges, theme, onClose, onTap, onDelete 
 
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
           {challenges.length === 0 ? (
-            <View style={{ alignItems: 'center', paddingTop: 90, paddingHorizontal: 24 }}>
-              <Feather name="moon" size={34} color={theme.textSub} style={{ opacity: 0.16, marginBottom: 18 }} />
-              <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', textAlign: 'center', marginBottom: 6 }}>{tr('The graveyard is empty.')}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '500', textAlign: 'center', lineHeight: 19, opacity: 0.9 }}>{tr('What you bury rests here. Not deleted — remembered.')}</Text>
-            </View>
+            <EmptyState scene="headstone" title={tr('The graveyard is empty.')} body={tr('What you bury rests here. Not deleted — remembered.')} theme={theme} />
           ) : (
             challenges.map(c => {
               const buriedDate = c.buriedAt ? gregorianDate(new Date(c.buriedAt), { year: true }) : '';
@@ -1603,10 +1596,7 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
           <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 20, lineHeight: 19 }}>{tr('Completing a linked habit can advance this challenge. Choose whether it does, and by how much.')}</Text>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             {active.length === 0 ? (
-              <View style={{ alignItems: 'center', paddingVertical: 30 }}>
-                <Feather name="activity" size={32} color={theme.textSub} style={{ opacity: 0.3, marginBottom: 12 }} />
-                <Text style={{ color: theme.textSub, fontSize: 14, textAlign: 'center' }}>{tr('No active habits yet.')}</Text>
-              </View>
+              <EmptyState compact scene="links" title={tr('No active habits yet.')} body={tr('Add a habit first, then link it here.')} theme={theme} />
             ) : active.map(h => {
               const link = linkFor(h.id);
               const isLinked = !!link;
@@ -1806,7 +1796,7 @@ const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkInco
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={22} color={theme.textSub} /></TouchableOpacity>
         </View>
         {achieved.length === 0 ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><Feather name="award" size={48} color={theme.textSub} style={{ marginBottom: 16, opacity: 0.3 }} /><Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Nothing completed yet.')}</Text></View>
+          <EmptyState scene="summit" title={tr('Nothing completed yet.')} body={tr('Every challenge you carry to the end stays here.')} theme={theme} />
         ) : (
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 60) }} showsVerticalScrollIndicator={false}>
             {achieved.map((c, idx) => {
@@ -2818,10 +2808,7 @@ const LedgerModal = ({ visible, theme, insets, onClose }: { visible: boolean; th
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {empty ? (
-              <View style={{ alignItems: 'center', paddingVertical: 72 }}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: theme.textMain }}>{tr('The slate is clean.')}</Text>
-                <Text style={{ fontSize: 13, color: theme.textSub, marginTop: 6 }}>{tr('Set a stake below.')}</Text>
-              </View>
+              <EmptyState scene="scales" title={tr('The slate is clean.')} body={tr('Set a stake below.')} theme={theme} />
             ) : (
               <>
                 {section('reward', tr('REWARDS'), (left) => tr('{left} to claim', { left }), LEDGER_REWARD, rewards)}
@@ -3660,16 +3647,13 @@ export default function ChallengesScreen() {
                 // a sci-fi placeholder. The CTA opens the same form
                 // the + button does, so it's the same path with a
                 // friendlier entry point on a fresh tab.
-                <View style={{ alignItems: 'center', paddingTop: 80, paddingHorizontal: 32 }}>
-                  <Feather name="target" size={36} color={theme.textSub} style={{ opacity: 0.18, marginBottom: 20 }} />
-                  <Text style={{ color: theme.textMain, fontSize: 17, fontWeight: '900', textAlign: 'center', letterSpacing: -0.3, marginBottom: 8 }}>{tr('No lines drawn.')}</Text>
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', textAlign: 'center', lineHeight: 19, marginBottom: 28, opacity: 0.85 }}>{tr('A line has a target, a deadline, and a record. You hold it, or you don’t.')}</Text>
+                <EmptyState scene="flag" title={tr('No lines drawn.')} body={tr('A line has a target, a deadline, and a record. You hold it, or you don’t.')} theme={theme}>
                   {/* Two CTAs — preset is primary because most first-time
                       users don't know what to commit to yet. The blank-form
                       path stays a click away as the secondary action. */}
                   <TouchableOpacity
                     onPress={handleOpenPresets}
-                    style={{ paddingHorizontal: 24, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}
+                    style={{ paddingHorizontal: 24, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26, marginBottom: 14 }}
                   >
                     <Feather name="grid" size={14} color={theme.bg} />
                     <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 1 }}>{tr('BROWSE PRESETS')}</Text>
@@ -3680,7 +3664,7 @@ export default function ChallengesScreen() {
                   >
                     <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>{tr('or draw your own →')}</Text>
                   </TouchableOpacity>
-                </View>
+                </EmptyState>
               ) : (
                 <>
                   {/* Single-column Line cards for living challenges — the
@@ -4169,10 +4153,7 @@ export default function ChallengesScreen() {
             </View>
             <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
               {trashChallenges.length === 0 ? (
-                <View style={{ alignItems: 'center', paddingTop: 60 }}>
-                  <Feather name="trash-2" size={32} color={theme.textSub} style={{ opacity: 0.18, marginBottom: 14 }} />
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Empty.')}</Text>
-                </View>
+                <EmptyState scene="bin" title={tr('Trash is empty.')} body={tr('A challenge you remove waits here for 30 days.')} theme={theme} />
               ) : trashChallenges.map(c => {
                 const dl = c.deletedAt ? Math.max(0, 30 - Math.floor((Date.now() - c.deletedAt) / 86400000)) : 30;
                 return (

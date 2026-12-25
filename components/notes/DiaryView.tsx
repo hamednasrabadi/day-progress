@@ -22,6 +22,7 @@ import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { AudioMemo, Note, CalendarSystem } from '../../store/useAppStore';
 import { MarkdownContent } from './MarkdownContent';
+import { EmptyScene } from '../EmptyState';
 import { AudioPlayer } from './AudioPlayer';
 import { formatDisplayDate, moodById, shortDate } from './shared';
 import { isRtl, textAlignFor } from '../../lib/rtl';
@@ -131,7 +132,7 @@ export function DiaryView({
     const isFiltered = searchQuery.trim().length > 0;
     return (
       <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 34 }}>
-        <Feather name={isFiltered ? 'search' : 'book-open'} size={50} color={C.faint} style={{ opacity: 0.5, marginBottom: 18 }} />
+        <View style={{ marginBottom: 20 }}><EmptyScene name={isFiltered ? 'lens' : 'book'} ink={C.sub} sun={C.accent} /></View>
         <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 22, marginBottom: 8 }}>
           {isFiltered ? tr('No matches.') : tr('Your diary is empty.')}
         </Text>

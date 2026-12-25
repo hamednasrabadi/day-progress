@@ -165,6 +165,7 @@ day-progress/
 │   ├── DayConqueredVariations.tsx   # "Eclipse" celebration variants
 │   ├── CalendarPicker.tsx           # Gregorian + Shamsi date picker
 │   ├── ColorPicker.tsx, ColorMixer.tsx  # ready-made colors, and mixing your own
+│   ├── EmptyState.tsx               # empty places, each with its own drawing
 │   ├── challenges/                  # Challenge UI (preset picker)
 │   ├── tasks/                       # Tasks UI: card, feed rows, editor, one file per sheet
 │   ├── deepwork/                    # Deep Work: session, host, strip, timer, picker, reflection
@@ -177,10 +178,10 @@ day-progress/
 │   ├── taskActions.ts               # every change to a task or project
 │   ├── taskNotifications.ts         # keeps OS reminders in line with the tasks
 │   ├── deepWork.ts                  # the Deep Work clock (pure)
-│   ├── capsule.ts                   # sealed-note unlock math (shared by UI + export)
-│   ├── unlocks.ts                   # progressive-unlock engine (features, thresholds)
 │   ├── challengeLog.ts              # a challenge's history, slips left out (pure)
 │   ├── notificationTaps.ts          # opens what a tapped notification is about
+│   ├── capsule.ts                   # sealed-note unlock math (shared by UI + export)
+│   ├── unlocks.ts                   # progressive-unlock engine (features, thresholds)
 │   ├── unlockTriggers.ts            # evaluates unlock conditions from store counters
 │   ├── weeklyReview.ts              # end-of-week review window logic
 │   ├── challengeChain.ts            # challenge chain / streak logic

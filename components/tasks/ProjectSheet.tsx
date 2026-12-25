@@ -9,6 +9,7 @@ import type { SeedInfo } from '../../lib/taskFeed';
 import { getUrgency, sortTasks } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { useAppStore, type CalendarSystem, type Project, type Task } from '../../store/useAppStore';
+import { EmptyState } from '../EmptyState';
 import { formatDisplayDate, hexToRgba, rtlTextStyle, type Theme } from './shared';
 import { useSheet } from './useSheet';
 
@@ -85,10 +86,7 @@ export function ProjectSheet({ ref: handle, theme, calSystem, seedInfoOf, now, o
         ) : null}
 
         {active.length === 0 && comp.length === 0 ? (
-          <View style={{ paddingVertical: 36, alignItems: 'center' }}>
-            <Feather name="folder" size={32} color={theme.border} />
-            <Text style={{ color: theme.textSub, marginTop: 12, fontSize: 13, fontWeight: '700' }}>{tr('This project is empty')}</Text>
-          </View>
+          <EmptyState compact scene="folder" title={tr('Project is empty.')} theme={theme} />
         ) : null}
 
         {/* ── ACTIVE TASKS — urgency-sorted, tap to edit ── */}

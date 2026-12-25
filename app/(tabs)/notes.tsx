@@ -10,6 +10,7 @@ import { ConfirmModal, type ConfirmRequest } from "../../components/notes/Confir
 import { DiaryView } from "../../components/notes/DiaryView";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
 import { NoteContent } from "../../components/notes/NoteContent";
+import { EmptyState } from '../../components/EmptyState';
 import { NoteEditor } from "../../components/notes/NoteEditor";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
@@ -951,14 +952,11 @@ export default function NotesScreen() {
                 </View>
               </ScrollView>
             ) : feedData.length === 0 ? (
-              <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingBottom: 80 }}>
-                <Feather name={activeFilter === "$SYS_CAPSULES" ? "clock" : activeFilter === "$SYS_LOCKED" ? "lock" : "file-text"} size={64} color={theme.textSub} style={{ opacity: 0.1, marginBottom: 20 }} />
-                <Text style={{ color: theme.textSub, fontSize: 16, fontWeight: "700", marginBottom: 6 }}>
-                  {activeFilter === "$SYS_CAPSULES" ? tr('No sealed capsules.') : activeFilter === "$SYS_LOCKED" ? tr('No locked notes.') : searchQuery ? tr('No results.') : tr('Nothing here yet.')}
-                </Text>
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "500", opacity: 0.6 }}>
-                  {searchQuery ? tr('Try a different search.') : tr('Tap + to start writing.')}
-                </Text>
+              <View style={{ flex: 1, justifyContent: "center", paddingBottom: 60 }}>
+                {searchQuery ? <EmptyState scene="lens" title={tr('No results.')} body={tr('Try a different search.')} theme={theme} />
+                  : activeFilter === "$SYS_CAPSULES" ? <EmptyState scene="letter" title={tr('No sealed capsules.')} body={tr('Seal a note until a day you choose, and it waits here.')} theme={theme} />
+                    : activeFilter === "$SYS_LOCKED" ? <EmptyState scene="padlock" title={tr('No locked notes.')} body={tr('The notes you lock are kept here.')} theme={theme} />
+                      : <EmptyState scene="page" title={tr('Nothing here yet.')} body={tr('Tap + to start writing.')} theme={theme} />}
               </View>
             ) : (
               <FlashList
@@ -1418,10 +1416,7 @@ export default function NotesScreen() {
                     );
                   })}
                   {(!historyNote?.history || historyNote.history.length === 0) && (
-                    <View style={{ alignItems: "center", marginTop: 40 }}>
-                      <Feather name="clock" size={48} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 16 }} />
-                      <Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('No history yet.')}</Text>
-                    </View>
+                    <EmptyState compact scene="layers" title={tr('No history yet.')} body={tr('When you change this note, how it was before is kept here.')} theme={theme} />
                   )}
                 </ScrollView>
               </View>
@@ -1451,13 +1446,13 @@ export default function NotesScreen() {
             </View>
             <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
               {storageTab === "trash" && trashNotes.length === 0 ? (
-                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="trash" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('Trash is empty.')}</Text></View>
+                <EmptyState scene="bin" title={tr('Trash is empty.')} body={tr('Your deleted notes will appear here.')} theme={theme} />
               ) : null}
               {storageTab === "archived" && archivedNotes.length === 0 ? (
-                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="archive" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('Archive is empty.')}</Text></View>
+                <EmptyState scene="box" title={tr('Archive is empty.')} body={tr('Notes you tuck away for later will live here.')} theme={theme} />
               ) : null}
               {storageTab === "capsules" && storageCapsules.length === 0 ? (
-                <View style={{ alignItems: "center", marginTop: 80 }}><Feather name="book-open" size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} /><Text style={{ color: theme.textSub, fontSize: 15, fontWeight: "700" }}>{tr('No consumed memories yet.')}</Text></View>
+                <EmptyState scene="openLetter" title={tr('No consumed memories yet.')} body={tr('A capsule you have opened is kept here.')} theme={theme} />
               ) : null}
 
               {/* Render Standard Archived/Trash Notes (Protecting Sealed Items) */}

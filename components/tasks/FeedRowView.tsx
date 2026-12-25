@@ -7,6 +7,7 @@ import { num, tr } from '../../lib/i18n';
 import type { FeedRow } from '../../lib/taskFeed';
 import { Text } from '../../lib/typography';
 import type { CalendarSystem, UrgencyLevel } from '../../store/useAppStore';
+import { EmptyState } from '../EmptyState';
 import { ReorderButton } from '../ReorderSheet';
 import type { SeparatorRequest } from './SeparatorModal';
 import { formatDisplayDate, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
@@ -31,57 +32,13 @@ export type FeedActions = {
 export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, calSystem, actions }: {
   item: Exclude<FeedRow, { type: 'task' }>; now: number; theme: Theme; calSystem: CalendarSystem; actions: FeedActions;
 }) {
-  if (item.type === 'empty_art') {
-    // Richer empty state than the EmptyArt utility — that one is right for
-    // storage sub-tabs (trash / archive / projects), where the user is
-    // expected to find an empty list and move on. The main tab being empty
-    // is a moment that deserves more weight: typography hierarchy (title +
-    // body), a real CTA, and an icon with enough presence to read against
-    // the bg. Voice line preserved verbatim from the original.
-    return (
-      <View style={{ alignItems: 'center', paddingTop: 56, paddingHorizontal: 32, paddingBottom: 80 }}>
-        <View style={{
-          width: 72, height: 72, borderRadius: 36,
-          backgroundColor: hexToRgba(theme.textMain, 0.05),
-          borderWidth: 1, borderColor: theme.border,
-          alignItems: 'center', justifyContent: 'center',
-          marginBottom: 24,
-        }}>
-          <Feather name="check-circle" size={30} color={theme.textMain} style={{ opacity: 0.4 }} />
-        </View>
-        <Text style={{
-          color: theme.textMain, fontSize: 22, fontWeight: '900',
-          letterSpacing: -0.5, marginBottom: 10, textAlign: 'center',
-        }}>
-          {tr('All caught up.')}
-        </Text>
-        <Text style={{
-          color: theme.textSub, fontSize: 14, fontWeight: '500',
-          lineHeight: 21, textAlign: 'center', marginBottom: 28,
-          maxWidth: 280,
-        }}>
-          {tr('Add anything you want to track. Deadlines, recurring stuff, half-thoughts — capture it here.')}
-        </Text>
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            actions.addTask();
-          }}
-          activeOpacity={0.85}
-          style={{
-            flexDirection: 'row', alignItems: 'center', gap: 8,
-            paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12,
-            backgroundColor: theme.textMain,
-          }}
-        >
-          <Feather name="plus" size={14} color={theme.bg} />
-          <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>
-            {tr('Capture a task')}
-          </Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  if (item.type === 'empty_art') return (
+    <EmptyState
+      scene="list" theme={theme} title={tr('All caught up.')}
+      body={tr('Add anything you want to track. Deadlines, recurring stuff, half-thoughts — capture it here.')}
+      action={{ label: tr('Capture a task'), onPress: () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.addTask(); } }}
+    />
+  );
   if (item.type === 'promise_tally') {
     // Reflective, not punitive — neutral palette, no exclamation marks,
     // no "you broke X promises" framing. The stat is a quiet record;
@@ -209,7 +166,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
       <Feather name="archive" size={16} color={theme.success} /><Text style={{ color: theme.success, fontWeight: '900', fontSize: 13 }}>{tr('Archive Completed Project')}</Text>
     </TouchableOpacity>
   );
-  if (item.type === 'project_empty') return <Text style={{ color: theme.textSub, fontSize: 13, textAlign: 'center', marginVertical: 16 }}>{tr('Project is empty.')}</Text>;
+  if (item.type === 'project_empty') return <EmptyState compact scene="folder" title={tr('Project is empty.')} theme={theme} />;
   if (item.type === 'project_seed_ctas') return (
     <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16, marginHorizontal: 16 }}>
       <TouchableOpacity onPress={() => actions.reclaimProject(item.project.id)} style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: '#10B981', alignItems: 'center' }}>

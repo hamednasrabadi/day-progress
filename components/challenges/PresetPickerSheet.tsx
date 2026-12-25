@@ -39,6 +39,7 @@ import {
 } from '../../lib/challengePresets';
 import { num, tr } from '../../lib/i18n';
 
+import { EmptyState } from '../EmptyState';
 type Theme = {
   bg: string;
   surface: string;
@@ -128,13 +129,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
       {availablePresets.length === 0 ? (
         // Empty state: every preset has been taken or completed. The
         // catalogue is supposed to thin out — this is the win state.
-        <View style={{ paddingHorizontal: 32, paddingTop: 60, alignItems: 'center' }}>
-          <Feather name="check-circle" size={36} color={theme.textSub} style={{ opacity: 0.2, marginBottom: 16 }} />
-          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', textAlign: 'center', marginBottom: 8 }}>{tr('Catalogue cleared.')}</Text>
-          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '500', textAlign: 'center', lineHeight: 19 }}>
-            {tr('Every preset is either active or already won. Build a custom challenge from the + button.')}
-          </Text>
-        </View>
+        <EmptyState scene="summit" title={tr('Catalogue cleared.')} body={tr('Every preset is either active or already won. Build a custom challenge from the + button.')} theme={theme} />
       ) : (
         <>
           {/* Category chip strip — react-native-gesture-handler's

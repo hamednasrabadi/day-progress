@@ -8,6 +8,7 @@ import { DOT, IS_FA, num, tr } from '../../lib/i18n';
 import { gregorianDate } from '../../lib/i18n/dates';
 import { Text } from '../../lib/typography';
 import { useAppStore } from '../../store/useAppStore';
+import { EmptyState } from '../EmptyState';
 import { ConfirmModal, SheetModal, hexToRgba, type ConfirmRequest, type Theme } from '../tasks/shared';
 
 export function HistorySheet({ theme, onClose }: { theme: Theme; onClose: () => void }) {
@@ -34,10 +35,7 @@ export function HistorySheet({ theme, onClose }: { theme: Theme; onClose: () => 
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
         {sorted.length === 0 ? (
-          <View style={{ paddingVertical: 60, alignItems: 'center' }}>
-            <Feather name="clock" size={48} color={theme.textSub} style={{ opacity: 0.2, marginBottom: 14 }} />
-            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('No sessions yet.')}</Text>
-          </View>
+          <EmptyState scene="hourglass" title={tr('No sessions yet.')} body={tr('Finish a Deep Work session and it is kept here.')} theme={theme} />
         ) : sorted.map(s => {
           const expanded = expandedId === s.id;
           const d = new Date(s.startedAt);

@@ -10,7 +10,8 @@ import { tr } from '../../lib/i18n';
 import { deleteArchivedDone, deleteTask, emptyTrash, removeProject, restoreTask } from '../../lib/taskActions';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Project, type Task } from '../../store/useAppStore';
-import { ConfirmModal, EmptyArt, hexToRgba, rtlTextStyle, type ConfirmRequest, type Theme } from './shared';
+import { EmptyState } from '../EmptyState';
+import { ConfirmModal, hexToRgba, rtlTextStyle, type ConfirmRequest, type Theme } from './shared';
 import { useSheet } from './useSheet';
 
 export type StorageHandle = { open: () => void; close: () => void };
@@ -65,9 +66,9 @@ export function StorageSheet({ ref: handle, theme }: { ref: React.Ref<StorageHan
         </GHScrollView>
       </View>
       <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        {storageTab === 'trash' && trashTasks.length === 0 ? <EmptyArt icon="trash" message={tr('Trash is empty. Your deleted tasks will appear here.')} theme={theme} /> : null}
-        {storageTab === 'archived' && archivedTasks.length === 0 ? <EmptyArt icon="archive" message={tr('Archive is empty. Tasks you tuck away for later will live here.')} theme={theme} /> : null}
-        {storageTab === 'projects' && archivedProjects.length === 0 ? <EmptyArt icon="folder" message={tr('No archived projects yet. Completed ones will rest here.')} theme={theme} /> : null}
+        {storageTab === 'trash' && trashTasks.length === 0 ? <EmptyState scene="bin" title={tr('Trash is empty.')} body={tr('Your deleted tasks will appear here.')} theme={theme} /> : null}
+        {storageTab === 'archived' && archivedTasks.length === 0 ? <EmptyState scene="box" title={tr('Archive is empty.')} body={tr('Tasks you tuck away for later will live here.')} theme={theme} /> : null}
+        {storageTab === 'projects' && archivedProjects.length === 0 ? <EmptyState scene="folder" title={tr('No archived projects yet.')} body={tr('Completed ones will rest here.')} theme={theme} /> : null}
 
         {(storageTab === 'trash' ? trashTasks : storageTab === 'archived' ? archivedTasks : []).map((t: Task) => (
           <View key={t.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center' }}>

@@ -42,13 +42,6 @@ export const lateText = (t: Task, now: number) => {
 /** Overdue, or due within a day. */
 export const isPressing = (u: UrgencyLevel) => u === 'overdue' || u === 'critical' || u === 'high';
 
-export const EmptyArt = ({ icon, message, theme }: { icon: any; message: string; theme: Theme }) => (
-  <View style={{ alignItems: 'center', justifyContent: 'center', marginTop: 80, paddingHorizontal: 40, paddingBottom: 60 }}>
-    <Feather name={icon} size={64} color={theme.textSub} style={{ opacity: 0.15, marginBottom: 20 }} />
-    <Text style={{ color: theme.textSub, fontSize: 15, fontWeight: '700', textAlign: 'center', opacity: 0.6, lineHeight: 22 }}>{message}</Text>
-  </View>
-);
-
 export type ConfirmRequest = { title: string; message: string; label: string; onConfirm: () => void };
 
 /** A yes / no question about something that can't be undone. Render it only while there is one. */

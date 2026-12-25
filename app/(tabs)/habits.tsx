@@ -29,6 +29,7 @@ import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop, Bottom
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { PALETTE, DEFAULT_COLOR } from '../../lib/palette';
 import { HABIT_CHANNEL_ID } from '../../lib/notifChannels';
+import { EmptyState } from '../../components/EmptyState';
 import { ColorPicker } from '../../components/ColorPicker';
 import { useAppStore, Habit, HabitStatus, TimeBlock, Note } from '../../store/useAppStore';
 import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn, scoreDay } from '../../lib/habitScore';
@@ -755,7 +756,7 @@ export default function HabitsScreen() {
       }
     });
 
-    if (data.length === 0) data.push({ type: 'empty', id: 'empty' });
+    if (data.length === 0) data.push({ type: 'empty', id: 'empty', noHabits: !habits.some(h => h.status === 'active') });
     return data;
   }, [habits, scheduledHabits, selectedDateStr]);
 
@@ -891,6 +892,7 @@ export default function HabitsScreen() {
 
   const renderFlashListItem = useCallback(({ item }: any) => {
     if (item.type === 'empty') {
+      if (item.noHabits) return <EmptyState scene="sprout" title={tr('No habits yet.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} />;
       const emptyLines = [
         tr('Nothing scheduled. The day is an open field.'),
         tr('No habits today. Rest is part of the system.'),
@@ -901,12 +903,7 @@ export default function HabitsScreen() {
         tr("Nothing here. Sometimes that's the point."),
       ];
       const msg = emptyLines[new Date().getDay() % emptyLines.length];
-      return (
-        <View style={{ alignItems: 'center', marginTop: 60, paddingHorizontal: 40 }}>
-          <Feather name="wind" size={64} color={theme.textSub} style={{ opacity: 0.1, marginBottom: 20 }} />
-          <Text style={{ color: theme.textSub, fontSize: 15, fontWeight: '600', fontStyle: 'italic', textAlign: 'center', lineHeight: 24 }}>{msg}</Text>
-        </View>
-      );
+      return <EmptyState scene="field" title={msg} theme={theme} />;
     }
     if (item.type === 'header') {
       const isBlockDone = item.completed === item.total;
@@ -1519,11 +1516,7 @@ export default function HabitsScreen() {
                   const active = habits.filter(h => h.status === 'active');
                   const retired = habits.filter(h => h.status === 'retired' && !h.vanished);
                   if (active.length + retired.length === 0) {
-                    return (
-                      <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                        <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '600' }}>{tr('No habits yet.')}</Text>
-                      </View>
-                    );
+                    return <EmptyState compact scene="sprout" title={tr('No habits yet.')} body={tr('Strength starts counting with the first one.')} theme={theme} />;
                   }
 
                   // Compute 30-day history — global strength score as-of each day
@@ -1719,7 +1712,7 @@ export default function HabitsScreen() {
               {/* TROPHIES — retired habits as medallions; long-press one to Bring back. */}
               {storageTab === 'trophies' && (
                 retiredHabits.length === 0
-                  ? <View style={{ alignItems: 'center', marginTop: 40 }}><Feather name="award" size={40} color={theme.textSub} style={{ opacity: 0.2 }} /></View>
+                  ? <EmptyState scene="shelf" title={tr('The shelf is empty.')} body={tr('A habit you retire is kept here with the strength it earned.')} theme={theme} />
                   : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
                       {retiredHabits.map((h: Habit) => {
                         const totalDays = new Set(h.history).size;
@@ -1747,7 +1740,7 @@ export default function HabitsScreen() {
               {/* ACTIVE — tap to edit, archive, or delete (only if never completed). */}
               {storageTab === 'active' && (
                 storageActive.length === 0
-                  ? <View style={{ alignItems: 'center', marginTop: 40 }}><Feather name="list" size={40} color={theme.textSub} style={{ opacity: 0.2 }} /></View>
+                  ? <EmptyState scene="sprout" title={tr('No active habits.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} />
                   : storageActive.map((h: Habit) => (
                       <View key={h.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center' }}>
                         <TouchableOpacity style={{ flex: 1 }} onPress={() => { closeStorage(); openSheet(h); }}>
@@ -1767,7 +1760,7 @@ export default function HabitsScreen() {
               {/* PAUSED — archived; restore or delete (only if never completed). */}
               {storageTab === 'paused' && (
                 storageArchived.length === 0
-                  ? <View style={{ alignItems: 'center', marginTop: 40 }}><Feather name="archive" size={40} color={theme.textSub} style={{ opacity: 0.2 }} /></View>
+                  ? <EmptyState scene="bench" title={tr('Nothing is paused.')} body={tr('A paused habit waits here, and its strength waits with it.')} theme={theme} />
                   : storageArchived.map((h: Habit) => (
                       <View key={h.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center' }}>
                         <View style={{ flex: 1 }}>
@@ -2201,10 +2194,7 @@ export default function HabitsScreen() {
                 </View>
                 <GHScrollView contentContainerStyle={{ paddingHorizontal: 28, paddingBottom: 40, gap: 12 }}>
                   {(!pact?.history || pact.history.length === 0) && (
-                    <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                      <Feather name="clock" size={40} color={theme.textSub} style={{ opacity: 0.2, marginBottom: 14 }} />
-                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('No past levels yet.')}</Text>
-                    </View>
+                    <EmptyState compact scene="steps" title={tr('No past levels yet.')} body={tr('When a Pact ends, how it went is written here.')} theme={theme} />
                   )}
                   {pact?.history?.slice().reverse().map((snap, idx) => {
                     const duration = diffInDays(snap.startedAt, snap.endedAt);
