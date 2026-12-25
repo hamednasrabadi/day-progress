@@ -3,7 +3,8 @@
  * so scripts/verify-tasks.mjs can load it from plain Node.
  */
 import type { Priority, SubTask, Task, UrgencyLevel } from '../store/useAppStore';
-import { diffInDays, getFormatDateStr } from './days';
+import { momentOf } from './clockTime';
+import { addDays, dayToDate, diffInDays, getFormatDateStr } from './days';
 import { calculateNextOccurrence } from './recurrence';
 
 const HOUR = 3600000;
@@ -158,11 +159,29 @@ export function finishTask(t: Task, now: number): FinishedTask {
 /** Un-ticking. A promise it kept is open again: done or not, it is answered the next time. */
 export const reopenTask = (t: Task): Task => ({ ...t, completed: false, completedAt: undefined, promiseKeptAt: undefined, progress: progressOf(t.subTasks) });
 
+/** When a task's reminder rings for one of its due days: the day itself unless told otherwise. */
+const ringsFor = (t: Task, dueDay: string) => momentOf(addDays(dueDay, -(t.reminderOffsetDays || 0)), t.reminderTime);
+
 /** When a task's reminder should ring, or null when it has none. */
-export function reminderAt(t: Task): number | null {
-  if (!t.hasReminder || !t.deadlineDate || !t.reminderTime || t.completed || !isLive(t)) return null;
-  const [y, m, d] = t.deadlineDate.split('-').map(Number);
-  const [h, min] = t.reminderTime.split(':').map(Number);
-  const ms = new Date(y, m - 1, d - (t.reminderOffsetDays || 0), h, min || 0).getTime();
-  return Number.isNaN(ms) ? null : ms;
+export const reminderAt = (t: Task): number | null =>
+  (t.hasReminder && t.deadlineDate && !t.completed && isLive(t) ? ringsFor(t, t.deadlineDate) : null);
+
+/**
+ * Every time a task still rings between now and `until`. A repeating task rings on each
+ * of its dates, ticked or not. A resting one is quiet until the day it comes back.
+ */
+export function upcomingReminders(t: Task, now: number, until: number): number[] {
+  const resting = t.status === 'resting';
+  if (!t.hasReminder || !t.deadlineDate || t.completed || !(isLive(t) || resting)) return [];
+  const from = resting ? Math.max(now, momentOf(t.nextWakeDate || t.deadlineDate, '00:00') ?? now) : now;
+  const repeats = !!t.recurType && t.recurType !== 'none';
+  const times: number[] = [];
+  // Every step is at least a day ahead; the count only guards against a broken date.
+  for (let day = t.deadlineDate, i = 0; i < 4000; day = calculateNextOccurrence(t, dayToDate(day)), i++) {
+    const at = ringsFor(t, day);
+    if (at === null || at > until) break;
+    if (at > from) times.push(at);
+    if (!repeats) break;
+  }
+  return times;
 }

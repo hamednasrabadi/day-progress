@@ -53,6 +53,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/images/notification-icon.png",
           "sounds": [
             "./assets/pop.wav"
           ]

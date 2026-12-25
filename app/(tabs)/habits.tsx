@@ -9,14 +9,14 @@ import { DateStrip, type DateStripHandle } from '../../components/habits/DateStr
 import { HabitCard } from '../../components/habits/HabitCard';
 import { JumpToDay } from '../../components/habits/JumpToDay';
 import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
-import { completionsOn, getPactQuestion, getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
+import { getPactQuestion, getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
 import { playSfx } from '../../lib/sounds';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
 import { getWeeklyReviewWindow } from '../../lib/weeklyReview';
 import { rtlInputStyle, dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
-import notifee, { TriggerType, RepeatFrequency, AlarmType } from '@notifee/react-native';
+import notifee from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
 import { Feather } from '@expo/vector-icons';
@@ -28,11 +28,12 @@ import { FlashList } from '@shopify/flash-list';
 import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { PALETTE, DEFAULT_COLOR } from '../../lib/palette';
-import { HABIT_CHANNEL_ID } from '../../lib/notifChannels';
+import { readTime } from '../../lib/clockTime';
+import { habitRemindersBroken, notificationsAllowed } from '../../lib/reminders';
 import { EmptyState } from '../../components/EmptyState';
 import { ColorPicker } from '../../components/ColorPicker';
 import { useAppStore, Habit, HabitStatus, TimeBlock, Note } from '../../store/useAppStore';
-import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn, scoreDay } from '../../lib/habitScore';
+import { calculateGlobalStrength, calculateStreak, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
 import { LIST_SEPARATOR, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
@@ -98,6 +99,9 @@ const TIME_BLOCKS = [
   { id: 'anytime', label: tr('Anytime'), icon: 'clock', time: tr('Floating Habit') },
 ] as const;
 
+/** Filled in when a reminder is turned on: without a time it would never ring. */
+const USUAL_TIME: Record<TimeBlock, string> = { morning: '08:30', afternoon: '14:00', evening: '20:00', anytime: '10:00' };
+
 const JS_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const UI_DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
@@ -105,14 +109,6 @@ const UI_DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 // Android-only: disable font padding so deep descenders (ر / ز / ژ) don't bump the TextInput's measured height.
 // Ignored on iOS. Apply to every TextInput that can receive Persian/Arabic input.
 const persianSafeInputStyle = { includeFontPadding: false as const };
-
-// Without a pressAction, tapping the notification does nothing at all on Android.
-const HABIT_ALERT = { channelId: HABIT_CHANNEL_ID, pressAction: { id: 'default' } };
-const getNextTriggerTimestamp = (h: number, m: number) => {
-  const now = new Date(); const target = new Date(); target.setHours(h, m, 0, 0);
-  if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
-  return target.getTime();
-};
 
 function getShamsiDateParts(date: Date) {
   const j_days_in_month = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
@@ -126,59 +122,6 @@ function getShamsiDateParts(date: Date) {
   let i = 0; for (i; i < 11 && j_day_no >= j_days_in_month[i]; ++i) j_day_no -= j_days_in_month[i];
   return { year: jy, month: i + 1, day: j_day_no + 1 };
 }
-
-const parseTimeString = (text: string) => {
-  if (!text) return '';
-  let cleaned = toLatinDigits(text).replace(/[^0-9:]/g, '');
-  if (!cleaned.includes(':')) {
-    if (cleaned.length <= 2) cleaned = `${cleaned.padStart(2, '0')}:00`;
-    else if (cleaned.length === 3) cleaned = `0${cleaned.slice(0,1)}:${cleaned.slice(1)}`;
-    else cleaned = `${cleaned.slice(0,2)}:${cleaned.slice(2,4)}`;
-  } else {
-    let parts = cleaned.split(':');
-    cleaned = `${parts[0].padStart(2, '0')}:${(parts[1] || '00').padEnd(2, '0').slice(0, 2)}`;
-  }
-  let [hStr, mStr] = cleaned.split(':');
-  let h = Math.min(23, parseInt(hStr, 10) || 0); let m = Math.min(59, parseInt(mStr, 10) || 0);
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-};
-
-// Current streak = consecutive SCHEDULED days the habit was satisfied, walking
-// back from today. The key rule: days the habit isn't due on (e.g. a gym habit's
-// off-days on a Mon/Wed/Fri schedule) are skipped — they neither extend nor
-// break the streak. Only a scheduled day that was missed (not completed, rested,
-// or skipped) ends it. Without the schedule check the streak broke on the first
-// off-day, capping things like a 3×/week gym habit at ~1.
-const calculateStreak = (habit: Habit) => {
-  const history = habit.history;
-  const restDays = habit.restDays || [];
-  const skippedDays = habit.skippedDays || [];
-  const targetCount = habit.targetCount;
-  if (!history || history.length === 0) return 0;
-  const dateCounts: Record<string, number> = {};
-  history.forEach(d => { dateCounts[d] = (dateCounts[d] || 0) + 1; });
-  const completedDates = Object.keys(dateCounts).filter(d => dateCounts[d] >= targetCount);
-
-  // Floor the walk at the habit's creation date so interval habits (whose
-  // pre-startDate days read as "not scheduled") can't loop backward forever.
-  const created = new Date(habit.createdAt);
-  const createdStr = `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`;
-
-  const today = getFormatDateStr(); let checkDate = new Date(); checkDate.setMinutes(checkDate.getMinutes() - checkDate.getTimezoneOffset());
-  let streak = 0;
-  if (!completedDates.includes(today) && !restDays.includes(today)) checkDate.setDate(checkDate.getDate() - 1);
-
-  while (true) {
-    const checkDateStr = checkDate.toISOString().split('T')[0];
-    if (checkDateStr < createdStr) break;
-    if (skippedDays.includes(checkDateStr)) break;
-    if (completedDates.includes(checkDateStr)) { streak++; checkDate.setDate(checkDate.getDate() - 1); }
-    else if (restDays.includes(checkDateStr)) { checkDate.setDate(checkDate.getDate() - 1); }
-    else if (!isHabitScheduledOn(habit, checkDateStr)) { checkDate.setDate(checkDate.getDate() - 1); } // off-day: not due, so it can't break the streak
-    else break; // a scheduled day with no completion/rest/skip → streak ends
-  }
-  return streak;
-};
 
 // Strength Score — implementation lives in `lib/habitScore.ts` so the
 // Challenges-tab unlock can read it without dragging this whole file in.
@@ -230,7 +173,7 @@ export default function HabitsScreen() {
 
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
-    addOrUpdateHabit, deleteHabit, reorderHabits, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction,
+    addOrUpdateHabit, deleteHabit, reorderHabits, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction, tickHabit,
     setHabitCompletionNote, markWhisperSeen,
     lastDayConqueredCelebrated, setLastDayConqueredCelebrated,
     weeklyReflections, addWeeklyReflection, addOrUpdateNote, incrementTotalNotesCreated,
@@ -386,117 +329,6 @@ export default function HabitsScreen() {
     return { strong, ok, rough };
   }, [reviewWindow.anchor, dayLog]);
 
-  // Debounce ref to avoid notification reschedule on every keystroke
-  const notifDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const scheduleAllNotifications = useCallback(async (habitsToSchedule: Habit[], currentPact: typeof pact) => {
-    try {
-      const today = getFormatDateStr();
-      const triggerIds = await notifee.getTriggerNotificationIds();
-      // Cancels per-habit reminders, streak warnings, and pact deadline pings
-      // — all use the `habit_` prefix so a single filter covers everything.
-      const habitIds = triggerIds.filter(id => id.startsWith('habit_'));
-      if (habitIds.length > 0) await notifee.cancelTriggerNotifications(habitIds);
-
-      // Track which habits are still pending today — drives the streak warning below.
-      const atRisk: { habit: Habit; streak: number }[] = [];
-
-      for (const h of habitsToSchedule) {
-        if (h.status !== 'active') continue;
-        const isScheduledToday = h.scheduleType === 'interval'
-          ? (diffInDays(h.startDate || today, today) >= 0 && diffInDays(h.startDate || today, today) % (h.intervalDays || 1) === 0)
-          : (h.frequency.length === 0 || h.frequency.includes(JS_DAYS[new Date().getDay()]));
-        if (!isScheduledToday) continue;
-        if (h.restDays?.includes(today) || h.skippedDays?.includes(today)) continue;
-        const todayCount = h.history.filter((d: string) => d === today).length;
-        if (todayCount >= h.targetCount) continue;
-
-        // Per-habit explicit reminder at user-chosen time.
-        if (h.hasReminder && h.reminderTime) {
-          const [hrs, mins] = h.reminderTime.split(':').map(Number);
-          if (!isNaN(hrs) && !isNaN(mins)) {
-            await notifee.createTriggerNotification({
-              id: `habit_reminder_${h.id}`,
-              title: tr('Reminder: {title}', { title: h.title }),
-              body: tr('Time to get it done! ({todayCount}/{targetCount})', { todayCount, targetCount: h.targetCount }),
-              android: HABIT_ALERT,
-              ios: { sound: `pop.wav` }
-            }, { type: TriggerType.TIMESTAMP, timestamp: getNextTriggerTimestamp(hrs, mins), alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } });
-          }
-        }
-
-        // Streak-at-risk check: only nag on habits where there's actually momentum to lose.
-        const streak = calculateStreak(h);
-        if (streak >= 3) atRisk.push({ habit: h, streak });
-      }
-
-      // ── Streak-at-risk evening warning ───────────────────────────────────
-      // One consolidated notification at 8 PM listing every habit with a 3+
-      // day streak that's still incomplete. Single ping (not one per habit) so
-      // it never devolves into a wall of notifications. Skipped if 8 PM has
-      // already passed today — re-runs throughout the day catch the user as
-      // they complete habits and prune the at-risk list.
-      if (atRisk.length > 0 && useAppStore.getState().streakRemindersEnabled) {
-        const target = new Date(); target.setHours(20, 0, 0, 0);
-        if (target.getTime() > Date.now()) {
-          const titles = atRisk.map(x => x.habit.title);
-          const title = tr('Before the sun sets');
-          const body = atRisk.length === 1
-            ? tr('{titles} is still open — keep your {streak}-day run going, if you like.', { titles: titles[0], streak: atRisk[0].streak })
-            : titles.length > 3
-              ? tr('Still open: {titles} + {count} more.', { titles: titles.slice(0, 3).join(LIST_SEPARATOR), count: titles.length - 3 })
-              : tr('Still open: {titles}.', { titles: titles.join(LIST_SEPARATOR) });
-          await notifee.createTriggerNotification({
-            id: `habit_streak_warn_${today.replace(/-/g, '')}`,
-            title, body,
-            android: HABIT_ALERT,
-            ios: { sound: `pop.wav` },
-          }, { type: TriggerType.TIMESTAMP, timestamp: target.getTime(), alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } });
-        }
-      }
-
-      // ── Pact deadline approaching ────────────────────────────────────────
-      // Daily 8 AM ping during the final 3 days of an active Pact, including
-      // deadline day itself. Pacts are explicit high-stakes commitments — silent
-      // failure is the worst outcome, so we escalate with daily reminders rather
-      // than a single one-shot heads-up.
-      if (currentPact && currentPact.deadline) {
-        const daysToDeadline = diffInDays(today, currentPact.deadline);
-        if (daysToDeadline >= 0 && daysToDeadline <= 3) {
-          for (let d = 0; d <= daysToDeadline; d++) {
-            const target = new Date();
-            target.setDate(target.getDate() + d);
-            target.setHours(8, 0, 0, 0);
-            if (target.getTime() <= Date.now()) continue;
-            const remaining = daysToDeadline - d;
-            const title = remaining === 0 ? tr('Pact ends today')
-              : remaining === 1 ? tr('Pact ends tomorrow')
-              : tr('Pact ends in {remaining} days', { remaining });
-            const body = tr('Your Level {level} Pact — show up or face the fall.', { level: currentPact.level });
-            const stamp = `${target.getFullYear()}${String(target.getMonth() + 1).padStart(2, '0')}${String(target.getDate()).padStart(2, '0')}`;
-            await notifee.createTriggerNotification({
-              id: `habit_pact_deadline_${stamp}`,
-              title, body,
-              android: HABIT_ALERT,
-              ios: { sound: `pop.wav` },
-            }, { type: TriggerType.TIMESTAMP, timestamp: target.getTime(), alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } });
-          }
-        }
-      }
-    } catch(e) { console.warn(e); }
-  }, []);
-
-  // Debounced notification scheduling — don't fire on every tiny state change.
-  // Re-syncs on habits OR pact changes so streak warnings and deadline pings
-  // stay aligned with whatever the user just edited.
-  useEffect(() => {
-    if (notifDebounceRef.current) clearTimeout(notifDebounceRef.current);
-    notifDebounceRef.current = setTimeout(() => {
-      scheduleAllNotifications(habits, pact);
-    }, 1500);
-    return () => { if (notifDebounceRef.current) clearTimeout(notifDebounceRef.current); };
-  }, [habits, pact, scheduleAllNotifications]);
-
   // Notification permission verification on tab focus
   const [notifCompromised, setNotifCompromised] = useState(false);
 
@@ -544,29 +376,26 @@ export default function HabitsScreen() {
     }
   }, [habits, showWhisper, markWhisperSeen]));
 
+  // Checked when the tab opens, when the app comes back (from the phone's settings) and after an edit.
   useFocusEffect(useCallback(() => {
-    const verify = async () => {
-      try {
-        const settings = await notifee.getNotificationSettings();
-        const permOk = settings.authorizationStatus >= 1;
-        const triggerIds = await notifee.getTriggerNotificationIds();
-        const habitTriggers = triggerIds.filter(id => id.startsWith('habit_'));
-        const habitsWithReminders = habits.filter(h => h.hasReminder && h.status === 'active');
-        const triggersOk = habitsWithReminders.length === 0 || habitTriggers.length > 0;
-        setNotifCompromised(!permOk || !triggersOk);
-      } catch (e) { /* silent */ }
-    };
-    verify();
+    let left = false;
+    const verify = () => { habitRemindersBroken().then(broken => { if (!left) setNotifCompromised(broken); }).catch(() => {}); };
+    // After the edit's own reminders are in place.
+    const timer = setTimeout(verify, 1500);
+    const app = AppState.addEventListener('change', (state) => { if (state === 'active') verify(); });
+    return () => { left = true; clearTimeout(timer); app.remove(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [habits]));
 
   const repairNotifications = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       await notifee.requestPermission();
-      await scheduleAllNotifications(habits, pact);
-      setNotifCompromised(false);
-    } catch (e) { /* silent */ }
-  }, [habits, pact, scheduleAllNotifications]);
+      // Refused twice, Android no longer asks: only its settings can turn them on.
+      if (!await notificationsAllowed()) { await notifee.openNotificationSettings(); return; }
+      setNotifCompromised(await habitRemindersBroken());
+    } catch (e) { console.warn('Could not repair reminders', e); }
+  }, []);
 
   const handleReminderTimeChange = useCallback((text: string) => {
     let cleaned = toLatinDigits(text).replace(/[^0-9]/g, '').slice(0, 4);
@@ -619,8 +448,8 @@ export default function HabitsScreen() {
       frequency: newScheduleType === 'days' ? newFrequency : [],
       intervalDays: newScheduleType === 'interval' ? Math.max(1, parseInt(newIntervalDays) || 1) : undefined,
       startDate: newScheduleType === 'interval' ? newStartDate : undefined,
-      hasReminder: newHasReminder,
-      reminderTime: newHasReminder ? parseTimeString(newReminderTime) : '',
+      hasReminder: newHasReminder && !!readTime(newReminderTime),
+      reminderTime: newHasReminder ? readTime(newReminderTime) : '',
       history: existing?.history || [],
       restDays: existing?.restDays || [],
       skippedDays: existing?.skippedDays || [],
@@ -748,7 +577,7 @@ export default function HabitsScreen() {
           if (h.skippedDays?.includes(selectedDateStr)) currentStatus = 'skipped';
           else if (h.restDays?.includes(selectedDateStr)) currentStatus = 'rest';
           else if (todayCount >= h.targetCount) currentStatus = 'done';
-          const currentStreak = calculateStreak(h);
+          const currentStreak = calculateStreak(h, getFormatDateStr());
           const strengthScore = calculateStrengthScore(h, strengthDay);
 
           data.push({ type: 'habit', id: h.id, habit: h, todayCount, currentStatus, currentStreak, strengthScore });
@@ -843,18 +672,10 @@ export default function HabitsScreen() {
         }
       }
     }
-    toggleHabitAction(id, action as any, dateStr);
-    // Auto-tick today's intent items linked to this habit. Only fires on the
-    // 'done' action — skip/rest/clear shouldn't tick an intent. Same forward-
-    // only semantics for the linked-challenges advancement: completing a
-    // habit nudges every linked challenge forward, but un-completing the
-    // habit does NOT roll the challenge back. Rollback is a separate
-    // intentional action via the challenge's −1 button.
-    if (action === 'done') {
-      useAppStore.getState().autoCheckIntentsForHabit(id, dateStr);
-      useAppStore.getState().advanceLinkedChallengesForHabit(id, dateStr);
-    }
-  }, [toggleHabitAction, showWhisper, markWhisperSeen]);
+    // A tick moves the linked intent and challenges forward (tickHabit). Skip, rest and
+    // clear don't, and clearing a habit doesn't take a challenge back: that is its own −1.
+    if (action === 'done') tickHabit(id, dateStr); else toggleHabitAction(id, action as any, dateStr);
+  }, [tickHabit, toggleHabitAction, showWhisper, markWhisperSeen]);
 
   const handleOpenDetail = useCallback((habit: Habit) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -989,10 +810,8 @@ export default function HabitsScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     playSfx('check');
     // A real tick on that day: history, strength, linked intent and goals.
-    for (let n = completionsOn(habit, day); n < habit.targetCount; n++) toggleHabitAction(habit.id, 'done', day);
-    useAppStore.getState().autoCheckIntentsForHabit(habit.id, day);
-    useAppStore.getState().advanceLinkedChallengesForHabit(habit.id, day);
-  }, [pact, pactQuestion, setPact, toggleHabitAction]);
+    tickHabit(habit.id, day, true);
+  }, [pact, pactQuestion, setPact, tickHabit]);
 
   // Check if pact just completed or expired
   const pactDecisionShown = useRef(false);
@@ -1909,7 +1728,7 @@ export default function HabitsScreen() {
               <View>
                 <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginBottom: 12 }}>{tr('Alert')}</Text>
                 <View style={{ backgroundColor: theme.bg, borderRadius: 16, borderWidth: 1, borderColor: theme.border, overflow: 'hidden' }}>
-                  <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewHasReminder(!newHasReminder); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 }}>
+                  <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewHasReminder(!newHasReminder); if (!newHasReminder && !newReminderTime) setNewReminderTime(USUAL_TIME[newTimeBlock]); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Feather name="bell" size={20} color={newHasReminder ? theme.textMain : theme.textSub} /><Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '700' }}>{tr('Send Notification')}</Text></View>
                     <View style={{ width: 44, height: 24, borderRadius: 12, backgroundColor: newHasReminder ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', paddingHorizontal: 2 }}>
                       <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: newHasReminder ? theme.bg : theme.textSub, alignSelf: newHasReminder ? 'flex-end' : 'flex-start' }} />
@@ -1925,7 +1744,7 @@ export default function HabitsScreen() {
                           placeholderTextColor={theme.textSub} 
                           value={num(newReminderTime)} 
                           onChangeText={handleReminderTimeChange} 
-                          onBlur={() => setNewReminderTime(parseTimeString(newReminderTime))} 
+                          onBlur={() => setNewReminderTime(readTime(newReminderTime))} 
                           keyboardType="numeric" 
                         />
                       </View>
@@ -1970,7 +1789,7 @@ export default function HabitsScreen() {
           {detailHabit && (() => {
               const dh = useAppStore.getState().habits.find(h => h.id === detailHabit.id) || detailHabit;
               const dhStrength = calculateStrengthScore(dh, getFormatDateStr());
-              const dhStreak = calculateStreak(dh);
+              const dhStreak = calculateStreak(dh, getFormatDateStr());
               const dhCreated = new Date(dh.createdAt);
               const dhDaysActive = diffInDays(getFormatDateStr(dhCreated), getFormatDateStr());
               const dhTotalCompletions = dh.history.length;

@@ -9,7 +9,6 @@ import { Feather } from '@expo/vector-icons';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
-import * as Notifications from 'expo-notifications';
 import { useFocusEffect } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -40,6 +39,7 @@ import { getFormatDateStr } from '../../lib/days';
 import { isHabitScheduledOn } from '../../lib/habitScore';
 import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
+import { askForNotifications } from '../../lib/reminders';
 import { playSfx } from '../../lib/sounds';
 import { addStep, archiveProject, archiveTask, autoSweep, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, undoSweep, wakeRestingTasks } from '../../lib/taskActions';
 import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
@@ -82,7 +82,7 @@ const firstTaskAdded = () => { if (useAppStore.getState().tasks.length === 1) wh
 
 const completeAdhdItem = (kind: AdhdItem['kind'], id: string) => {
   if (kind === 'task') useAppStore.getState().completeTask(id);
-  else useAppStore.getState().toggleHabitAction(id, 'done', getFormatDateStr());
+  else useAppStore.getState().tickHabit(id, getFormatDateStr(), true);
 };
 
 export default function TodoScreen() {
@@ -133,7 +133,7 @@ export default function TodoScreen() {
     const store = useAppStore.getState();
     store.syncPromiseMonth();
     if (store.tasks.some(t => promiseDeadlinePassed(t, Date.now()))) setPromiseCheckOpen(true);
-    Notifications.getPermissionsAsync().then(({ status }) => { if (status !== 'granted') Notifications.requestPermissionsAsync(); });
+    askForNotifications();
     // One frame later, once the list has measured itself.
     requestAnimationFrame(() => {
       listRef.current?.scrollToOffset({ offset: isUnlocked(FEATURE_IDS.DEEP_WORK) ? TILES_HEIGHT - TILES_PEEK : 0, animated: false });

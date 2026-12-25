@@ -1,0 +1,251 @@
+/**
+ * Checks for notifications: what is planned (lib/reminderPlan.ts), that the phone ends up
+ * holding exactly that (lib/reminders.ts, Deep Work), what a tap opens, and challenges
+ * that end by themselves. Runs the real code and store against a small stand-in phone.
+ * Runs itself in three time zones.
+ *
+ * Run: node scripts/verify-notifications.mjs   (Node with native TS imports)
+ * Exits 0 on PASS, 1 on FAIL.
+ */
+import { spawnSync } from 'node:child_process';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ZONES = ['Asia/Tehran', 'America/Los_Angeles', 'Pacific/Auckland'];
+if (!process.env.VERIFY_NOTIFICATIONS_ZONE) {
+  const failed = ZONES.filter((zone) =>
+    spawnSync(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, TZ: zone, VERIFY_NOTIFICATIONS_ZONE: zone } }).status !== 0);
+  console.log(failed.length ? `FAIL — notifications (${failed.join(', ')})` : `PASS — notifications in ${ZONES.join(', ')}.`);
+  process.exit(failed.length ? 1 : 0);
+}
+
+// ─── The stand-in phone ─── `list` is what notifee remembers, `alarms` what would really ring.
+const phone = globalThis.phone = { list: new Map(), alarms: new Map(), expo: new Set(['old-task-uuid', 'birthday-1']), allowed: true, asked: 0, appState: 'active', listeners: new Set(), foreground: new Set() };
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+globalThis.phoneDelay = () => wait(1);
+const STAND_INS = {
+  'react-native-mmkv': 'export const createMMKV = () => { const m = new Map(); return { getAllKeys: () => [...m.keys()], getString: (k) => m.get(k), set: (k, v) => m.set(k, v), remove: (k) => m.delete(k), trim() {} }; };',
+  'react-native': `export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false };
+    export const AppState = { get currentState() { return phone.appState; }, addEventListener: (_, fn) => { phone.listeners.add(fn); return { remove: () => phone.listeners.delete(fn) }; } };`,
+  '@expo/vector-icons': 'export const Feather = {};',
+  expo: 'export const reloadAppAsync = async () => {};',
+  '@notifee/react-native': `export const TriggerType = { TIMESTAMP: 0 }, AlarmType = { SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 }, AndroidImportance = { HIGH: 4 }, EventType = { PRESS: 1, DISMISSED: 0 };
+    const drop = (ids) => ids.forEach((id) => { phone.list.delete(id); phone.alarms.delete(id); });
+    export default {
+      createChannel: phoneDelay,
+      createTriggerNotification: async (n, trigger) => {
+        await phoneDelay();
+        if (trigger.timestamp <= Date.now()) throw new Error('in the past');
+        if (!n.android.pressAction || !n.android.channelId || !n.title) throw new Error('would not work: ' + n.id);
+        phone.list.set(n.id, { ...n, at: trigger.timestamp }); phone.alarms.set(n.id, trigger.timestamp);
+      },
+      getTriggerNotificationIds: async () => { await phoneDelay(); return [...phone.list.keys()]; },
+      cancelTriggerNotifications: async (ids) => { await phoneDelay(); drop(ids); },
+      cancelNotification: async (id) => { await phoneDelay(); drop([id]); },
+      getInitialNotification: async () => phone.initial ?? null,
+      onForegroundEvent: (fn) => { phone.foreground.add(fn); return () => phone.foreground.delete(fn); },
+    };`,
+  'expo-notifications': `export const AndroidImportance = { MAX: 5 }, SchedulableTriggerInputTypes = { DATE: 'date' };
+    export const setNotificationChannelAsync = phoneDelay;
+    export const cancelAllScheduledNotificationsAsync = async () => { phone.expo.clear(); };
+    export const getPermissionsAsync = async () => ({ granted: phone.allowed, canAskAgain: true });
+    export const requestPermissionsAsync = async () => { phone.asked++; return { granted: phone.allowed }; };
+    export const getLastNotificationResponse = () => null; export const clearLastNotificationResponse = () => {};
+    export const addNotificationResponseReceivedListener = () => ({ remove() {} });`,
+};
+registerHooks({
+  resolve(name, context, next) {
+    if (name in STAND_INS) return { url: `data:text/javascript,${encodeURIComponent(STAND_INS[name])}`, shortCircuit: true };
+    try { return next(name, context); } catch (error) {
+      // The app's own imports have no extension; Node wants one.
+      if (!name.startsWith('.')) throw error;
+      try { return next(`${name}.ts`, context); } catch { return next(`${name}/index.ts`, context); }
+    }
+  },
+});
+
+const load = (path) => import(new URL(`../${path}`, import.meta.url));
+const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
+const { momentOf, readTime } = await load('lib/clockTime.ts');
+const { planReminders, DAYS_PLANNED } = await load('lib/reminderPlan.ts');
+const { calculateStreak } = await load('lib/habitScore.ts');
+const { settleChallenges } = await load('lib/challengeState.ts');
+const { watchChallenges } = await load('lib/challengeActions.ts');
+const { habitRemindersBroken, syncReminders, watchReminders } = await load('lib/reminders.ts');
+const deepWorkAlerts = await load('lib/deepWorkNotifications.ts');
+const { listenForTaps, notificationTapped, openTapsWith } = await load('lib/notificationTaps.ts');
+const { upcomingReminders } = await load('lib/taskRules.ts');
+const { useAppStore } = await load('store/useAppStore.ts');
+
+const failures = [];
+const check = (label, got, expected) => {
+  if (JSON.stringify(got) === JSON.stringify(expected)) return;
+  failures.push(label);
+  console.log(`  ✗ ${process.env.TZ}: ${label}\n      expected ${JSON.stringify(expected)}\n      got      ${JSON.stringify(got)}`);
+};
+const store = () => useAppStore.getState();
+
+// ─── Typed times ───
+check('times as people type them', ['9', '930', '09:30', '93:0', '۲۱:۰۵', '2575', '', undefined].map(readTime), ['09:00', '09:30', '09:30', '09:30', '21:05', '23:59', '', '']);
+
+// ─── The plan ─── on a fixed Thursday at noon
+const TODAY = '2026-12-24';
+const day = (n) => addDays(TODAY, n);
+const NOON = dayToDate(TODAY).getTime();
+const habit = (id, extra = {}) => ({
+  id, title: id, status: 'active', color: '#10B981', icon: 'sun', unit: '', timeBlock: 'morning', createdAt: dayToDate(day(-30)).getTime(), targetCount: 1,
+  scheduleType: 'days', frequency: [], history: [], restDays: [], skippedDays: [], hasReminder: true, reminderTime: '18:00', ...extra,
+});
+const task = (id, extra = {}) => ({
+  id, text: id, notes: '', completed: false, createdAt: 1, deadlineDate: TODAY, deadlineTime: '', hasReminder: true, reminderTime: '18:00',
+  priority: 'Medium', color: '#10B981', subTasks: [], hasProgress: false, progress: 0, recurType: 'none', ...extra,
+});
+const challenge = (id, extra = {}) => ({ id, title: id, icon: 'target', color: '#10B981', current: 3, target: 10, unit: '', createdAt: 1, deadState: 'active', ...extra });
+const none = { habits: [], pact: undefined, streakRemindersEnabled: true, tasks: [], projects: [], challenges: [], notes: [] };
+const plan = (data, now = NOON, limit = 300) => [...planReminders({ ...none, ...data }, now, limit)];
+const days = (list) => list.map(([, r]) => getFormatDateStr(new Date(r.at)));
+const run = (n, from = -1) => Array.from({ length: n }, (_, i) => day(from - i));
+const ahead = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => day(from + i));
+
+check('a daily habit rings for two weeks without opening the app', days(plan({ habits: [habit('h')] })), ahead(0, DAYS_PLANNED - 1));
+check('ticked today: from tomorrow on', days(plan({ habits: [habit('h', { history: [TODAY] })] }))[0], day(1));
+check('its hour has passed: from tomorrow on', days(plan({ habits: [habit('h', { reminderTime: '08:00' })] }))[0], day(1));
+check('only on its own days', days(plan({ habits: [habit('h', { frequency: ['Mon'], reminderTime: '08:00' })] })), ['2026-12-28', '2027-01-04']);
+check('every third day', days(plan({ habits: [habit('h', { scheduleType: 'interval', intervalDays: 3, startDate: day(-3) })] })), [0, 3, 6, 9, 12].map(day));
+check('skipped or rested today', [days(plan({ habits: [habit('h', { skippedDays: [TODAY] })] }))[0], days(plan({ habits: [habit('h', { restDays: [TODAY] })] }))[0]], [day(1), day(1)]);
+check('put away, retired, reminder off or without a time: silent', plan({ habits: [habit('a', { status: 'archived' }), habit('b', { status: 'retired' }), habit('c', { hasReminder: false }), habit('d', { reminderTime: '' })] }), []);
+check('at the time chosen', plan({ habits: [habit('h')] }).every(([, r]) => new Date(r.at).getHours() === 18 && new Date(r.at).getMinutes() === 0), true);
+const glasses = (n) => plan({ habits: [habit('h', { targetCount: 3, history: Array(n).fill(TODAY) })] });
+check('one of three: the text and the id follow', [glasses(1)[0][1].body.includes('1/3'), glasses(0)[0][0] !== glasses(1)[0][0], glasses(0)[1][0] === glasses(1)[1][0]], [true, true, true]);
+check('no id is used for two days', new Set(plan({ habits: [habit('h')] }).map(([id]) => id)).size, DAYS_PLANNED);
+
+const nudges = (habits, extra = {}) => plan({ habits: habits.map((h) => ({ ...h, hasReminder: false })), ...extra });
+check('a run open tonight', days(nudges([habit('h', { history: run(5) })])), [TODAY]);
+check('done today: tomorrow evening, also if the app stays closed', days(nudges([habit('h', { history: run(5, 0) })])), [day(1)]);
+check('next due day, not tomorrow', days(nudges([habit('h', { frequency: ['Thu'], history: [0, -7, -14].map(day) })])), [day(7)]);
+check('two runs, one nudge', nudges([habit('a', { history: run(5) }), habit('b', { history: run(4) })]).map(([, r]) => r.body), ['Still open: a, b.']);
+check('a short run, or the setting off', [nudges([habit('h', { history: run(2) })]), nudges([habit('h', { history: run(5) })], { streakRemindersEnabled: false })], [[], []]);
+check('after eight there is no run left to keep', nudges([habit('h', { history: run(5) })], NOON) && plan({ habits: [habit('h', { hasReminder: false, history: run(5) })] }, momentOf(TODAY, '21:00')), []);
+check('streaks: today open, off-days, rest, skip, miss', [
+  calculateStreak(habit('h', { history: run(4) }), TODAY), calculateStreak(habit('h', { frequency: ['Thu', 'Mon'], history: [0, -3, -7, -10].map(day) }), TODAY),
+  calculateStreak(habit('h', { history: [0, -1, -3].map(day), restDays: [day(-2)] }), TODAY), calculateStreak(habit('h', { history: [0, -2].map(day), skippedDays: [day(-1)] }), TODAY),
+  calculateStreak(habit('h', { history: [0, -2].map(day) }), TODAY), calculateStreak(habit('h', { history: run(40, 0) }), TODAY)], [4, 4, 3, 1, 1, 31]);
+
+const pact = (deadline, history = []) => ({ habits: [habit('h', { hasReminder: false, frequency: ['Mon', 'Wed', 'Fri'], history })], streakRemindersEnabled: false, pact: { level: 1, habits: [{ id: 'h', tier: 3 }], startedAt: day(-7), deadline } });
+check('the Pact: its last mornings, set days ahead', days(plan(pact(day(6)))), ahead(3, 6));
+check('today is its last day and eight has passed', plan(pact(TODAY)), []);
+check('a kept Pact is left in peace', plan(pact(day(3), ['2026-12-18', '2026-12-21', '2026-12-23'])), []);
+
+check('a task', plan({ tasks: [task('t')] }).map(([, r]) => [r.at, r.title]), [[momentOf(TODAY, '18:00'), 't']]);
+check('months away is still set', plan({ tasks: [task('t', { deadlineDate: day(200) })] }).length, 1);
+check('two days before, no due time claimed', plan({ tasks: [task('t', { deadlineDate: day(5), reminderOffsetDays: 2 })] }).map(([, r]) => [getFormatDateStr(new Date(r.at)), r.body]), [[day(3), 'Due in 2 days']]);
+check('a repeating task rings on each date, ticked or not', days(plan({ tasks: [task('t', { recurType: 'daily', deadlineDate: day(-3) })] })), ahead(0, DAYS_PLANNED - 1));
+check('weekly too', days(plan({ tasks: [task('t', { recurType: 'weekly', recurDays: ['Mon'], deadlineDate: '2026-12-21' })] })), ['2026-12-28', '2027-01-04']);
+check('monthly on the 31st', upcomingReminders(task('t', { recurType: 'monthly', recurDayOfMonth: 31, deadlineDate: '2026-12-31' }), NOON, NOON + 70 * 86400000).map((t) => getFormatDateStr(new Date(t))), ['2026-12-31', '2027-01-31', '2027-02-28']);
+check('resting: quiet until it comes back', days(plan({ tasks: [task('t', { status: 'resting', nextWakeDate: day(2), recurType: 'daily' })] }))[0], day(2));
+check('done, archived, in the trash, or in a folder put away', plan({ tasks: [task('a', { completed: true }), task('b', { status: 'archived' }), task('c', { status: 'trash' }), task('d', { projectId: 'p' })], projects: [{ id: 'p', name: 'p', color: '', createdAt: 1, status: 'archived' }] }), []);
+check('a time saved half-typed by an older version', plan({ tasks: [task('t', { reminderTime: '93:0', deadlineDate: day(1) })] }).map(([, r]) => r.at), [momentOf(day(1), '09:30')]);
+
+const DEADLINE = NOON + 5 * 86400000;
+check('a challenge: three days, one day, the end', plan({ challenges: [challenge('c', { deadlineTs: DEADLINE })] }).map(([, r]) => (DEADLINE - r.at) / 86400000), [3, 1, 0]);
+check('won, failed or without a deadline', plan({ challenges: [challenge('a', { deadlineTs: DEADLINE, current: 10 }), challenge('b', { deadlineTs: DEADLINE, deadState: 'dead' }), challenge('c')] }), []);
+const note = (extra) => ({ id: 'n', content: '', color: '', createdAt: 1, isPinned: false, isLocked: false, order: 0, status: 'active', ...extra });
+check('a capsule, at midnight here', plan({ notes: [note({ isSealed: true, unlockDateStr: day(9), unlockDate: 1 }), note({ id: 'm', isSealed: true, unlockOnChallengeId: 'c' }), note({ id: 'o' })] }).map(([, r]) => r.at), [new Date(`${day(9)}T00:00:00`).getTime()]);
+const many = plan({ habits: Array.from({ length: 40 }, (_, i) => habit(`h${i}`)) }, NOON, 100);
+check('too many: the soonest are kept', [many.length, days(many).at(-1)], [100, day(2)]);
+
+// ─── The phone ─── on the real clock
+const NOW = getFormatDateStr();
+const soon = (n) => addDays(NOW, n);
+const planned = () => [...planReminders(store(), Date.now(), 300).keys()].sort();
+const held = () => [...phone.list.keys()].filter((id) => !id.startsWith('dw_')).sort();
+const settle = () => wait(1200);
+phone.list.set('block_77', {}); phone.list.set('habit_reminder_h', {}); phone.list.set('dw_end_1', {});
+useAppStore.setState({ habits: [habit('h', { createdAt: Date.now() - 9e9 })], tasks: [task('t', { deadlineDate: soon(2) })], challenges: [challenge('c', { deadlineTs: Date.now() + 9e8 })] });
+let stop = watchReminders();
+await settle();
+check('it holds what is planned, and nothing else', held(), planned());
+check('older versions left nothing behind', [phone.expo.size, phone.list.has('block_77'), phone.list.has('habit_reminder_h'), phone.list.has('dw_end_1')], [0, false, false, true]);
+store().completeTask('t');
+useAppStore.setState({ challenges: [challenge('c', { deadlineTs: Date.now() + 9e8, current: 10 })] });
+await settle();
+check('it follows a task ticked and a challenge finished from any screen', held().filter((id) => !id.startsWith('habit_')), []);
+store().tickHabit('h', NOW);
+await settle();
+check('ticking today keeps every later day', [held(), held().length], [planned(), DAYS_PLANNED - 1]);
+// Two changes at once: the later one wins.
+store().setTasks([task('x', { deadlineDate: soon(1) })]); const first = syncReminders(); await wait(0); store().setTasks([task('y', { deadlineDate: soon(1) })]); const second = syncReminders();
+await Promise.all([first, second]);
+check('overlapping changes end on the last one', held().filter((id) => id.startsWith('task_')).map((id) => id.split('_')[1]), ['y']);
+store().setTasks([]); phone.listeners.forEach((fn) => fn('background')); await wait(150);
+check('leaving the app does not wait', held().some((id) => id.startsWith('task_')), false);
+check('a repair is offered only when something is wrong', await habitRemindersBroken(), false);
+phone.allowed = false;
+check('notifications turned off', await habitRemindersBroken(), true);
+phone.allowed = true;
+stop();
+
+// A force-stop drops the alarms, not the list. The next start is a new run of the code.
+phone.alarms.clear();
+const again = await import(new URL('../lib/reminders.ts?restart', import.meta.url));
+stop = again.watchReminders(); await settle();
+check('after a force-stop every alarm is set again', [...phone.alarms.keys()].sort(), planned());
+stop();
+
+// ─── Deep Work ───
+const session = (extra = {}) => ({ startedAt: Date.now(), durationMs: 25 * 60000, intent: 'free', targetTitle: 'x', open: false, ...extra });
+const alerts = () => [...phone.list.keys()].filter((id) => id.startsWith('dw_'));
+const running = session();
+deepWorkAlerts.restoreDeepWorkAlerts(running); await wait(150);
+check('a start clears alerts of a lost session and keeps the running one', alerts(), [`dw_end_${running.startedAt}`]);
+deepWorkAlerts.cancelDeepWorkAlerts(running); deepWorkAlerts.scheduleDeepWorkAlerts(running); deepWorkAlerts.cancelDeepWorkAlerts(running); await wait(200);
+check('in the order asked', alerts(), []);
+
+// ─── Taps ───
+const opened = [];
+notificationTapped('task_1_2_a');
+let close = openTapsWith((target) => opened.push(target));
+notificationTapped('task_1_2_a'); notificationTapped('task_1_2_a');
+check('before the app is ready, and reported three times: opened once', opened, ['/todo']);
+notificationTapped('habit_day_h_2026-12-24_x'); notificationTapped('something else'); notificationTapped(undefined);
+check('the next one opens too', opened, ['/todo', '/habits']);
+close();
+phone.initial = { notification: { id: 'habit_day_h_2026-12-24_x' } };
+const stopTaps = listenForTaps(); close = openTapsWith((target) => opened.push(target)); await wait(5);
+check('not again after a reload', opened.length, 2);
+stopTaps(); close();
+
+// ─── Challenges end by themselves ───
+const late = { deadlineTs: Date.now() - 1000 };
+const states = (list) => settleChallenges(list, Date.now()).map((c) => c.deadState);
+check('failed, won, or left alone', states([challenge('a', late), challenge('b', { ...late, current: 10 }), challenge('c'), challenge('d', { ...late, deadState: 'buried' }), challenge('e', { ...late, deadState: 'trash' })]), ['dead', 'achieved', 'active', 'buried', 'trash']);
+const calm = [challenge('c')];
+check('nothing to do changes nothing', settleChallenges(calm, Date.now()) === calm, true);
+useAppStore.setState({
+  challenges: [challenge('late', late), challenge('goal', { current: 9, intentIncrement: 1, linkedCapsuleNoteId: 'n' })], notes: [note({ isSealed: true, unlockOnChallengeId: 'goal' })],
+  habits: [habit('h', { targetCount: 2 })], intents: [{ id: 'i', date: NOW, label: '', completed: false, sourceType: 'challenge', sourceId: 'goal', pushCount: 0, createdAt: 1 }],
+});
+const stopChallenges = watchChallenges();
+const goal = () => store().challenges.find((c) => c.id === 'goal');
+check('an overdue one fails without being touched', store().challenges[0].deadState, 'dead');
+store().toggleIntent('i');
+check('an intent can finish a goal: counted, written down, letter opened', [goal().current, goal().deadState, goal().ledger.length, goal().logDates, !!store().notes[0].unlockDate], [10, 'achieved', 1, [NOW], true]);
+store().toggleIntent('i');
+check('and take it back', [goal().current, goal().deadState, goal().achievedAt], [9, 'active', undefined]);
+useAppStore.setState({ intents: [{ ...store().intents[0], completed: false, sourceId: 'late' }] });
+store().toggleIntent('i');
+check('a failed one does not move', store().challenges[0].current, 3);
+useAppStore.setState({
+  challenges: [challenge('goal', { links: [{ habitId: 'h', autoAdvance: true, increment: 1 }] })],
+  intents: [{ id: 'i', date: NOW, label: '', completed: false, sourceType: 'habit', sourceId: 'h', pushCount: 0, createdAt: 1 }],
+});
+store().toggleIntent('i');
+check('a habit ticked from its intent moves its goal', goal().current, 4);
+useAppStore.setState({ habits: [habit('h', { targetCount: 2 })], challenges: [challenge('goal', { links: [{ habitId: 'h', autoAdvance: true, increment: 1 }] })], intents: store().intents.map((i) => ({ ...i, completed: false })) });
+store().tickHabit('h', NOW);
+check('one of two: not yet', [store().intents[0].completed, goal().current], [false, 3]);
+store().tickHabit('h', NOW, true);
+check('up to its target: intent and goal follow, once', [store().habits[0].history.length, store().intents[0].completed, goal().current], [2, true, 4]);
+stopChallenges();
+
+process.exit(failures.length ? 1 : 0);

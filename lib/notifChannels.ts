@@ -32,6 +32,9 @@ export const CHALLENGE_CHANNEL_ID = 'challenge-deadlines';
 // backgrounded or killed mid-session. Own channel so it's mutable independently.
 export const DEEPWORK_CHANNEL_ID = 'deep-work';
 
+/** Android draws a notification's icon from its outline only; the launcher icon would be a blank square. Made by the expo-notifications plugin (app.json). */
+export const SMALL_ICON = 'notification_icon';
+
 let ready = false;
 
 export async function ensureAppChannels(): Promise<void> {
@@ -46,15 +49,14 @@ export async function ensureAppChannels(): Promise<void> {
     sound: 'pop',
   });
 
-  // Tasks — fired by expo-notifications.
+  // Tasks.
   await Notifications.setNotificationChannelAsync(TASK_CHANNEL_ID, {
     name: tr('Task reminders'),
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
   });
 
-  // Time-capsule unlock — fired by expo-notifications when a sealed note's
-  // unlock date arrives. Single shot per capsule, MAX importance because it's
+  // Time-capsule unlock — when a sealed note's unlock date arrives. Single shot per capsule, MAX importance because it's
   // a "moment" notification (your past self is talking to you).
   await Notifications.setNotificationChannelAsync(CAPSULE_CHANNEL_ID, {
     name: tr('Time capsule unlocks'),
@@ -70,7 +72,7 @@ export async function ensureAppChannels(): Promise<void> {
     sound: 'default',
   });
 
-  // Challenge deadlines — fired by expo-notifications. MAX importance: the
+  // Challenge deadlines. MAX importance: the
   // whole point of a commitment is that the deadline pressure reaches you.
   await Notifications.setNotificationChannelAsync(CHALLENGE_CHANNEL_ID, {
     name: tr('Challenge deadlines'),

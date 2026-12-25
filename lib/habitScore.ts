@@ -28,6 +28,7 @@
  */
 
 import type { Habit } from '../store/useAppStore';
+import { addDays, getFormatDateStr } from './days';
 
 const WEEKLY_GAIN = 35; // a full week's worth of gain, split across the scheduled days (daily = +5)
 const MAX_GAIN = 12;    // per completion, before the comeback bonus
@@ -187,6 +188,27 @@ export function calculateStrengthScore(habit: Habit, referenceDate: string): num
   }
 
   return Math.round(score);
+}
+
+/**
+ * Current streak: days in a row the habit was done, walking back from `today`. A day it
+ * isn't due on (a gym habit's off-days) or a rest day neither adds to it nor breaks it.
+ * A due day that was missed or skipped ends it. Today counts once it is done.
+ */
+export function calculateStreak(habit: Habit, today: string): number {
+  const counts = new Map<string, number>();
+  for (const day of habit.history ?? []) counts.set(day, (counts.get(day) ?? 0) + 1);
+  const isDone = (day: string) => (counts.get(day) ?? 0) >= habit.targetCount;
+  const isRest = (day: string) => !!habit.restDays?.includes(day);
+  // Stops at the day the habit was made: before its start an interval habit is never due.
+  const created = getFormatDateStr(new Date(habit.createdAt));
+  let streak = 0;
+  for (let day = isDone(today) || isRest(today) ? today : addDays(today, -1); day >= created; day = addDays(day, -1)) {
+    if (habit.skippedDays?.includes(day)) break;
+    if (isDone(day)) streak++;
+    else if (!isRest(day) && isHabitScheduledOn(habit, day)) break;
+  }
+  return streak;
 }
 
 // A "conquered day" needs at least this many habits scheduled — finishing a

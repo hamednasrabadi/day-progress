@@ -70,9 +70,10 @@ type Props = {
   theme: Theme;
   takenPresetIds: Set<string>;
   onPick: (preset: ChallengePreset) => void;
+  onOpenChange: (open: boolean) => void;
 };
 
-export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, takenPresetIds, onPick }, ref) => {
+export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, takenPresetIds, onPick, onOpenChange }, ref) => {
   // Filter the master list once per render so chip-counts and visible
   // cards always agree.
   const availablePresets = useMemo(
@@ -115,6 +116,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
       backdropComponent={renderBackdrop}
       backgroundStyle={{ backgroundColor: theme.surface, borderRadius: 32 }}
       handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}
+      onChange={index => onOpenChange(index >= 0)}
       onDismiss={() => setExpandedId(null)}
     >
       {/* Sheet title — single line, matching the visual register of

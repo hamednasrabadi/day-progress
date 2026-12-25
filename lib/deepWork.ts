@@ -51,8 +51,10 @@ export function pendingAlerts(s: ActiveDeepWork, now: number): { id: string; at:
     .filter(alert => alert.at > soon);
 }
 
-export const endAlertId = (s: ActiveDeepWork) => `dw_end_${s.startedAt}`;
-export const hourAlertId = (s: ActiveDeepWork, hours: number) => `dw_hour_${s.startedAt}_${hours}`;
+/** Marks Deep Work's alerts apart from the planned reminders (lib/reminders.ts). */
+export const DEEP_WORK_PREFIX = 'dw_';
+export const endAlertId = (s: ActiveDeepWork) => `${DEEP_WORK_PREFIX}end_${s.startedAt}`;
+export const hourAlertId = (s: ActiveDeepWork, hours: number) => `${DEEP_WORK_PREFIX}hour_${s.startedAt}_${hours}`;
 export const allAlertIds = (s: ActiveDeepWork) => [endAlertId(s), ...Array.from({ length: MAX_HOURLY_ALERTS }, (_, i) => hourAlertId(s, i + 1))];
 
 const two = (n: number) => String(n).padStart(2, '0');

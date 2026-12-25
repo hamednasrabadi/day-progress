@@ -1,11 +1,14 @@
 /**
  * Pure-function check for lib/habitScore.ts — the per-habit strength score and the
- * global average built from it. The module's only store import is `import type`, so it
- * loads from plain Node like the recurrence engine does.
+ * global average built from it. It needs nothing native, only its `./days` import resolved.
  *
  * Run: node scripts/verify-habit-score.mjs   (Node with native TS imports)
  * Exits 0 on PASS, 1 on FAIL.
  */
+import { registerHooks } from 'node:module';
+
+// The app's own imports have no extension; Node wants one.
+registerHooks({ resolve: (name, context, next) => next(/^\.\/\w+$/.test(name) ? `${name}.ts` : name, context) });
 
 const { calculateStrengthScore, calculateGlobalStrength, gainPerCompletion } =
   await import(new URL('../lib/habitScore.ts', import.meta.url));

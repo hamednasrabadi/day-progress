@@ -14,7 +14,7 @@ import { addDays, getFormatDateStr } from '../lib/days';
 import { canTickIntent, carriedCopy, carryIntent } from '../lib/intentRules';
 import { completionsOn } from '../lib/pactRules';
 import { reorderWithin } from '../lib/reorder';
-import { addToLedger } from '../lib/challengeLog';
+import { addToLedger, logProgress } from '../lib/challengeLog';
 import { finishTask, reopenTask } from '../lib/taskRules';
 import { sanitizeStateSlice } from '../lib/sanitize';
 import { dropAllDrafts } from '../lib/noteDraft';
@@ -589,6 +589,8 @@ export interface AppState {
     action: 'done' | 'pending' | 'rest' | 'skipped',
     dateStr: string,
   ) => void;
+  // Ticking a habit from any screen: once, or up to its target. Its intents and goals follow.
+  tickHabit: (id: string, dateStr: string, all?: boolean) => void;
 
   // ── Habit unlock counters (monotonic) ──
   // totalHabitsCreated → PACT (>=3). (Storage/archive is ungated, ships on.)
@@ -879,11 +881,6 @@ export interface AppState {
   diaryLocked: boolean;
   setDiaryLocked: (v: boolean) => void;
 
-  // One-time migration flag: cancels orphaned yearly birthday notifications
-  // after the Birthdays feature was cut (calm-pivot). Driven from app/_layout.tsx.
-  birthdayNotifsPurged: boolean;
-  markBirthdayNotifsPurged: () => void;
-
   // ── Reflection acknowledgement ──
   // Set of `${YYYY-MM-DD}_${activityId}` keys for committed blocks the user
   // has either reflected on or dismissed. Used purely for bookkeeping — the
@@ -1027,6 +1024,15 @@ export const useAppStore = create<AppState>()(
 
         return { habits, maxSingleHabitCompletions: maxSingle, dayConqueredEver };
       }),
+
+      tickHabit: (id, dateStr, all = false) => {
+        const habit = get().habits.find(h => h.id === id);
+        if (!habit) return;
+        const left = Math.max(1, habit.targetCount - completionsOn(habit, dateStr));
+        for (let n = 0; n < (all ? left : 1); n++) get().toggleHabitAction(id, 'done', dateStr);
+        get().autoCheckIntentsForHabit(id, dateStr);
+        get().advanceLinkedChallengesForHabit(id, dateStr);
+      },
 
       // ── Habit unlock counters ──
       totalHabitsCreated: 0,
@@ -1365,7 +1371,8 @@ export const useAppStore = create<AppState>()(
       // ones that landed on a day < today and got missed).
       intents: [],
       addIntent: (intent) => set((s) => ({ intents: [...s.intents, intent] })),
-      toggleIntent: (id) => set((s) => {
+      toggleIntent: (id) => {
+        set((s) => {
         // Flip the intent, then mirror the change onto a linked source (two-way):
         // checking a linked intent completes its source; un-checking reverses it.
         //   • habit     → marked fully done for the day (history filled to
@@ -1408,17 +1415,25 @@ export const useAppStore = create<AppState>()(
 
         if (sourceType === 'challenge') {
           const challenges = s.challenges.map(c => {
-            if (c.id !== sourceId) return c;
+            // One that failed, was buried or trashed is closed: its count stays.
+            const isOpen = c.deadState === 'active' || c.deadState === 'resurrected';
+            if (c.id !== sourceId || !(isOpen || (!done && c.deadState === 'achieved'))) return c;
             const inc = c.intentIncrement ?? 1;
             if (inc === 0) return c;
             const next = Math.max(0, Math.min(c.target, c.current + (done ? inc : -inc)));
-            return { ...c, current: next };
+            // Written down like any other progress. Reaching the target is settled by lib/challengeState.ts.
+            const moved = logProgress(c, makeLedgerEntry(next - c.current, 'manual'));
+            return c.deadState === 'achieved' && next < c.target ? { ...moved, deadState: 'active' as DeadState, achievedAt: undefined } : moved;
           });
           return { intents, challenges };
         }
 
         return { intents };
-      }),
+        });
+        // A habit ticked from its intent counts for its goals as well, like one ticked on its card.
+        const { sourceType, sourceId, completed, date } = get().intents.find(i => i.id === id) ?? {};
+        if (completed && date && sourceType === 'habit' && sourceId) get().advanceLinkedChallengesForHabit(sourceId, date);
+      },
       updateIntentLabel: (id, label) => set((s) => ({
         intents: s.intents.map(i => i.id === id ? { ...i, label } : i),
       })),
@@ -1549,9 +1564,6 @@ export const useAppStore = create<AppState>()(
 
       diaryLocked: false,
       setDiaryLocked: (v) => set({ diaryLocked: v }),
-
-      birthdayNotifsPurged: false,
-      markBirthdayNotifsPurged: () => set({ birthdayNotifsPurged: true }),
 
       // ── Reflection acknowledgement ──
       // Append-only with a hard cap. Newest at the end; on overflow we drop

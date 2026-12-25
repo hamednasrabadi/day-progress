@@ -133,18 +133,12 @@ function tickTarget(intent: DeepWorkIntent, id: string) {
   const store = useAppStore.getState();
   const today = getFormatDateStr();
   if (intent === 'task') store.completeTask(id);
-  if (intent === 'habit') {
-    store.toggleHabitAction(id, 'done', today);
-    store.autoCheckIntentsForHabit(id, today);
-    store.advanceLinkedChallengesForHabit(id, today);
-  }
+  if (intent === 'habit') store.tickHabit(id, today);
   const challenge = intent === 'challenge' ? store.challenges.find(c => c.id === id) : undefined;
   if (!challenge || challenge.logDates?.includes(today)) return;
+  // It may have failed or been put away while the session ran.
+  if (challenge.deadState !== 'active' && challenge.deadState !== 'resurrected') return;
   const reached = Math.min(challenge.target, challenge.current + 1);
-  const achieved = reached >= challenge.target && challenge.deadState === 'active';
-  store.setChallenges(store.challenges.map(c => c.id === id ? {
-    ...logProgress(c, makeLedgerEntry(reached - c.current, 'deepwork')),
-    ...(achieved ? { deadState: 'achieved' as const, achievedAt: Date.now() } : {}),
-  } : c));
+  store.setChallenges(store.challenges.map(c => c.id === id ? logProgress(c, makeLedgerEntry(reached - c.current, 'deepwork')) : c));
   store.autoCheckIntentsForChallenge(id, today);
 }

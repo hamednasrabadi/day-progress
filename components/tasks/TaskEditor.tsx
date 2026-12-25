@@ -10,6 +10,7 @@ import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView, KeyboardProvider } from 'react-native-keyboard-controller';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { readTime } from '../../lib/clockTime';
 import { num, toLatinDigits, tr } from '../../lib/i18n';
 import { WEEKDAYS_SHORT, gregorianDate, withWeekday } from '../../lib/i18n/dates';
 import { DEFAULT_COLOR, PALETTE } from '../../lib/palette';
@@ -29,14 +30,6 @@ const handleTimeChange = (t: string, setter: (s: string) => void) => {
   let raw = toLatinDigits(t).replace(/[^0-9]/g, ''); if (raw.length > 4) raw = raw.slice(0,4);
   if (raw.length >= 3) setter(`${raw.slice(0,2)}:${raw.slice(2,4)}`); else setter(raw);
 };
-const handleTimeBlur = (val: string, setter: (s: string) => void) => {
-  let raw = toLatinDigits(val).replace(/[^0-9]/g, ''); if (!raw) { setter(''); return; }
-  let h = 0, m = 0;
-  if (raw.length <= 2) { h = parseInt(raw); } else if (raw.length === 3) { h = parseInt(raw.slice(0,1)); m = parseInt(raw.slice(1,3)); } else if (raw.length === 4) { h = parseInt(raw.slice(0,2)); m = parseInt(raw.slice(2,4)); }
-  if (h > 23) h = 23; if (m > 59) m = 59;
-  setter(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
-};
-
 export function TaskEditor({ visible, task, projectId: startIn, sectionId, projects, theme, calSystem, onClose, onAdded }: {
   visible: boolean;
   /** Undefined writes a new task into `projectId` (under `sectionId`), or into the Inbox. */
@@ -102,11 +95,17 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
       setCalOpen(true); setDateTab('due'); setPromiseDeadlineErr(true);
       return;
     }
+    // Without a day and a time it would never ring.
+    if (calOpen && hasReminder && !(deadlineDate && readTime(reminderTime))) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setDateTab('due'); flashScheduleNotice(tr('A reminder needs a deadline and a time.'));
+      return;
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const fields = {
       text: txt.trim(), notes: notes.trim(), color, priority, projectId, promised, recurType, recurDays, recurDayOfMonth,
-      startDate: calOpen ? startDate : '', deadlineDate: calOpen ? deadlineDate : '', deadlineTime: calOpen ? deadlineTime : '',
-      hasReminder: calOpen && hasReminder, reminderTime: calOpen ? reminderTime : '', reminderOffsetDays: calOpen && hasReminder ? reminderOffsetDays : 0,
+      startDate: calOpen ? startDate : '', deadlineDate: calOpen ? deadlineDate : '', deadlineTime: calOpen ? readTime(deadlineTime) : '',
+      hasReminder: calOpen && hasReminder, reminderTime: calOpen ? readTime(reminderTime) : '', reminderOffsetDays: calOpen && hasReminder ? reminderOffsetDays : 0,
       // A step still in its box counts too.
       subTasks: newSubTxt.trim() ? [...subTasks, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }] : subTasks,
     };
@@ -226,11 +225,11 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
                   </View>
                 ) : null}
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                  <TextInput style={{ flex: 1, backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Due time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(deadlineTime)} onChangeText={(t) => handleTimeChange(t, setDeadlineTime)} onBlur={() => handleTimeBlur(deadlineTime, setDeadlineTime)} keyboardType="numeric" />
+                  <TextInput style={{ flex: 1, backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Due time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(deadlineTime)} onChangeText={(t) => handleTimeChange(t, setDeadlineTime)} onBlur={() => setDeadlineTime(readTime(deadlineTime))} keyboardType="numeric" />
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingHorizontal: 4 }}>
                   <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Remind Me')}</Text>
-                  <Switch value={hasReminder} onValueChange={setHasReminder} trackColor={{ true: theme.textMain }} thumbColor="#FFF" />
+                  <Switch value={hasReminder} onValueChange={(on) => { setHasReminder(on); if (on && !reminderTime) setReminderTime(readTime(deadlineTime) || '09:00'); }} trackColor={{ true: theme.textMain }} thumbColor="#FFF" />
                 </View>
                 {hasReminder ? (
                   <View style={{ marginTop: 12 }}>
@@ -242,7 +241,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
                         </TouchableOpacity>
                       ))}
                     </View>
-                    <TextInput style={{ backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Alert time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(reminderTime)} onChangeText={(t) => handleTimeChange(t, setReminderTime)} onBlur={() => handleTimeBlur(reminderTime, setReminderTime)} keyboardType="numeric" />
+                    <TextInput style={{ backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Alert time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(reminderTime)} onChangeText={(t) => handleTimeChange(t, setReminderTime)} onBlur={() => setReminderTime(readTime(reminderTime))} keyboardType="numeric" />
                   </View>
                 ) : null}
               </>

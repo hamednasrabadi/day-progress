@@ -38,7 +38,7 @@ import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet
 import { SovereignUnlockButton } from '../../components/SovereignUnlockButton';
 import { SovereignCeremony } from '../../components/SovereignCeremony';
 import { ChallengePreset, CHALLENGE_PRESETS } from '../../lib/challengePresets';
-import { syncChallengeNotifications } from '../../lib/challengeNotifications';
+import { settleChallenge } from '../../lib/challengeState';
 import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
 import { DOT, IS_FA, IS_RTL, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, WEEKDAYS_SHORT, clockTime, gregorianDate, monthDay, monthDayYear, withWeekday } from '../../lib/i18n/dates';
@@ -149,7 +149,6 @@ function formatLedgerStamp(ts: number, cal: CalendarSystem = 'gregorian') {
 }
 function getUrgencyLevel(ts?: number, override?: UrgencyStyle): ChallengeUrgency { if (!ts) return 'none'; const d = daysUntil(ts)!; if (d > 14) return 'none'; if (override && override !== 'auto') return override as ChallengeUrgency; if (d <= 3) return 'haemorrhage'; if (d <= 7) return 'static'; return 'none'; }
 function urgencyColor(level: ChallengeUrgency) { if (level === 'static') return L2_COLOR; if (level === 'haemorrhage') return L1_COLOR; return 'transparent'; }
-function shouldBeDead(c: Challenge) { if (c.deadState !== 'active' && c.deadState !== 'resurrected') return false; if (!c.deadlineTs || c.current >= c.target) return false; return Date.now() > c.deadlineTs; }
 
 function todayDateStr(): string {
   const d = new Date();
@@ -2880,21 +2879,6 @@ export default function ChallengesScreen() {
 
   // (DEV usage-simulation seed removed for ship — the tab starts empty.)
 
-  // ── Challenge deadline notifications ──────────────────────────────────────
-  // Full resync (cancel + reschedule) whenever any live deadline meaningfully
-  // changes. The signature folds in id / deadline / state / done-ness / whether
-  // a consequence exists, so create, edit, resurrect, bury, trash, complete, or
-  // editing the stake all retrigger it — and nothing else does (a +1 tap that
-  // doesn't cross a boundary leaves the signature unchanged). See
-  // lib/challengeNotifications.ts for the schedule (T-3d / T-1d / expiry).
-  const challengeNotifSignature = useMemo(
-    () => challenges.map(c => `${c.id}:${c.deadlineTs || 0}:${c.deadState}:${c.current >= c.target ? 1 : 0}:${(c.punishment || '').trim() ? 1 : 0}`).join('|'),
-    [challenges]
-  );
-  useEffect(() => {
-    syncChallengeNotifications(useAppStore.getState().challenges as Challenge[]);
-  }, [challengeNotifSignature]);
-
   // ── Lock-screen gating ────────────────────────────────────────────────
   // Just the bool here. The actual metric computation lives inside
   // <LockGate/> (rendered only when !challengesUnlocked) so unlocked
@@ -3001,6 +2985,8 @@ export default function ChallengesScreen() {
   // the detail view.
   const [addEditOpen, setAddEditOpen] = useState(false);
   const presetsSheetRef = useRef<BottomSheetModal>(null);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [storageOpen, setStorageOpen] = useState(false);
   // True while the "one active preset at a time" rule blocks a new pick — raises the
   // warning overlay, from any entry point (add sheet, + long-press, empty-state CTA).
   const [presetLimitWarning, setPresetLimitWarning] = useState(false);
@@ -3058,11 +3044,13 @@ export default function ChallengesScreen() {
       if (achievedVisible) { setAchievedVisible(false); return true; }
       if (achievementsVisible) { setAchievementsVisible(false); return true; }
       if (detailChallengeId) { setDetailChallengeId(null); return true; }
-      return true;
+      if (presetsOpen) { presetsSheetRef.current?.dismiss(); return true; }
+      if (storageOpen) { storageSheetRef.current?.dismiss(); return true; }
+      return false; // nothing open here: back does what it does on the other tabs
     };
     const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => subscription.remove();
-  }, [customLogChallenge, habitLinkChallenge, reviewChallenge, achievedVisible, achievementsVisible, detailChallengeId]));
+  }, [customLogChallenge, habitLinkChallenge, reviewChallenge, achievedVisible, achievementsVisible, detailChallengeId, presetsOpen, storageOpen]));
 
   const saveChallenges = (next: Challenge[], animate = false) => {
     // Animation is opt-in. The ease-in-out used to fire on every
@@ -3108,38 +3096,6 @@ export default function ChallengesScreen() {
     });
   }, [isAchUnlocked]);
 
-  // ── Capsule reconciler ──
-  // Idempotent guard: any time an 'achieved' challenge gains a linked
-  // capsule, ensure the note has its `unlockDate` set so the Notes tab
-  // surfaces it in "Ready for extraction" mode. We DO NOT touch
-  // isSealed — only the user's tap (via handleOpenCapsule in notes.tsx)
-  // drops isSealed and archives the note.
-  //
-  // Memoized into a string key so the effect ONLY re-runs when an
-  // achievement-with-capsule actually changes — not on every progress
-  // tick on an unrelated active challenge. Previously it ran every time
-  // `challenges` array reference changed (every increment).
-  const capsuleReconcileKey = useMemo(
-    () => challenges
-      .filter(c => c.deadState === 'achieved' && c.linkedCapsuleNoteId)
-      .map(c => `${c.id}:${c.achievedAt || ''}`)
-      .join('|'),
-    [challenges]
-  );
-  useEffect(() => {
-    if (!capsuleReconcileKey) return;
-    const achieved = useAppStore.getState().challenges.filter(c => c.deadState === 'achieved' && c.linkedCapsuleNoteId);
-    if (achieved.length === 0) return;
-    const notes = useAppStore.getState().notes as Note[];
-    const addOrUpdateNote = useAppStore.getState().addOrUpdateNote;
-    for (const c of achieved) {
-      const n = notes.find(x => x.id === c.linkedCapsuleNoteId);
-      if (n && n.isSealed && !n.unlockDate) {
-        addOrUpdateNote({ ...n, unlockDate: c.achievedAt || Date.now() });
-      }
-    }
-  }, [capsuleReconcileKey]);
-
   const handleAchievementQueue = useCallback((ids: AchievementId[]) => {
     // Use getState() — avoids stale closure on achievements
     const currentAchs = useAppStore.getState().achievements as Achievement[];
@@ -3158,17 +3114,12 @@ export default function ChallengesScreen() {
     setAchievements(updated); queueNarrator(newIds, currentAchs, true);
   }, [setAchievements, queueNarrator]);
 
-  const checkDeadTransition = (c: Challenge): Challenge => {
-    if (shouldBeDead(c)) {
-      // Resurrected challenges come back as 'active' (see handleResurrect). If a
-      // previously-resurrected one dies again it's a recidivist — and dead for
-      // good: resurrectedBefore keeps the bring-back button hidden from here on.
-      if (c.resurrectedBefore) setTimeout(() => handleAchievementQueue(['recidivist']), 100);
-      return { ...c, deadState: 'dead' };
-    }
-    if (c.current >= c.target && c.deadState === 'active') return { ...c, deadState: 'achieved', achievedAt: Date.now() };
-    return c;
-  };
+  // A challenge can fail while this tab is closed (lib/challengeActions.ts). One that was
+  // brought back before and failed again is remembered here.
+  const failedAgain = challenges.some(c => c.deadState === 'dead' && c.resurrectedBefore);
+  useEffect(() => {
+    if (failedAgain && !isAchUnlocked('recidivist', useAppStore.getState().achievements as Achievement[])) handleAchievementQueue(['recidivist']);
+  }, [failedAgain, isAchUnlocked, handleAchievementQueue]);
 
   const openAddEditSheet = useCallback((task?: Challenge) => {
     if (task) {
@@ -3233,6 +3184,8 @@ export default function ChallengesScreen() {
     };
     const next = [...(useAppStore.getState().challenges as Challenge[]), newChallenge];
     setChallenges(next);
+    // Counts toward what a first challenge unlocks, like one written by hand.
+    useAppStore.getState().incrementTotalChallengesCreated();
     presetsSheetRef.current?.dismiss();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }, [setChallenges]);
@@ -3324,7 +3277,7 @@ export default function ChallengesScreen() {
     const enrichedData = { ...data, linkedCapsuleNoteId };
 
     if (editingChallenge) {
-      saveChallenges(currentChallenges.map(c => c.id === editingChallenge.id ? checkDeadTransition({ ...c, ...enrichedData }) : c));
+      saveChallenges(currentChallenges.map(c => c.id === editingChallenge.id ? settleChallenge({ ...c, ...enrichedData }, Date.now()) : c));
     } else {
       const newC: Challenge = { id: challengeId, current: 0, createdAt: Date.now(), links: [], ledger: [], cadence: inferChallengeCadence(data.target, data.unit), deadState: 'active', logDates: [], ...enrichedData } as any;
       saveChallenges([...currentChallenges, newC], true);
@@ -3357,17 +3310,9 @@ export default function ChallengesScreen() {
       const currentAchs = useAppStore.getState().achievements as Achievement[];
       const isFirst = !currentAchs.some(a => a.id === 'first_blood' && a.unlockedAt);
       const wasRes = !!(challenge.wasResurrected || challenge.deadState === 'resurrected');
-      const updated = checkDeadTransition({ ...logged, wasResurrected: wasRes || undefined });
+      const updated = settleChallenge({ ...logged, wasResurrected: wasRes || undefined }, now);
       saveChallenges(currentChallenges.map(c => c.id === (updated as any).id ? updated : c), true);
       setDetailChallengeId(prev => prev === challengeId ? null : prev);
-
-      if (challenge.linkedCapsuleNoteId) {
-        const notes = useAppStore.getState().notes as Note[];
-        const linked = notes.find(n => n.id === challenge.linkedCapsuleNoteId);
-        if (linked && linked.isSealed && !linked.unlockDate) {
-          useAppStore.getState().addOrUpdateNote({ ...linked, unlockDate: now });
-        }
-      }
 
       const achievementIds: AchievementId[] = isFirst ? ['first_blood', 'narrator_noticed'] : [];
       if (wasRes) achievementIds.push('risen');
@@ -3379,7 +3324,7 @@ export default function ChallengesScreen() {
       if (achievementIds.length > 0) handleAchievementQueue(achievementIds);
     } else {
       if (source === 'manual') playSfx('tap');
-      const updated = checkDeadTransition(logged);
+      const updated = settleChallenge(logged, now);
       saveChallenges(currentChallenges.map(c => c.id === (updated as any).id ? updated : c));
 
       const hr = new Date().getHours();
@@ -4129,14 +4074,14 @@ export default function ChallengesScreen() {
               empty-state CTA. Single-pick by design: tap a preset card,
               the sheet dismisses and the editor opens with the preset's
               values pre-filled. */}
-          <PresetPickerSheet ref={presetsSheetRef} theme={theme} takenPresetIds={takenPresetIds} onPick={openWithPreset} />
+          <PresetPickerSheet ref={presetsSheetRef} theme={theme} takenPresetIds={takenPresetIds} onPick={openWithPreset} onOpenChange={setPresetsOpen} />
 
           {/* ── TRASH SHEET — was the Storage, now scoped to trash only.
               The graveyard tab was promoted to its own full-screen
               surface (GraveyardScreen) because it's a place you visit,
               not a transient drawer. Trash stays here because its
               actions (restore / delete forever) are transactional. */}
-          <BottomSheetModal ref={storageSheetRef} snapPoints={['85%']} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
+          <BottomSheetModal ref={storageSheetRef} onChange={index => setStorageOpen(index >= 0)} snapPoints={['85%']} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
                 <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Trash.')}</Text>

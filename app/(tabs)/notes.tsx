@@ -23,7 +23,7 @@ import { entryDateOf, entryTime } from "../../lib/diaryDate";
 import { dropDraft, type NoteDraft } from "../../lib/noteDraft";
 import { deleteNotesForever, deleteUnusedMedia } from "../../lib/noteFiles";
 import { mediaUris, withoutMedia } from "../../lib/noteMedia";
-import { recoverDrafts, scheduleCapsule } from "../../lib/noteSave";
+import { recoverDrafts } from "../../lib/noteSave";
 import { g2j } from "../../lib/shamsi";
 import {
   AppState,
@@ -397,13 +397,10 @@ export default function NotesScreen() {
     setReadingNote((prev) => (prev?.id === noteId && saved ? saved : prev));
   };
 
-  // ── Capsule notification reconciliation ─────────────────────────────────
-  // On every focus, re-anchor each sealed note's unlock notification to the
-  // user's CURRENT local-midnight of unlockDateStr. Without this, capsules
-  // sealed in one timezone would fire at the wrong wall-clock hour after the
-  // user travels (the original behavior used an absolute timestamp captured
-  // at seal time).
-  // Also migrates legacy capsules (unlockDate but no unlockDateStr) by
+  // ── Capsule reconciliation ──────────────────────────────────────────────
+  // On every focus. Their notifications follow by themselves (lib/reminders.ts),
+  // at the CURRENT local midnight of unlockDateStr.
+  // Migrates legacy capsules (unlockDate but no unlockDateStr) by
   // deriving the date string from the original timestamp in the current
   // timezone — best-effort, may be off by one day for users who travelled
   // before this build landed.
@@ -445,7 +442,6 @@ export default function NotesScreen() {
             patch.status = 'active';
           }
           if (Object.keys(patch).length > 0) addOrUpdateNote({ ...note, ...patch });
-          await scheduleCapsule(note.id, targetMs);
         }
       } catch (e) { console.warn('[notes] capsule reconciliation failed', e); }
     })();

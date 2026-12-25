@@ -4,21 +4,33 @@
  */
 import * as Notifications from 'expo-notifications';
 import notifee, { EventType } from '@notifee/react-native';
+import { storage } from '../store/useAppStore';
 import { notificationTarget, type NotificationTarget } from './notificationRoutes';
 
-let waiting: NotificationTarget | null = null;
+type Tap = { id: string; target: NotificationTarget };
+let waiting: Tap | null = null;
 let open: ((target: NotificationTarget) => void) | null = null;
+
+// One tap is often reported twice, and the one that started the app again after a reload
+// (a language switch). Ids are never used for a second notification, so the last is enough.
+const LAST_TAP = 'last-notification-tap';
+
+function follow({ id, target }: Tap, to: (target: NotificationTarget) => void) {
+  if (storage.getString(LAST_TAP) === id) return;
+  storage.set(LAST_TAP, id);
+  to(target);
+}
 
 export function notificationTapped(id: string | undefined) {
   const target = notificationTarget(id);
-  if (!target) return;
-  if (open) open(target); else waiting = target;
+  if (!id || !target) return;
+  if (open) follow({ id, target }, open); else waiting = { id, target };
 }
 
 /** Call once the app can navigate. Opens a tap that was waiting, then every new one. Returns how to stop. */
 export function openTapsWith(handler: (target: NotificationTarget) => void): () => void {
   open = handler;
-  if (waiting) { handler(waiting); waiting = null; }
+  if (waiting) { follow(waiting, handler); waiting = null; }
   return () => { open = null; };
 }
 
@@ -31,7 +43,6 @@ export function listenForTaps(): () => void {
   notifee.getInitialNotification().then(first => notificationTapped(first?.notification?.id)).catch(() => {});
   try {
     notificationTapped(Notifications.getLastNotificationResponse()?.notification?.request?.identifier);
-    // Otherwise it would come back after a reload, such as a language switch.
     Notifications.clearLastNotificationResponse();
   } catch {}
   const stopNotifee = notifee.onForegroundEvent(({ type, detail }) => { if (type === EventType.PRESS) notificationTapped(detail.notification?.id); });

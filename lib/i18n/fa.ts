@@ -77,9 +77,6 @@ export const fa: Record<string, string> = {
   'rating|Strong': 'پربار',
 
   // ─── Settings, app shell and onboarding ───
-  'ALARM': 'هشدار',
-  'SNOOZE': 'چند دقیقه بعد',
-  'STOP': 'خاموش کن',
   'Settings': 'تنظیمات',
   'LANGUAGE': 'زبان',
   'The app restarts for a moment to switch.': 'برای تغییر زبان، برنامه یک لحظه از نو باز می‌شود.',
@@ -399,6 +396,8 @@ export const fa: Record<string, string> = {
   'in {offset} days': '{offset} روز دیگر',
   'Due {offsetLabel} at {deadlineTime}': 'مهلت: {offsetLabel}، ساعت {deadlineTime}',
   'Reminder for task due at {deadlineTime}': 'تا ساعت {deadlineTime}',
+  'Due today': 'مهلت: امروز',
+  'Due {offsetLabel}': 'مهلت: {offsetLabel}',
   'Task reminder': 'یادآوری کار',
   'First task captured. The list begins.': 'اولین کار رو نوشتی.',
   'Task name is required.': 'برای کار یک نام بنویس.',
@@ -490,6 +489,7 @@ export const fa: Record<string, string> = {
   'Kept by deadline = mark. Missed = scar.': 'سر وقت انجامش بدهی، خوش‌قولی ثبت می‌شود؛ ندهی، بدقولی.',
   'Set a deadline to lock the promise in.': 'برای ثبت قول، مهلت بگذار.',
   'Track it on your record. No pressure.': 'در کارنامه‌ات ثبت می‌شود. اجباری نیست.',
+  'A reminder needs a deadline and a time.': 'یادآوری بدون مهلت و ساعت نمی‌شود.',
   'A promise needs a deadline — set one above, or turn off Promise.': 'قول بدون مهلت نمی‌شود. بالاتر یک مهلت بگذار یا قول را خاموش کن.',
   'REPEAT ROUTINE': 'تکرار',
   'Day of the month (1-31)': 'روزِ ماه (۱ تا ۳۱)',
