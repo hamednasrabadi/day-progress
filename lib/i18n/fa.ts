@@ -465,7 +465,6 @@ export const fa: Record<string, string> = {
   'Project name...': 'نام پروژه...',
   'ICON': 'نماد',
   'No icon': 'بدون نماد',
-  'Your own emoji': 'ایموجی دلخواه',
   'EDIT TASK': 'ویرایش کار',
   'NEW TASK': 'کار تازه',
   'Task name...': 'نام کار...',

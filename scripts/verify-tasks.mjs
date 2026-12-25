@@ -7,7 +7,7 @@
  * Exits 0 on PASS, 1 on FAIL.
  */
 import { spawnSync } from 'node:child_process';
-import { registerHooks } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const ZONES = ['Asia/Tehran', 'America/Los_Angeles', 'Pacific/Auckland'];
@@ -251,14 +251,10 @@ check('one of 200 left is not all done', folderRows([three[0], ...Array.from({ l
 check('nothing finished, no line', folderRows([three[0]]), '0/1 a');
 check('empty', folderRows([]), '0/0 project_empty');
 
-const { FOLDER_EMOJIS, FOLDER_ICONS, isFolderIcon, lastEmoji } = await load('lib/folderIcon.ts');
-check('the ready-made emojis are single ones', FOLDER_EMOJIS.map(lastEmoji), FOLDER_EMOJIS);
-const whole = ['👩🏽‍💻', '❤️', '🇮🇷', '✈️', '👨‍👩‍👧', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', '🏳️‍🌈', '☕'];
-check('one made of several characters stays whole', whole.map((e) => lastEmoji(`a🎓${e}`)), whole);
-check('two flags in a row', lastEmoji('🇮🇷🇩🇪'), '🇩🇪');
-check('letters, digits and stray marks are not one', ['', 'abc', 'کار ۲', '12', '\u200d', '\ufe0f'].map((x) => lastEmoji(x) ?? null), [null, null, null, null, null, null]);
-check('typed after it, letters are ignored', lastEmoji('🎓 a'), '🎓');
-check('names are icons, emojis are not', [FOLDER_ICONS.every(isFolderIcon), isFolderIcon('🎓'), isFolderIcon(undefined)], [true, false, false]);
+const { FOLDER_ICONS, folderIconName } = await load('lib/folderIcon.ts');
+const glyphs = createRequire(import.meta.url)('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Feather.json');
+check('every folder icon is in the line icon font', [...FOLDER_ICONS, folderIconName()].filter((name) => !(name in glyphs)), []);
+check('a line icon, or the plain folder: never an emoji', ['home', '🎓', undefined, 5].map(folderIconName), ['home', 'folder', 'folder', 'folder']);
 
 // ─── Sweep ───
 const finished = (id, n, extra = {}) => task(id, { completed: true, completedAt: local(day(n)), progress: 100, ...extra });
@@ -282,8 +278,8 @@ actions.deleteArchivedDone();
 check('emptying the archive of finished tasks', status(), 'new:on mine:on open:on gone:trash');
 
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
-const repaired = sanitizeStateSlice({ tasks: [{ id: 'x' }, null], projects: [{ id: 'p', sections: 'no', icon: 5 }, { id: 'q', icon: '🎓' }] });
-check('broken data from a file', [repaired.tasks, repaired.projects], [[{ id: 'x', subTasks: [] }], [{ id: 'p', sections: [] }, { id: 'q', icon: '🎓' }]]);
+const repaired = sanitizeStateSlice({ tasks: [{ id: 'x' }, null], projects: [{ id: 'p', sections: 'no', icon: 5 }, { id: 'q', icon: 'home' }] });
+check('broken data from a file', [repaired.tasks, repaired.projects], [[{ id: 'x', subTasks: [] }], [{ id: 'p', sections: [] }, { id: 'q', icon: 'home' }]]);
 
 // ─── What a session is for ───
 const { targetGroups } = await load('lib/deepWorkTargets.ts');

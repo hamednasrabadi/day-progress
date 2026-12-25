@@ -10,7 +10,7 @@ import { Text } from '../../lib/typography';
 import type { CalendarSystem, UrgencyLevel } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
 import { ReorderButton } from '../ReorderSheet';
-import { FolderProgress, FolderTile, folderChip, folderEdge, folderGround } from './FolderMark';
+import { FolderProgress, FolderTile, folderChip, folderGround } from './FolderMark';
 import type { SeparatorRequest } from './SeparatorModal';
 import { formatDisplayDate, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
 
@@ -38,7 +38,7 @@ export type FeedActions = {
  * Solid, and reaching a pixel up, so no line shows where two slices meet.
  */
 export const FolderPanel = ({ color, isFirst, isLast, theme, children }: { color: string; isFirst: boolean; isLast: boolean; theme: Theme; children: React.ReactNode }) => (
-  <View style={{ marginTop: -1, paddingTop: isFirst ? 13 : 1, paddingHorizontal: 12, backgroundColor: folderGround(theme, color), borderColor: folderEdge(theme, color), borderLeftWidth: 1, borderRightWidth: 1, ...(isLast ? { borderBottomWidth: 1, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, marginBottom: 16 } : {}) }}>
+  <View style={{ marginTop: -1, paddingTop: isFirst ? 13 : 1, paddingHorizontal: 12, backgroundColor: folderGround(theme, color), borderColor: theme.border, borderLeftWidth: 1, borderRightWidth: 1, ...(isLast ? { borderBottomWidth: 1, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, marginBottom: 16 } : {}) }}>
     {children}
   </View>
 );
@@ -169,7 +169,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
     >
       <Text numberOfLines={1} style={[{ flexShrink: 1, color: theme.textMain, fontSize: 13, fontWeight: '800' }, rtlTextStyle(item.section.name)]}>{item.section.name}</Text>
       {item.count > 0 ? <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{num(item.count)}</Text> : null}
-      <View style={{ flex: 1, height: 1, backgroundColor: item.folder ? folderEdge(theme, item.folder.color) : theme.border }} />
+      <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
       <TouchableOpacity onPress={() => actions.addTask(item.projectId, item.section.id)} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Add Task to {name}', { name: item.section.name })}>
         <Feather name="plus" size={16} color={theme.textSub} />
       </TouchableOpacity>
@@ -201,13 +201,13 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
       style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 4, marginTop: 4, marginBottom: 12, minHeight: 32 }}
     >
       <Text style={{ color: tintOver(theme.textSub, theme.textMain, 0.4), fontSize: 13, fontWeight: '800' }}>{tr('Completed ({count})', { count: item.count })}</Text>
-      <View style={{ flex: 1, height: 1, backgroundColor: item.folder ? folderEdge(theme, item.folder.color) : theme.border }} />
+      <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
       <Feather name={item.isOpen ? 'chevron-up' : 'chevron-down'} size={16} color={theme.textSub} />
     </TouchableOpacity>
   );
   if (item.type === 'project_header') return (
     // Open, it is the top of the panel that FolderPanel continues under it.
-    <View style={{ marginBottom: item.isExp ? 0 : 16, backgroundColor: theme.bg, borderRadius: 20, ...(item.isExp ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 } : {}), borderWidth: 1, borderLeftWidth: item.isSeed && !item.isExp ? 4 : 1, borderColor: item.isExp ? folderEdge(theme, item.project.color) : theme.border, ...(item.isSeed && !item.isExp ? { borderLeftColor: '#10B981' } : {}), overflow: 'hidden' }}>
+    <View style={{ marginBottom: item.isExp ? 0 : 16, backgroundColor: theme.bg, borderRadius: 20, ...(item.isExp ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 } : {}), borderWidth: 1, borderLeftWidth: item.isSeed && !item.isExp ? 4 : 1, borderColor: theme.border, ...(item.isSeed && !item.isExp ? { borderLeftColor: '#10B981' } : {}), overflow: 'hidden' }}>
       <TouchableOpacity
         activeOpacity={0.85}
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.toggleProject(item.project.id); }}
@@ -215,11 +215,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
         delayLongPress={300}
         style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingTop: 16, paddingBottom: 19, backgroundColor: item.isExp ? folderGround(theme, item.project.color) : theme.surface }}
       >
-        {item.isSeed ? (
-          <Text style={{ fontSize: 18, width: 36, textAlign: 'center' }}>🌱</Text>
-        ) : (
-          <FolderTile project={item.project} theme={theme} onGround={item.isExp} />
-        )}
+        <FolderTile project={item.project} theme={theme} onGround={item.isExp} />
         <View style={{ flex: 1, paddingLeft: 14, paddingRight: 12 }}>
           <Text style={[{ color: theme.textMain, fontSize: 18, fontWeight: '900', letterSpacing: -0.5 }, rtlTextStyle(item.project.name)]}>{item.project.name}</Text>
           {item.isSeed ? (
@@ -245,7 +241,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
               hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel={tr('Add Task to {name}', { name: item.project.name })}
-              style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: hexToRgba(item.project.color, 0.18) }}
+              style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: folderChip(theme, item.project.color, true) }}
             >
               <Feather name="plus" size={18} color={theme.textMain} />
             </TouchableOpacity>

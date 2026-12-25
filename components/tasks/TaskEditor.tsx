@@ -181,7 +181,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
               </TouchableOpacity>
               {projects.map((p: Project) => (
                 <TouchableOpacity key={p.id} onPress={() => { markDotSeen(FEATURE_IDS.PROJECTS); setProjectId(p.id); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: projectId === p.id ? p.color : theme.bg, borderWidth: 1, borderColor: projectId === p.id ? p.color : theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <FolderIcon icon={p.icon} color={projectId === p.id ? '#FFF' : p.color} size={13} dot={6} />
+                  <FolderIcon icon={p.icon} color={projectId === p.id ? '#FFF' : theme.textSub} size={13} />
                   <Text style={{ color: projectId === p.id ? '#FFF' : theme.textSub, fontSize: 12, fontWeight: '800' }}>{p.name}</Text>
                 </TouchableOpacity>
               ))}

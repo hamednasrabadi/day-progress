@@ -57,7 +57,7 @@ Plus:
 ### ✅ Tasks
 A project + task system, not a flat to-do list:
 - **Today** holds what you put there and what has reached its start or due day, and keeps it until it is done or taken out. Swipe a task right to add or remove it.
-- **Projects** group related tasks with their own color, icon or emoji and a progress line, with named separators inside. Finished tasks fold away under one line.
+- **Projects** group related tasks with their own color, line icon and a progress line, with named separators inside. Finished tasks fold away under one line.
 - **Your order** - drag Today, the Inbox and each project into order; until then they sort by urgency. **Chains** link tasks that go one after another (1/4, 2/4).
 - **Sub-tasks**, **priority** (Low / Medium / High), and per-task **description**.
 - **Start-time and deadline pickers** - distinct from each other, supporting time-blocked work, not just due dates.

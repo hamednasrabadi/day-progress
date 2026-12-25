@@ -111,7 +111,7 @@ export type SubTask = { id: string; text: string; completed: boolean; };
 
 export type Project = {
   id: string; name: string; color: string;
-  icon?: string; // an emoji, or a name from lib/folderIcon.ts; without one, a dot
+  icon?: string; // a name from lib/folderIcon.ts; without one, the plain folder
   createdAt: number; lastTouchedAt?: number; status?: ProjectStatus;
   // Named separators inside the folder, top to bottom. Tasks point at them with sectionId.
   sections?: ProjectSection[];

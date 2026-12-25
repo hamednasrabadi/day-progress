@@ -111,7 +111,7 @@ export function StorageSheet({ ref: handle, theme }: { ref: React.Ref<StorageHan
                       <Feather name="check" size={13} color={theme.success} />
                     </View>
                   ) : (
-                    <View style={{ marginRight: p.icon ? 12 : 14 }}><FolderIcon icon={p.icon} color={p.color} size={18} dot={12} /></View>
+                    <View style={{ marginRight: 12 }}><FolderIcon icon={p.icon} color={theme.textMain} size={18} /></View>
                   )}
                   <View style={{ flex: 1 }}>
                     <Text style={[{ color: theme.textMain, fontSize: 16, fontWeight: '800' }, rtlTextStyle(p.name)]}>{p.name}</Text>

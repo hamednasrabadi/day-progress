@@ -53,7 +53,7 @@ export function ProjectEditorSheet({ ref: handle, theme }: { ref: React.Ref<Proj
         </Pressable>
       </View>
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 }}>
-        {/* Name first (most important), then the icon: its emoji field has to stay above the keyboard. The sheet itself stays locked by topInset. */}
+        {/* Name first (most important). The sheet itself stays locked by topInset. */}
         <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('NAME')}</Text>
         <BottomSheetTextInput style={[uiFont, { backgroundColor: theme.surface, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, fontSize: 15, fontWeight: '700', marginBottom: 20, borderWidth: 1, borderColor: theme.border }, persianSafeInputStyle, rtlInputStyle(name)]} placeholder={tr('Project name...')} placeholderTextColor={theme.textSub} value={name} onChangeText={setName} />
         <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 10 }}>{tr('ICON')}</Text>
