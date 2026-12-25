@@ -1,0 +1,26 @@
+
+#d{--bg:#E9EAEE;--t:#fff;--ink:#15161A;--sub:#7C7E87;--line:#ECEDF0;--tb:#E9EAEE;--tl:#DDDEE3;--ti:#8D8F98;--ta:#2F7DF6;background:var(--bg);color:var(--ink)}
+.dark #d{--bg:#0A0A0C;--t:#1B1B1F;--ink:#F3F3F5;--sub:#8E8F98;--line:#2A2A30;--tb:#0A0A0C;--tl:#1C1C20;--ti:#71727A;--ta:#6FA6FF}
+#d .hdr{padding:var(--top) 20px 0;display:flex;align-items:center;justify-content:space-between}#d h1{font-size:31px;font-weight:900;line-height:46px}#d h1 span{font-weight:500;color:var(--sub)}
+#d .wk{display:flex;gap:6px;padding:12px 14px 14px}#d .wk button{flex:1;height:44px;border-radius:14px;text-align:center;font-size:15px;font-weight:700;background:var(--t);color:var(--sub)}#d .wk .on{outline:2.5px solid var(--ink);outline-offset:-2.5px;color:var(--ink)}
+#d .grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(84px,auto);gap:10px;padding:0 14px 26px}
+#d .tl{border-radius:26px;background:var(--t);padding:16px;position:relative;overflow:hidden;text-align:start;display:flex;flex-direction:column;min-width:0}
+#d .r2{grid-row:span 2;min-height:178px}#d .r3{grid-row:span 3;min-height:272px}#d .c2{grid-column:span 2}
+#d .cap{font-size:13px;font-weight:700;color:var(--sub);display:flex;justify-content:space-between;align-items:center;gap:8px}
+#d .mood{color:#17181C;transition:background .3s}#d .mood .big{position:absolute;left:14px;top:14px;transition:transform .5s cubic-bezier(.2,.9,.3,1.2)}
+#d .mood b{font-size:29px;font-weight:900;line-height:38px;margin-top:auto}
+#d .mood .ch{display:flex;gap:0;margin:6px -7px -6px}#d .mood .ch button{width:32px;height:36px;display:grid;place-items:center;opacity:.42}#d .mood .ch .on{opacity:1}
+#d .ph{padding:0;min-height:178px}#d .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#d .ph span{position:absolute;bottom:12px;right:12px;background:#0008;color:#fff;border-radius:12px;padding:4px 10px;font-size:12.5px;font-weight:700}
+#d .note p{font-size:18px;line-height:30px;font-weight:500;margin-top:8px}#d .note.lg p{font-size:27px;line-height:40px;font-weight:700}
+#d .ring{display:flex;align-items:center;gap:12px;margin-top:10px}#d .ring b{font-size:15px;font-weight:700;line-height:20px}
+#d .hl{display:flex;justify-content:space-between;margin-top:auto;padding-top:12px}#d .hl i{width:33px;height:33px;border-radius:11px;display:grid;place-items:center;color:#fff}#d .hl i.no{background:var(--line)!important;color:var(--sub)}
+#d .tk{margin-top:7px;display:flex;flex-direction:column}#d .tk button{display:grid;grid-template-columns:20px 1fr;gap:0 8px;padding:6px 0;font-size:14.5px;line-height:21px;font-weight:500;align-items:center}#d .tk svg{color:#22A565}
+#d .tk em{grid-column:2;font-style:normal;font-size:13px;line-height:19px;font-weight:500;color:var(--ta)}
+#d .fc b{font-size:27px;font-weight:900;line-height:32px;margin-top:auto}#d .fc b small{font-size:14px;font-weight:700;color:var(--sub)}
+#d .vo{flex-direction:row;align-items:center;gap:11px}#d .vo>i{width:44px;height:44px;border-radius:22px;background:var(--ink);color:var(--t);display:grid;place-items:center;flex:none}#d .vo .wv{flex:1;overflow:hidden}
+#d .sheet{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:calc(var(--top) + 6px) 14px 14px}
+#d .big1{background:var(--t);border-radius:30px;padding:20px;flex:none;display:flex;flex-direction:column;min-height:300px}
+#d .big1 [contenteditable]{white-space:pre-wrap;font-size:21px;line-height:35px;font-weight:500;flex:1;margin-top:12px;min-height:150px}
+#d .ok{align-self:flex-end;height:46px;padding:0 24px;border-radius:23px;background:var(--ink);color:var(--t);font-weight:700}
+#d .stick{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}#d .stick button{background:var(--t);border-radius:18px;padding:10px 14px;font-size:14px;font-weight:700;display:flex;gap:7px;align-items:center}#d .stick svg{color:#22A565}
+#d .emp{border:2px dashed color-mix(in srgb,var(--sub) 45%,transparent);background:none;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:14px;color:var(--sub)}
