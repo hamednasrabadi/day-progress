@@ -5,6 +5,8 @@
  * These arrays are DISPLAY names. Schedules store English keys ('Sat', 'Sun'…),
  * see JS_DAY_SHORT in lib/recurrence.ts.
  */
+import { dayToDate } from '../days';
+import { g2j } from '../shamsi';
 import { IS_FA, num } from './index';
 
 const pick = <T,>(en: T, fa: T): T => (IS_FA ? fa : en);
@@ -54,4 +56,19 @@ export function gregorianDate(d: Date, opts: { month?: 'short' | 'long'; year?: 
 export function clockTime(d: Date, locale: string | undefined, opts: Intl.DateTimeFormatOptions): string {
   if (!IS_FA) return d.toLocaleTimeString(locale ?? [], opts);
   return num(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+}
+
+/** Day and month of a YYYY-MM-DD in the user's calendar. */
+export function dayParts(day: string, calendar: 'gregorian' | 'shamsi'): { day: number; month: string } {
+  const [y, m, d] = day.split('-').map(Number);
+  if (calendar === 'gregorian') return { day: d, month: GREGORIAN_MONTHS_SHORT[m - 1] };
+  const [, jm, jd] = g2j(y, m, d);
+  return { day: jd, month: SHAMSI_MONTHS_SHORT[jm - 1] };
+}
+
+/** "Dec 24", or with its weekday "Thursday, Dec 24". */
+export function dayLabel(day: string, calendar: 'gregorian' | 'shamsi', { weekday = false } = {}): string {
+  const parts = dayParts(day, calendar);
+  const date = monthDay(parts.month, parts.day);
+  return weekday ? withWeekday(WEEKDAYS[dayToDate(day).getDay()], date) : date;
 }

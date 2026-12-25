@@ -310,6 +310,8 @@ export const fa: Record<string, string> = {
   'Room was managed well. Adding another directive is reasonable.': 'خوب از پسش برآمدی. وقتش است یک عادت دیگر اضافه کنی.',
   'Close. Same target is worth another attempt.': 'چیزی نمانده بود. یک بار دیگر همین را امتحان کن.',
   'The gap was significant. Scaling back is the wise call.': 'هنوز خیلی مانده بود. بهتر است سبک‌ترش کنی.',
+  'PACT · DEADLINE PASSED': 'پیمان · مهلت گذشته',
+  'Did you do this on {date}? You might have forgotten to check it off.': '{date} این را انجام دادی؟ شاید یادت رفته تیک بزنی.',
   'Pact Kept.': 'پای پیمان ماندی.',
   'Pact Expired.': 'مهلت پیمان تمام شد.',
   'Level {level}. {daysLeft}d remaining.': 'سطح {level}. {daysLeft} روز مانده.',

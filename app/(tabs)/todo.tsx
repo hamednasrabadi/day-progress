@@ -26,6 +26,7 @@ import { useTabBarMetrics } from '../../lib/tabBarMetrics';
 import { PALETTE, PROJECT_PALETTE, DEFAULT_COLOR, NEUTRAL_COLOR } from '../../lib/palette';
 import { JS_DAY_SHORT, calculateNextOccurrence } from '../../lib/recurrence';
 import { ColorPicker } from '../../components/ColorPicker';
+import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { AdhdMode } from '../../components/AdhdMode';
 import { playSfx } from '../../lib/sounds';
 import { DOT, IS_FA, LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
@@ -3311,29 +3312,20 @@ export default function TodoScreen() {
               ask whether it actually got done before scarring it broken (people
               forget to tick things off). One at a time — answering reveals the
               next; "ask me later" defers it to the next tab focus. */}
-          <Modal visible={promiseCheckOpen && !!promiseCheckTask} transparent animationType="fade" onRequestClose={() => setPromiseCheckOpen(false)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-              {promiseCheckTask && (
-                <View style={{ backgroundColor: theme.surface, width: '100%', maxWidth: 360, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: hexToRgba(promiseCheckTask.color, 0.15), justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
-                    <Feather name="shield" size={24} color={promiseCheckTask.color} />
-                  </View>
-                  <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('PROMISE · DEADLINE PASSED')}</Text>
-                  <Text style={[{ color: theme.textMain, fontSize: 19, fontWeight: '900', marginBottom: 10 }, rtlTextStyle(promiseCheckTask.text)]} numberOfLines={3}>{promiseCheckTask.text}</Text>
-                  <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 21, marginBottom: 22 }}>{tr('Did you complete this? You might have finished it and forgotten to check it off.')}</Text>
-                  <TouchableOpacity onPress={() => handleCheck(promiseCheckTask.id)} style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.success, marginBottom: 10 }}>
-                    <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{tr('Yes — I completed it')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => breakPromise(promiseCheckTask)} style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 6 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr("No — I didn't")}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => setPromiseCheckOpen(false)} style={{ paddingVertical: 10, alignItems: 'center' }}>
-                    <Text style={{ color: theme.textSub, fontWeight: '700', fontSize: 13 }}>{tr('Ask me later')}</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </View>
-          </Modal>
+          {promiseCheckTask && (
+            <DeadlineCheck
+              visible={promiseCheckOpen}
+              theme={theme}
+              color={promiseCheckTask.color}
+              icon="shield"
+              kicker={tr('PROMISE · DEADLINE PASSED')}
+              title={promiseCheckTask.text}
+              question={tr('Did you complete this? You might have finished it and forgotten to check it off.')}
+              onYes={() => handleCheck(promiseCheckTask.id)}
+              onNo={() => breakPromise(promiseCheckTask)}
+              onLater={() => setPromiseCheckOpen(false)}
+            />
+          )}
 
           {/* Rest picker — opens from the Rest button on an overdue task's
               expanded card. Three quick offsets (tomorrow / 3 days / next week)

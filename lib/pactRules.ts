@@ -4,6 +4,7 @@
  */
 import type { AppState, Habit } from '../store/useAppStore';
 import { addDays, diffInDays } from './days';
+import { isHabitScheduledOn, isPausedOn } from './habitScore';
 
 type Pact = NonNullable<AppState['pact']>;
 type PactHabit = Pact['habits'][number];
@@ -51,4 +52,23 @@ export function getPactStatus(pact: Pact, habits: Habit[], today: string) {
   const daysLeft = diffInDays(today, pact.deadline);
   const habitProgress = pactProgress(pact, habits, today);
   return { daysLeft, isExpired: daysLeft < 0, habitProgress, allDone: habitProgress.every(hp => hp.completed >= hp.required), level: pact.level };
+}
+
+/**
+ * After the deadline: is it likely that a tick was just forgotten? Yes when every
+ * unfinished habit is exactly one day short and its last due day is blank. A day
+ * marked rest or skip is an answer already. Returns the first habit to ask about.
+ */
+export function getPactQuestion(pact: Pact, habits: Habit[], today: string): { habit: Habit; day: string } | null {
+  const { isExpired, allDone, habitProgress } = getPactStatus(pact, habits, today);
+  if (!isExpired || allDone || pact.answeredDeadline === pact.deadline) return null;
+  const questions = habitProgress.filter(hp => hp.completed < hp.required).map((hp) => {
+    const habit = find(habits, hp.id);
+    if (!habit || habit.status !== 'active' || hp.required - hp.completed !== 1) return null;
+    let day = pact.deadline;
+    while (day >= pact.startedAt && !isHabitScheduledOn(habit, day)) day = addDays(day, -1);
+    const answered = habit.restDays.includes(day) || habit.skippedDays.includes(day) || isPausedOn(habit, day);
+    return day < pact.startedAt || answered || completionsOn(habit, day) >= habit.targetCount ? null : { habit, day };
+  });
+  return questions.includes(null) ? null : questions[0];
 }

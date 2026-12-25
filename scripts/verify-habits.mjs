@@ -38,7 +38,7 @@ registerHooks({
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, diffInDays, getFormatDateStr, isEditableDay } = await load('lib/days.ts');
 const { calculateStrengthScore, scoreDay } = await load('lib/habitScore.ts');
-const { getPactStatus, pactDeadline, pactRequirement } = await load('lib/pactRules.ts');
+const { getPactQuestion, getPactStatus, pactDeadline, pactRequirement } = await load('lib/pactRules.ts');
 const { useAppStore } = await load('store/useAppStore.ts');
 
 const failures = [];
@@ -79,6 +79,28 @@ check('finished by the deadline', status([-4, -3, -2, -1]), [4, true, true]);
 check('a completion after the deadline does not count', status([-4, -3, -2, 0]), [3, true, false]);
 check('the deadline day itself counts', status([-3, -2, -1, 0], { deadline: TODAY }), [4, false, true]);
 check('before the start does not count', status([-8, -7, -2, -1]), [2, true, false]);
+
+// ─── "Did you do it?" after the deadline ───
+const ask = (done, extra, ...habits) => {
+  const q = getPactQuestion(pact(extra), habits.length ? habits : [habit('a', { done })], TODAY);
+  return q && [q.habit.id, diffInDays(TODAY, q.day)];
+};
+const two = { habits: [{ id: 'a', tier: 1 }, { id: 'b', tier: 1 }] };
+check('one day short, deadline day blank', ask([-4, -3, -2]), ['a', -1]);
+check('a tick after the deadline changes nothing', ask([-4, -3, -2, 0]), ['a', -1]);
+check('finished', ask([-4, -3, -2, -1]), null);
+check('two days short', ask([-3, -2]), null);
+check('one short, but the last day was done', ask([-3, -2, -1]), null);
+check('still running', ask([-4, -3, -2], { deadline: TODAY }), null);
+check('already answered no', ask([-4, -3, -2], { answeredDeadline: day(-1) }), null);
+check('answered no to an earlier deadline', ask([-4, -3, -2], { answeredDeadline: day(-9) }), ['a', -1]);
+check('rest and skip are answers', [{ restDays: [day(-1)] }, { skippedDays: [day(-1)] }].map((x) => ask([], {}, habit('a', { done: [-4, -3, -2], ...x }))), [null, null]);
+check('not while the habit is archived', ask([], {}, habit('a', { done: [-4, -3, -2], status: 'archived' })), null);
+check('2 of 3 glasses still asks', ask([], {}, habit('a', { targetCount: 3, done: [-4, -4, -4, -3, -3, -3, -2, -2, -2, -1, -1] })), ['a', -1]);
+check('the last due day, not the last day', ask([], { startedAt: day(-8) }, habit('a', { scheduleType: 'interval', intervalDays: 2, startDate: day(-8), done: [-8] })), ['a', -2]);
+check('two habits, one at a time', ask([], two, habit('a', { done: [-4, -3, -2] }), habit('b', { done: [-4, -3, -2] })), ['a', -1]);
+check('the second after the first', ask([], two, habit('a', { done: [-4, -3, -2, -1] }), habit('b', { done: [-4, -3, -2] })), ['b', -1]);
+check('no question when another habit is far off', ask([], two, habit('a', { done: [-4, -3, -2] }), habit('b')), null);
 
 // ─── Intents and their linked habit ───
 const linked = { sourceType: 'habit', sourceId: 'water' };

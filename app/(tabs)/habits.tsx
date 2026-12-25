@@ -7,7 +7,9 @@ import { DayRatingCheckIn } from '../../components/DayRatingCheckIn';
 import { getTheme, hexToRgba, strengthColor } from '../../lib/timelineTheme';
 import { HabitCard } from '../../components/habits/HabitCard';
 import { diffInDays, getFormatDateStr } from '../../lib/days';
-import { getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
+import { completionsOn, getPactQuestion, getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
+import { playSfx } from '../../lib/sounds';
+import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { getWeeklyReviewWindow } from '../../lib/weeklyReview';
 import { rtlInputStyle, dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
@@ -29,7 +31,7 @@ import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn, sc
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
 import { LIST_SEPARATOR, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_SHORT, dayMonth, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
+import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_SHORT, dayLabel, dayMonth, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -962,10 +964,43 @@ export default function HabitsScreen() {
     [pact, habits, todayStr],
   );
 
+  // The deadline passed one tick short: ask before calling it expired. "Later" asks
+  // again the next time the tab opens.
+  const pactQuestion = useMemo(
+    () => (pact?.habits ? getPactQuestion(pact, habits, todayStr) : null),
+    [pact, habits, todayStr],
+  );
+  const [pactQuestionOpen, setPactQuestionOpen] = useState(false);
+  const pactQuestionPutOff = useRef(false);
+  useFocusEffect(useCallback(() => () => { pactQuestionPutOff.current = false; }, []));
+  useEffect(() => { if (!pactQuestion) setPactQuestionOpen(false); }, [pactQuestion]);
+
+  const answerPactQuestion = useCallback((done: boolean) => {
+    if (!pact || !pactQuestion) return;
+    const { habit, day } = pactQuestion;
+    if (!done) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setPact({ ...pact, answeredDeadline: pact.deadline });
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    playSfx('check');
+    // A real tick on that day: history, strength, linked intent and goals.
+    for (let n = completionsOn(habit, day); n < habit.targetCount; n++) toggleHabitAction(habit.id, 'done', day);
+    useAppStore.getState().autoCheckIntentsForHabit(habit.id, day);
+    useAppStore.getState().advanceLinkedChallengesForHabit(habit.id, day);
+  }, [pact, pactQuestion, setPact, toggleHabitAction]);
+
   // Check if pact just completed or expired
   const pactDecisionShown = useRef(false);
   useFocusEffect(useCallback(() => {
-    if (!pactStatus || pactDecisionShown.current) return;
+    if (!pactStatus) return;
+    if (pactQuestion) {
+      if (pactQuestionPutOff.current) return;
+      const t = setTimeout(() => setPactQuestionOpen(true), 600);
+      return () => clearTimeout(t);
+    }
+    if (pactDecisionShown.current) return;
     if (pactStatus.allDone) {
       pactDecisionShown.current = true;
       setPactOutcomeOverride('won');
@@ -975,7 +1010,7 @@ export default function HabitsScreen() {
       setPactOutcomeOverride('lost');
       setTimeout(() => setShowPactDecision(true), 600);
     }
-  }, [pactStatus]));
+  }, [pactStatus, pactQuestion]));
 
   const snapshotPact = useCallback((outcome: 'completed' | 'failed') => {
     if (!pact || !pact.habits) return;
@@ -1246,7 +1281,7 @@ export default function HabitsScreen() {
 
                     {pactStatus ? (
                       <View style={{ marginBottom: 16, borderRadius: 16, backgroundColor: theme.surface, borderWidth: 1, borderColor: pactStatus.allDone ? theme.success + '40' : pactStatus.isExpired ? theme.danger + '40' : theme.border, overflow: 'hidden' }}>
-                        <TouchableOpacity onPress={() => { pactDecisionShown.current = false; setPactOutcomeOverride(pactStatus.allDone ? 'won' : pactStatus.isExpired ? 'lost' : null); setShowPactDecision(true); }} activeOpacity={0.8} style={{ padding: 16 }}>
+                        <TouchableOpacity onPress={() => { if (pactQuestion) { setPactQuestionOpen(true); return; } pactDecisionShown.current = false; setPactOutcomeOverride(pactStatus.allDone ? 'won' : pactStatus.isExpired ? 'lost' : null); setShowPactDecision(true); }} activeOpacity={0.8} style={{ padding: 16 }}>
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                               <Text style={{ fontSize: 11, fontWeight: '900', color: theme.textSub, letterSpacing: 1.5, textTransform: 'uppercase' }}>{tr('The Pact')}</Text>
@@ -2173,6 +2208,21 @@ export default function HabitsScreen() {
             </Pressable>
           </Modal>
 
+          {pactQuestion && (
+            <DeadlineCheck
+              visible={pactQuestionOpen}
+              theme={theme}
+              color={pactQuestion.habit.color}
+              icon={pactQuestion.habit.icon}
+              kicker={tr('PACT · DEADLINE PASSED')}
+              title={pactQuestion.habit.title}
+              question={tr('Did you do this on {date}? You might have forgotten to check it off.', { date: dayLabel(pactQuestion.day, calendarType, { weekday: true }) })}
+              onYes={() => answerPactQuestion(true)}
+              onNo={() => answerPactQuestion(false)}
+              onLater={() => { pactQuestionPutOff.current = true; setPactQuestionOpen(false); }}
+            />
+          )}
+
           {/* ── PACT DECISION MODAL ── */}
           <Modal visible={showPactDecision} transparent animationType="fade" onRequestClose={() => { setShowPactDecision(false); setPactOutcomeOverride(null); }}>
             {(() => {
@@ -2263,9 +2313,13 @@ export default function HabitsScreen() {
                         </>
                       )}
                       {/* Close — primary when active, secondary otherwise */}
-                      {isActive && (
+                      {isActive ? (
                         <TouchableOpacity onPress={() => { setShowPactDecision(false); setPactOutcomeOverride(null); }} style={{ paddingVertical: 14, borderRadius: 14, backgroundColor: theme.textMain, alignItems: 'center' }}>
                           <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 15 }}>{tr('Close')}</Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity onPress={() => { setShowPactDecision(false); setPactOutcomeOverride(null); }} style={{ paddingVertical: 10, alignItems: 'center' }}>
+                          <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Later')}</Text>
                         </TouchableOpacity>
                       )}
                       {/* Secondary action: history (auto-note toggle removed

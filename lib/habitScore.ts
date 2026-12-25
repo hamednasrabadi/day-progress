@@ -84,7 +84,7 @@ const utcToDateStr = (t: number) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 };
 
-const isPausedOn = (habit: Habit, dateStr: string) =>
+export const isPausedOn = (habit: Habit, dateStr: string) =>
   !!habit.pausedRanges?.some(r => dateStr >= r.from && (!r.to || dateStr < r.to));
 
 /** The day a score is read on. Days ahead haven't been missed yet, so they show today's. */

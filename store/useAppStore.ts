@@ -703,6 +703,8 @@ export interface AppState {
     habits: { id: string; tier: number }[]; // tier: 1=easy, 2=medium, 3=hard
     deadline: string; // YYYY-MM-DD
     startedAt: string; // YYYY-MM-DD
+    // The deadline whose "did you do it?" got a no, so it is asked only once.
+    answeredDeadline?: string;
     history?: {
       level: number;
       habits: { id: string; title: string; tier: number; completed: number; required: number }[];
