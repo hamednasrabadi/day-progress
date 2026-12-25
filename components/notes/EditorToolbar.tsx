@@ -20,7 +20,7 @@ type Panel = 'color' | 'highlight' | null;
 
 type Tool = { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void };
 
-export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo, onPhoto, onCamera, onRecord, recordingSeconds }: {
+export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo, media, recordingSeconds }: {
   theme: Pick<Theme, 'bg' | 'border' | 'textMain' | 'textSub' | 'danger'>;
   /** Text tools and the note's colour. The diary page leaves them out. */
   format?: {
@@ -33,9 +33,7 @@ export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo,
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
-  onPhoto: () => void;
-  onCamera: () => void;
-  onRecord: () => void;
+  media: { photo: () => void; camera: () => void; voice: () => void; videoNote: () => void; video: () => void };
   /** Null while nothing is being recorded. */
   recordingSeconds: number | null;
 }) {
@@ -58,10 +56,12 @@ export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo,
     { icon: 'check-square', label: tr('Checklist'), onPress: () => block('check') },
     { icon: 'list', label: tr('Bullet list'), onPress: () => block('bullet') },
   ];
-  const media: Tool[] = [
-    { icon: 'image', label: tr('Add a photo'), onPress: onPhoto },
-    { icon: 'camera', label: tr('Take a photo'), onPress: onCamera },
-    { icon: 'mic', label: tr('Record voice'), onPress: onRecord },
+  const mediaTools: Tool[] = [
+    { icon: 'image', label: tr('Add a photo'), onPress: media.photo },
+    { icon: 'camera', label: tr('Take a photo'), onPress: media.camera },
+    ...(recordingSeconds === null ? [{ icon: 'mic' as const, label: tr('Record voice'), onPress: media.voice }] : []),
+    { icon: 'video', label: tr('Record a video note'), onPress: media.videoNote },
+    { icon: 'film', label: tr('Add a video'), onPress: media.video },
   ];
   const button = ({ icon, label, onPress }: Tool) => (
     <TouchableOpacity key={icon} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={s.tool}>
@@ -95,7 +95,7 @@ export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo,
         {step(IS_RTL ? 'corner-up-right' : 'corner-up-left', tr('Undo'), canUndo, onUndo)}
         {step(IS_RTL ? 'corner-up-left' : 'corner-up-right', tr('Redo'), canRedo, onRedo)}
         {recordingSeconds !== null && (
-          <TouchableOpacity onPress={onRecord} accessibilityRole="button" accessibilityLabel={tr('Stop recording')} style={[s.tool, { marginStart: 4, gap: 6, backgroundColor: hexToRgba(theme.danger, 0.1) }]}>
+          <TouchableOpacity onPress={media.voice} accessibilityRole="button" accessibilityLabel={tr('Stop recording')} style={[s.tool, { marginStart: 4, gap: 6, backgroundColor: hexToRgba(theme.danger, 0.1) }]}>
             <Feather name="square" size={14} color={theme.danger} />
             <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 12, fontVariant: ['tabular-nums'] }}>{formatSeconds(recordingSeconds)}</Text>
           </TouchableOpacity>
@@ -105,7 +105,7 @@ export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo,
           {/* The everyday ones come first: these fit without scrolling. */}
           {format && lines.map(button)}
           {format && divider}
-          {(recordingSeconds === null ? media : media.slice(0, 2)).map(button)}
+          {mediaTools.map(button)}
           {format && (
             <>
               {divider}

@@ -7,12 +7,14 @@ import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import type { Media } from '../../lib/noteMedia';
 import { VoiceBlock, type MediaTheme, type PlayerState } from './MediaBlock';
+import { VideoBlock } from './VideoBlock';
 
-export function NoteAttachments({ media, theme, player, onOpenPhoto }: {
-  media: Media[]; theme: MediaTheme; player: PlayerState; onOpenPhoto: (uri: string) => void;
+export function NoteAttachments({ media, accent, theme, player, onOpenPhoto }: {
+  media: Media[]; accent: string; theme: MediaTheme; player: PlayerState; onOpenPhoto: (uri: string) => void;
 }) {
   const photos = media.flatMap((m) => (m.kind === 'photo' ? [m.uri] : []));
   const memos = media.flatMap((m) => (m.kind === 'voice' ? [m.memo] : []));
+  const clips = media.flatMap((m) => (m.kind === 'video' ? [m.clip] : []));
   return (
     <>
       {memos.length > 0 && (
@@ -20,6 +22,7 @@ export function NoteAttachments({ media, theme, player, onOpenPhoto }: {
           {memos.map((memo) => <VoiceBlock key={memo.id} memo={memo} theme={theme} player={player} />)}
         </View>
       )}
+      {clips.map((clip) => <View key={clip.id} style={{ marginTop: 24 }}><VideoBlock clip={clip} accent={accent} theme={theme} player={player} /></View>)}
       {photos.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 24 }} contentContainerStyle={{ gap: 10 }}>
           {photos.map((uri) => (

@@ -5,7 +5,7 @@
  * five moods + a quiet "or just write" escape + a strip of your recent moods.
  * Picking one washes its color into a warm page with a prompt shaped to that
  * feeling. EDITING an existing entry skips straight to the page (mood pill is
- * tap-to-change). Saving lands on a brief "Kept." before it closes.
+ * tap-to-change). The day is on both screens: today, or any day before. Saving lands on a brief "Kept." before it closes.
  *
  * It saves the entry itself. Every way out keeps the words: Close and Back save
  * quietly, and a draft covers the app being closed mid-sentence. Mount it with a new
@@ -21,6 +21,7 @@ import { KeyboardAwareScrollView, KeyboardProvider, KeyboardStickyView } from 'r
 import { SERIF, Text } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { tr } from '../../lib/i18n';
@@ -31,13 +32,15 @@ import { mediaUris, openBody } from '../../lib/noteMedia';
 import { saveNote } from '../../lib/noteSave';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
 import { DiaryDatePicker } from './DiaryDatePicker';
-import { MOOD_OPTIONS, dayLabel, moodById } from './shared';
+import { MOOD_OPTIONS, dayLabel, hexToRgba, moodById } from './shared';
 import { EditorToolbar } from './EditorToolbar';
 import { NoteBody } from './NoteBody';
 import { PhotoViewer, type ViewedPhotos } from './PhotoViewer';
 import { useDraft } from './useDraft';
 import { useNoteDoc } from './useNoteDoc';
 import { useNoteMedia } from './useNoteMedia';
+import { useWriteOnOpen } from './useWriteOnOpen';
+import { VideoNoteRecorder } from './VideoNoteRecorder';
 
 // 2–3 prompts per mood — rotated (tap the prompt / "ask me something else") so the
 // daily ritual never goes stale. `_none` covers the "just write" path.
@@ -47,22 +50,27 @@ const PROMPTS: Record<string, string[]> = {
   cloud:        [tr('Calm. What settled you today?'), tr('What gave you a moment of quiet?'), tr('What felt steady today?')],
   'cloud-rain': [tr('A rough one. What happened?'), tr('What weighed on today?'), tr('What do you want to set down?')],
   moon:         [tr('Heavy. What’s sitting on you tonight?'), tr('What’s taking up space?'), tr('What might help, even a little?')],
+  // A day that is over is remembered, not reported.
+  _past:        [tr('What do you remember of that day?'), tr('What stayed with you from it?'), tr('Who was there?')],
   _none:        [tr('What’s on your mind?'), tr('How was today?'), tr('Anything you want to keep from today?'), tr('What did you learn today?')],
 };
 
-export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMoods, onClosed }: {
+export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, recentMoods, marks, onClosed }: {
   visible: boolean;
   note: Note | null;       // null = new entry
+  /** The day a new entry is about. Today unless a past day was picked. */
+  forDay?: number;
   isDark: boolean;
   calSystem: CalendarSystem;
   recentMoods: string[];   // mood ids, most-recent first — the "lately" strip
+  marks?: Record<string, string>; // days with entries, for the date picker
   onClosed: () => void;
 }) {
   const [target] = useState<NoteTarget>(() => ({ id: note?.id ?? Date.now().toString(), diary: true, locked: false }));
   const [initial] = useState<NoteFields>(() => (note
     ? { ...fieldsOf(note), content: openBody(note.content, note), entryDate: entryDateOf(note) }
-    : { ...emptyFields(DEFAULT_COLOR), entryDate: Date.now() }));
-  const page = useNoteDoc(() => ({ title: initial.title, content: initial.content, imageUris: initial.imageUris, audio: initial.audio }));
+    : { ...emptyFields(DEFAULT_COLOR), entryDate: forDay ?? Date.now() }));
+  const page = useNoteDoc(() => ({ title: initial.title, content: initial.content, imageUris: initial.imageUris, audio: initial.audio, videos: initial.videos }));
   const [mood, setMood] = useState(initial.mood);
   const [day, setDay] = useState(initial.entryDate ?? 0);
   const fields = useMemo<NoteFields>(() => ({ ...initial, ...page.doc, mood, entryDate: day }), [initial, page.doc, mood, day]);
@@ -89,7 +97,8 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
   const skin = { bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub };
   const moodObj = moodById(mood);
   const accent = moodObj ? moodObj.color : (isDark ? '#D9913F' : '#A6552B');
-  const promptList = PROMPTS[mood ?? '_none'] ?? PROMPTS._none;
+  const past = daysSince(day) > 0;
+  const promptList = past ? PROMPTS._past : PROMPTS[mood ?? '_none'] ?? PROMPTS._none;
   const prompt = promptList[promptBump % promptList.length];
 
   const close = () => {
@@ -116,29 +125,40 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
   };
 
   const step = (move: () => void) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); move(); };
+  // The page opens with the keyboard up for a new entry; an old one opens to be read.
+  const [shown, setShown] = useState(false);
+  useWriteOnOpen(page, shown && !note && phase === 'write');
+  const dateButton = (
+    <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPickingDate(true); }} hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }} accessibilityRole="button" accessibilityLabel={`${tr('Date for this entry')}: ${dayLabel(day, calSystem)}`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 11, borderRadius: 100, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised }}>
+      <Feather name="calendar" size={13} color={C.sub} />
+      <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>{dayLabel(day, calSystem)}</Text>
+      <Feather name="chevron-down" size={12} color={C.faint} />
+    </TouchableOpacity>
+  );
   const pickMood = (id: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setMood(id); setPromptBump(0); setPhase('write'); };
   const justWrite = () => { setMood(null); setPromptBump(0); setPhase('write'); };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => commit(false)} statusBarTranslucent>
+    <Modal visible={visible} animationType="slide" onShow={() => setShown(true)} onRequestClose={() => commit(false)} statusBarTranslucent>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         {phase === 'write' && moodObj ? (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 220, backgroundColor: moodObj.color, opacity: isDark ? 0.14 : 0.1 }} />
+          <LinearGradient pointerEvents="none" colors={[hexToRgba(moodObj.color, isDark ? 0.2 : 0.16), hexToRgba(moodObj.color, 0)]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 320 }} />
         ) : null}
         <SafeAreaView style={{ flex: 1 }} edges={phase === 'pick' ? ['top', 'bottom'] : ['top']}>
           {phase === 'pick' ? (
             /* ── THE DOORWAY ── feeling first */
             <View style={{ flex: 1, paddingHorizontal: 26 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, minHeight: 44 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, minHeight: 44 }}>
+                {dateButton}
                 {/* Also reached from the mood pill mid-entry, so it keeps the words too. */}
                 <TouchableOpacity onPress={() => commit(false)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
                   <Text style={{ color: C.sub, fontSize: 12, fontWeight: '800', letterSpacing: 1 }}>{tr('CLOSE')}</Text>
                 </TouchableOpacity>
               </View>
               <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 24 }}>
-                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34 }}>{tr('How are you,')}</Text>
-                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34, marginBottom: 22 }}>{tr('right now?')}</Text>
+                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 27, lineHeight: 34, marginBottom: 22 }}>{past ? tr('How was that day?') : `${tr('How are you,')}\n${tr('right now?')}`}</Text>
                 {MOOD_OPTIONS.map((m, i) => (
                   <Animated.View key={m.id} entering={FadeInUp.delay(i * 45).duration(300)}>
                     <TouchableOpacity onPress={() => pickMood(m.id)} activeOpacity={0.85}
@@ -178,7 +198,7 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
                   : <TouchableOpacity onPress={() => commit(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}><Text style={{ color: accent, fontSize: 15, fontWeight: '800' }}>{tr('Done')}</Text></TouchableOpacity>}
               </View>
               <Animated.View key={mood ?? 'none'} entering={FadeIn.duration(300)} style={{ flex: 1 }}>
-                <KeyboardAwareScrollView bottomOffset={96} contentContainerStyle={{ paddingHorizontal: 30, paddingTop: 18, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+                <KeyboardAwareScrollView bottomOffset={96} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 30, paddingTop: 18 }} keyboardShouldPersistTaps="handled">
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                     {moodObj ? (
                       <TouchableOpacity onPress={() => setPhase('pick')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 11, borderRadius: 100, backgroundColor: moodObj.color + '22' }}>
@@ -189,32 +209,25 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
                       <TouchableOpacity onPress={() => setPhase('pick')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}><Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{tr('add a feeling')}</Text></TouchableOpacity>
                     )}
                     {/* The day this is about. Any day up to today, for new and old entries alike. */}
-                    <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPickingDate(true); }} hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }} accessibilityRole="button" accessibilityLabel={`${tr('Date for this entry')}: ${dayLabel(day, calSystem)}`}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 11, borderRadius: 100, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised }}>
-                      <Feather name="calendar" size={13} color={C.sub} />
-                      <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>{dayLabel(day, calSystem)}</Text>
-                      <Feather name="chevron-down" size={12} color={C.faint} />
-                    </TouchableOpacity>
+                    {dateButton}
                   </View>
-                  <TouchableOpacity activeOpacity={0.7} onPress={() => setPromptBump(b => b + 1)}>
-                    <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 23, lineHeight: 31, marginBottom: 18 }}>{prompt}</Text>
+                  <TouchableOpacity activeOpacity={0.7} onPress={() => setPromptBump(b => b + 1)} accessibilityRole="button" accessibilityHint={tr('Asks something else')} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 14 }}>
+                    <Text style={{ flex: 1, fontFamily: SERIF, color: C.sub, fontSize: 17, lineHeight: 26 }}>{prompt}</Text>
+                    <Feather name="refresh-cw" size={13} color={C.faint} style={{ marginTop: 7 }} />
                   </TouchableOpacity>
                   <NoteBody
-                    page={page} theme={skin} autoFocus={!note} minHeight={240}
+                    page={page} theme={skin} accent={accent} minHeight={120}
                     textStyle={{ fontFamily: SERIF, color: C.ink, fontSize: 19, lineHeight: 31 }}
-                    placeholder={tr('Start where you are…')} placeholderColor={C.faint} selectionColor={accent}
+                    placeholder={tr('Start where you are…')} placeholderColor={C.faint}
                     player={{ activeAudioUri, setActiveAudioUri }} onOpenPhotos={setPhotos}
                   />
-                  <TouchableOpacity onPress={() => setPromptBump(b => b + 1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ alignSelf: 'flex-start', marginTop: 10 }}>
-                    <Text style={{ color: C.sub, fontSize: 13, fontWeight: '600' }}>{tr('ask me something else')}</Text>
-                  </TouchableOpacity>
                 </KeyboardAwareScrollView>
               </Animated.View>
               <KeyboardStickyView offset={{ opened: insets.bottom }} style={{ backgroundColor: C.bg, paddingBottom: insets.bottom }}>
                 <EditorToolbar
                   theme={{ ...skin, danger: '#C2413A' }}
                   onUndo={() => step(page.undo)} onRedo={() => step(page.redo)} canUndo={page.canUndo} canRedo={page.canRedo}
-                  onPhoto={() => media.addPhotos('library')} onCamera={() => media.addPhotos('camera')} onRecord={media.toggleRecording}
+                  media={{ photo: () => media.addPhotos('library'), camera: () => media.addPhotos('camera'), voice: media.toggleRecording, videoNote: media.film, video: media.addVideo }}
                   recordingSeconds={media.recordingSeconds}
                 />
               </KeyboardStickyView>
@@ -231,8 +244,9 @@ export function MoodDiaryComposer({ visible, note, isDark, calSystem, recentMood
       </View>
       </KeyboardProvider>
       <PhotoViewer photos={photos} onClose={() => setPhotos(null)} />
+      <VideoNoteRecorder visible={media.filming} theme={skin} accent={accent} onKeep={media.addVideoNote} onClose={media.closeFilming} />
       <DiaryDatePicker
-        visible={pickingDate} value={day} calSystem={calSystem}
+        visible={pickingDate} value={day} calSystem={calSystem} marks={marks}
         theme={skin}
         onClose={() => setPickingDate(false)} onPick={(picked) => { setDay(picked); setPickingDate(false); }}
       />

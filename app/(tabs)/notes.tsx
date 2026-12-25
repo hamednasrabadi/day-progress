@@ -11,18 +11,21 @@ import { DiaryView } from "../../components/notes/DiaryView";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
 import { NoteContent } from "../../components/notes/NoteContent";
 import { EmptyState } from '../../components/EmptyState';
-import { NoteEditor } from "../../components/notes/NoteEditor";
+import { NoteEditor, type NextPage } from "../../components/notes/NoteEditor";
+import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
+import { PageTabs, pageLabel } from "../../components/notes/PageTabs";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
-import { artAccent, formatDisplayDate, getTheme, hexToRgba, type Theme } from "../../components/notes/shared";
+import { artAccent, formatDisplayDate, getTheme, hexToRgba, moodById, type Theme } from "../../components/notes/shared";
 import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
 import { getUnlockMoment } from "../../lib/capsule";
-import { entryDateOf, entryTime } from "../../lib/diaryDate";
+import { compareEntries, entryDateOf, entryTime, toYmd } from "../../lib/diaryDate";
 import { dropDraft, type NoteDraft } from "../../lib/noteDraft";
-import { deleteNotesForever, deleteUnusedMedia } from "../../lib/noteFiles";
+import { deleteNotesForever, deleteUnusedMedia, videosLeftOutText } from "../../lib/noteFiles";
 import { mediaUris, withoutMedia } from "../../lib/noteMedia";
+import { pagesByNote, rootOf, withoutPages } from "../../lib/notePages";
 import { recoverDrafts } from "../../lib/noteSave";
 import { g2j } from "../../lib/shamsi";
 import {
@@ -31,6 +34,7 @@ import {
   Keyboard,
   Modal,
   Platform,
+  Pressable,
   Animated as RNAnimated,
   ScrollView,
   Share,
@@ -49,7 +53,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
 import { Note, NoteSnapshot, NoteStatus, storage, useAppStore } from "../../store/useAppStore";
-import { tr } from '../../lib/i18n';
+import { num, tr } from '../../lib/i18n';
 import { SHAMSI_MONTHS_SHORT, WEEKDAYS, clockTime, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -183,7 +187,7 @@ const HighlightText = ({ text, highlight, style, theme }: { text: string; highli
   );
 };
 
-const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, onStatusChange, onPin, onDeleteForever, searchQuery }: any) {
+const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, onStatusChange, onPin, onDeleteForever, searchQuery, pageCount, hit }: any) {
   const renderLeft = useMemo(() => makeLeftActions(theme, note.status), [theme, note.status]);
   const renderRight = useMemo(() => makeRightActions(theme, note.status), [theme, note.status]);
 
@@ -202,7 +206,7 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
         if (dir === "left") onStatusChange(note.id, note.status === "active" ? "archived" : "active");
         else if (dir === "right") { if (note.status === "trash") onDeleteForever(note.id); else onStatusChange(note.id, "trash"); }
       }}>
-        <TouchableOpacity activeOpacity={0.7} onPress={() => onOpen(note)} onLongPress={() => onPin(note.id)} delayLongPress={400}>
+        <TouchableOpacity activeOpacity={0.7} onPress={() => onOpen(hit ?? note)} onLongPress={() => onPin(note.id)} delayLongPress={400}>
           <View style={{ backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: 4, borderColor: theme.border, borderLeftColor: note.color, padding: 20 }}>
             {/* Header row */}
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: note.title ? 8 : 4 }}>
@@ -213,6 +217,13 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
                 {note.group && <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "capitalize" }}>{groupLabel(note.group)}</Text></View>}
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                {pageCount > 0 && (
+                  <View accessible accessibilityLabel={tr('{count} pages', { count: pageCount })} style={{ flexDirection: "row", alignItems: "center", gap: 3, opacity: 0.6 }}>
+                    <Feather name="layers" size={12} color={theme.textSub} />
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: "800" }}>{num(pageCount)}</Text>
+                  </View>
+                )}
+                {note.videos && note.videos.length > 0 && <Feather name="video" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
                 {note.imageUris && note.imageUris.length > 0 && <Feather name="image" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
                 {note.audio && note.audio.length > 0 && <Feather name="mic" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
                 {note.isPinned && <PinIcon size={13} color={theme.textMain} filled />}
@@ -262,6 +273,13 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
                 );
               });
             })()}
+            {/* The search found its words in a page of this note; a tap opens that page. */}
+            {hit ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
+                <Feather name="layers" size={12} color={theme.textMain} />
+                <Text numberOfLines={1} style={{ flex: 1, color: theme.textMain, fontSize: 13, fontWeight: "800" }}>{pageLabel(hit)}</Text>
+              </View>
+            ) : null}
           </View>
         </TouchableOpacity>
       </Swipeable>
@@ -280,6 +298,9 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
     prev.note.status === next.note.status &&
     prev.note.imageUris === next.note.imageUris &&
     prev.note.audio === next.note.audio &&
+    prev.note.videos === next.note.videos &&
+    prev.pageCount === next.pageCount &&
+    prev.hit === next.hit &&
     prev.theme === next.theme &&
     prev.calSystem === next.calSystem &&
     prev.searchQuery === next.searchQuery
@@ -352,7 +373,7 @@ export default function NotesScreen() {
   const [viewingImages, setViewingImages] = useState<ViewedPhotos | null>(null);
   const [activeAudioUri, setActiveAudioUri] = useState<string | null>(null);
   // `key` is new for every opening, so the editor always starts from scratch.
-  const [editor, setEditor] = useState<{ key: number; open: boolean; note: Note | null; draft?: NoteDraft } | null>(null);
+  const [editor, setEditor] = useState<{ key: number; open: boolean; note: Note | null; draft?: NoteDraft; parentId?: string; write?: boolean } | null>(null);
   // Notes the app was closed on while auto-save is off. Everything else is saved here.
   const [drafts, setDrafts] = useState<NoteDraft[]>([]);
   useEffect(() => { setDrafts(recoverDrafts()); }, []);
@@ -389,12 +410,16 @@ export default function NotesScreen() {
 
   const renderBackdrop = useCallback((props: any) => <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.6} />, []);
 
-  const closeEditor = (noteId: string) => {
-    setEditor((prev) => prev && { ...prev, open: false });
-    setDrafts((prev) => prev.filter((d) => d.target.id !== noteId));
-    // The reader may still be mounted underneath: show it the saved note.
+  const closeEditor = (noteId: string, next?: NextPage) => {
+    const waiting = drafts.filter((d) => d.target.id !== noteId);
+    setDrafts(waiting);
+    // Another tab of the same note: the window stays open and gets that page.
+    setEditor((prev) => prev && (next
+      ? { key: Date.now(), open: true, note: next.note, parentId: next.parentId, draft: waiting.find((d) => d.target.id === next.note?.id) }
+      : { ...prev, open: false }));
+    // The reader may still be mounted underneath: show it the page that was just saved.
     const saved = useAppStore.getState().notes.find((n) => n.id === noteId);
-    setReadingNote((prev) => (prev?.id === noteId && saved ? saved : prev));
+    setReadingNote((prev) => (prev && saved ? saved : prev));
   };
 
   // ── Capsule reconciliation ──────────────────────────────────────────────
@@ -481,7 +506,9 @@ export default function NotesScreen() {
   // the user toggles diaryMode on, the regular feed is hidden anyway, but the
   // group chips, storage counts, and search results all keep working only
   // because diary is excluded here at the source.
-  const activeUnlockedNotes = useMemo(() => notes.filter((n) => n.status === "active" && !n.isLocked && !n.isSealed && n.kind !== 'diary'), [notes]);
+  const ownNotes = useMemo(() => withoutPages(notes), [notes]);
+  const pages = useMemo(() => pagesByNote(notes), [notes]);
+  const activeUnlockedNotes = useMemo(() => ownNotes.filter((n) => n.status === "active" && !n.isLocked && !n.isSealed && n.kind !== 'diary'), [ownNotes]);
   const uniqueGroups = useMemo(() => Array.from(new Set(activeUnlockedNotes.map((n) => n.group).filter(g => g && g !== '$SYS_OPENED_CAPSULE'))) as string[], [activeUnlockedNotes]);
 
   // Diary feed — every diary-kind note still in active or archived state.
@@ -494,8 +521,9 @@ export default function NotesScreen() {
   );
 
   // Storage Data
-  const archivedNotes = useMemo(() => notes.filter((n) => n.status === "archived" && n.group !== '$SYS_OPENED_CAPSULE' && n.kind !== 'diary'), [notes]);
-  const trashNotes = useMemo(() => notes.filter((n) => n.status === "trash"), [notes]);
+  const archivedNotes = useMemo(() => ownNotes.filter((n) => n.status === "archived" && n.group !== '$SYS_OPENED_CAPSULE' && n.kind !== 'diary'), [ownNotes]);
+  // A page thrown away on its own is here too, unless its whole note is.
+  const trashNotes = useMemo(() => notes.filter((n) => n.status === "trash" && (rootOf(notes, n) === n || rootOf(notes, n).status !== "trash")), [notes]);
   const storageCapsules = useMemo(() => notes.filter((n) => n.group === '$SYS_OPENED_CAPSULE' && n.status !== 'trash'), [notes]);
 
   // Capsules that have unlocked but haven't been opened yet — still sealed
@@ -511,15 +539,18 @@ export default function NotesScreen() {
   }), [notes]);
 
   const feedData = useMemo(() => {
-    let raw = notes.filter((n) => {
+    const query = searchQuery.toLowerCase();
+    const has = (n: Note) => withoutMedia(n.content).toLowerCase().includes(query) || !!n.title?.toLowerCase().includes(query);
+    const pageWith = (n: Note) => (query && !n.isSealed && !has(n) ? pages.get(n.id)?.find(has) : undefined);
+    const raw = ownNotes.filter((n) => {
       // Diary entries never appear in the regular feed — they have their own
       // chronological view, and surfacing them as cards alongside notes muddies
       // the mental model.
       if (n.kind === 'diary') return false;
       // SEARCH PATCH: Do not allow searching inside sealed capsules
       const matchesSearch = n.isSealed
-        ? (tr('sealed object').includes(searchQuery.toLowerCase()))
-        : (withoutMedia(n.content).toLowerCase().includes(searchQuery.toLowerCase()) || (n.title && n.title.toLowerCase().includes(searchQuery.toLowerCase())));
+        ? (tr('sealed object').includes(query))
+        : has(n) || !!pageWith(n);
 
       if (!matchesSearch) return false;
       // Challenge-linked capsules (event-locked, no unlock date yet) are
@@ -540,10 +571,12 @@ export default function NotesScreen() {
     const sorted = raw.sort((a, b) => a.isPinned === b.isPinned ? a.order - b.order : a.isPinned ? -1 : 1);
     return sorted.map((note, i) => ({
       note,
+      hit: pageWith(note),
+      pageCount: pages.get(note.id)?.length ?? 0,
       isFirst: i === 0 || sorted[i - 1]?.isPinned !== note.isPinned,
       isLast: i === sorted.length - 1 || sorted[i + 1]?.isPinned !== note.isPinned,
     }));
-  }, [notes, searchQuery, activeFilter]);
+  }, [ownNotes, pages, searchQuery, activeFilter]);
 
   const todayLabel = useMemo(() => {
     const d = new Date();
@@ -621,11 +654,20 @@ export default function NotesScreen() {
   // a Note = edit (its photos/audio survive — we merge onto the existing note).
   // Only reachable inside diaryMode, which is already biometric-gated, so there's
   // no extra auth here.
-  const [moodComposer, setMoodComposer] = useState<{ key: number; open: boolean; note: Note | null } | null>(null);
-  const openMoodComposer = useCallback((note: Note | null) => {
+  const [moodComposer, setMoodComposer] = useState<{ key: number; open: boolean; note: Note | null; day?: number } | null>(null);
+  const openMoodComposer = useCallback((note: Note | null, day?: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setMoodComposer({ key: Date.now(), open: true, note });
+    setMoodComposer({ key: Date.now(), open: true, note, day });
   }, []);
+  // An entry whose day is being changed from its long-press menu.
+  const [redating, setRedating] = useState<Note | null>(null);
+
+  // Days with entries in the color of the last mood, for the date pickers.
+  const diaryMarks = useMemo(() => {
+    const marks: Record<string, string> = {};
+    for (const n of [...diaryNotes].sort(compareEntries)) marks[toYmd(entryDateOf(n))] ??= moodById(n.mood)?.color ?? (isDarkMode ? '#9A8E7B' : '#A89D8B');
+    return marks;
+  }, [diaryNotes, isDarkMode]);
 
   // Recent moods (most-recent first) feed the composer's "lately" strip — the
   // payoff that makes picking a feeling worth it.
@@ -714,7 +756,7 @@ export default function NotesScreen() {
     const note = useAppStore.getState().notes.find(n => n.id === noteId);
     if (!note) return;
     // Older versions did not note their attachments: then the current ones stay.
-    addOrUpdateNote({ ...note, content: snapshot.content, title: snapshot.title, imageUris: snapshot.imageUris ?? note.imageUris, audio: snapshot.audio ?? note.audio });
+    addOrUpdateNote({ ...note, content: snapshot.content, title: snapshot.title, imageUris: snapshot.imageUris ?? note.imageUris, audio: snapshot.audio ?? note.audio, videos: snapshot.videos ?? note.videos });
     deleteUnusedMedia(mediaUris(note)); // the version this pushed out of History
     setViewingSnapshot(null);
     setHistoryNote(null);
@@ -725,14 +767,19 @@ export default function NotesScreen() {
     }, 50);
   }, [addOrUpdateNote]);
 
-  const openEditor = (note: Note | null, draft = drafts.find((d) => d.target.id === note?.id)) => {
+  /** `write` opens the keyboard after the last word; without it the note opens as it is. */
+  const openEditor = (note: Note | null, { draft = drafts.find((d) => d.target.id === note?.id), ...how }: { draft?: NoteDraft; parentId?: string; write?: boolean } = {}) => {
     Keyboard.dismiss();
-    setEditor({ key: Date.now(), open: true, note, draft });
+    setEditor({ key: Date.now(), open: true, note, draft, ...how });
   };
 
   // A locked note's draft only shows behind the lock.
   const noteOf = (draft: NoteDraft) => notes.find((n) => n.id === draft.target.id) ?? null;
-  const waitingDraft = drafts.find((d) => (noteOf(d)?.isLocked ?? d.target.locked) === (activeFilter === "$SYS_LOCKED"));
+  const isBehindLock = (draft: NoteDraft) => {
+    const note = notes.find((n) => n.id === draft.target.id) ?? notes.find((n) => n.id === draft.target.parentId);
+    return note ? rootOf(notes, note).isLocked : draft.target.locked;
+  };
+  const waitingDraft = drafts.find((d) => isBehindLock(d) === (activeFilter === "$SYS_LOCKED"));
   const discardDraft = (draft: NoteDraft) => setConfirmModal({
     title: tr('Discard this draft?'), message: tr('This cannot be undone. Are you sure?'), label: tr('Discard'),
     onConfirm: () => {
@@ -743,7 +790,7 @@ export default function NotesScreen() {
     },
   });
 
-  const renderItem = useCallback(({ item }: { item: { note: Note; isFirst: boolean; isLast: boolean } }) => {
+  const renderItem = useCallback(({ item }: { item: { note: Note; hit?: Note; pageCount: number; isFirst: boolean; isLast: boolean } }) => {
       const { note } = item;
       if (note.isSealed) {
         return (
@@ -756,7 +803,7 @@ export default function NotesScreen() {
       }
       return (
         <NoteCard
-          note={note} theme={theme} calSystem={calendarType}
+          note={note} hit={item.hit} pageCount={item.pageCount} theme={theme} calSystem={calendarType}
           onOpen={handleOpenNote} onStatusChange={updateNoteStatus}
           onPin={toggleNotePin} onDeleteForever={deleteForever}
           searchQuery={searchQuery}
@@ -903,7 +950,7 @@ export default function NotesScreen() {
                 <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 13, fontWeight: "500", marginTop: 2 }}>{stripAllMarkdown(waitingDraft.fields.title.trim() || waitingDraft.fields.content.trim()).split("\n")[0]}</Text>
               </View>
               <TouchableOpacity onPress={() => discardDraft(waitingDraft)} hitSlop={10}><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "800" }}>{tr('Discard')}</Text></TouchableOpacity>
-              <TouchableOpacity onPress={() => openEditor(noteOf(waitingDraft), waitingDraft)} hitSlop={10}><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: "900" }}>{tr('Open')}</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => openEditor(noteOf(waitingDraft), { draft: waitingDraft })} hitSlop={10}><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: "900" }}>{tr('Open')}</Text></TouchableOpacity>
             </View>
           )}
 
@@ -919,7 +966,8 @@ export default function NotesScreen() {
                 // Edit / Photos & voice (full editor) / Delete. New → the doorway.
                 onOpen={(n) => openMoodComposer(n)}
                 onLongPress={(n) => openDiaryActionsFor(n)}
-                onCreate={() => openMoodComposer(null)}
+                onCreate={(day) => openMoodComposer(null, day)}
+                marks={diaryMarks}
                 activeAudioUri={activeAudioUri}
                 setActiveAudioUri={setActiveAudioUri}
                 searchQuery={searchQuery}
@@ -976,6 +1024,8 @@ export default function NotesScreen() {
               // (when it was typed). Falls back to createdAt for legacy
               // entries written before backdating support landed.
               const rnIsDiary = rn.kind === 'diary';
+              const rnRoot = rootOf(notes, rn);
+              const rnIsPage = rnRoot.id !== rn.id;
               const rnAnchorMs = rnIsDiary ? entryDateOf(rn) : rn.createdAt;
               const rnTimeMs = rnIsDiary ? entryTime(rn) : rn.createdAt;
               const rnDateStr = formatDisplayDate(rnAnchorMs, calendarType);
@@ -997,8 +1047,13 @@ export default function NotesScreen() {
                       </TouchableOpacity>
                     </View>
 
-                    {/* Content */}
-                    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingBottom: 120 }}>
+                    {!rnIsDiary && (rnIsPage || pages.has(rn.id)) ? (
+                      <PageTabs rootId={rnRoot.id} current={rn} theme={theme} onOpen={handleOpenNote} onAdd={() => openEditor(null, { parentId: rnRoot.id })} />
+                    ) : null}
+
+                    {/* Content. A tap on it goes on writing; boxes, links and media keep their own taps. */}
+                    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
+                    <Pressable accessible={false} onPress={() => openEditor(rn, { write: true })} style={{ flexGrow: 1, padding: 24, paddingBottom: 120 }}>
                       {/* Meta */}
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
                         <Text style={{ fontSize: 11, fontWeight: "800", color: theme.textSub, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -1035,6 +1090,7 @@ export default function NotesScreen() {
                           if (updated) setReadingNote({ ...updated });
                         }, 50);
                       }} />
+                    </Pressable>
                     </ScrollView>
 
                     {/* Bottom toolbar */}
@@ -1064,7 +1120,7 @@ export default function NotesScreen() {
                             diary because diary already orders by entryDate;
                             "pinning" doesn't have meaning in a chronological
                             timeline. Notes-mode entries keep both. */}
-                        {!rnIsDiary && (
+                        {!rnIsDiary && !rnIsPage && (
                           <>
                             <TouchableOpacity onPress={() => { toggleNoteLock(rn.id); const updated = { ...rn, isLocked: !rn.isLocked }; setReadingNote(updated); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }} hitSlop={15}>
                               <Feather name={rn.isLocked ? "unlock" : "lock"} size={20} color={theme.textSub} />
@@ -1074,7 +1130,7 @@ export default function NotesScreen() {
                             </TouchableOpacity>
                           </>
                         )}
-                        <TouchableOpacity onPress={() => { setReadingNote(null); updateNoteStatus(rn.id, "trash"); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }} hitSlop={15}>
+                        <TouchableOpacity onPress={() => { setReadingNote(rnIsPage ? rnRoot : null); updateNoteStatus(rn.id, "trash"); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }} hitSlop={15}>
                           <Feather name="trash-2" size={20} color={theme.textSub} />
                         </TouchableOpacity>
                       </View>
@@ -1087,7 +1143,7 @@ export default function NotesScreen() {
 
           {editor && (
             <NoteEditor
-              key={editor.key} visible={editor.open} note={editor.note} draft={editor.draft}
+              pageKey={editor.key} visible={editor.open} note={editor.note} draft={editor.draft} parentId={editor.parentId} write={editor.write}
               group={activeFilter.startsWith("$SYS_") ? "" : activeFilter} locked={activeFilter === "$SYS_LOCKED"}
               theme={theme} calSystem={calendarType} onClosed={closeEditor}
             />
@@ -1116,8 +1172,18 @@ export default function NotesScreen() {
                   <Feather name="edit-3" size={18} color={theme.textMain} />
                   <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Edit')}</Text>
                 </TouchableOpacity>
-                {/* Full editor — the path to add/replace photos & voice memos, which
-                    the Mood-door composer (text + feeling) intentionally leaves out. */}
+                <TouchableOpacity
+                  onPress={() => {
+                    const target = diaryActionTarget;
+                    setDiaryActionTarget(null);
+                    if (target) setTimeout(() => setRedating(target), 50);
+                  }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
+                >
+                  <Feather name="calendar" size={18} color={theme.textMain} />
+                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Change the date')}</Text>
+                </TouchableOpacity>
+                {/* The full editor: a title, formatting and everything attached. */}
                 <TouchableOpacity
                   onPress={() => {
                     const target = diaryActionTarget;
@@ -1126,8 +1192,8 @@ export default function NotesScreen() {
                   }}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
                 >
-                  <Feather name="image" size={18} color={theme.textMain} />
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Photos & voice')}</Text>
+                  <Feather name="maximize-2" size={18} color={theme.textMain} />
+                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Full editor')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => {
@@ -1137,7 +1203,7 @@ export default function NotesScreen() {
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
                       setConfirmModal({
                         title: tr('Delete this entry?'),
-                        message: tr('The text, photos, and voice memos in this diary entry will be permanently removed.'),
+                        message: tr('The text, photos, voice memos and videos in this diary entry will be permanently removed.'),
                         label: tr('Delete'),
                         onConfirm: () => {
                           deleteNotesForever([target.id]);
@@ -1164,11 +1230,17 @@ export default function NotesScreen() {
           {/* MOOD-DOOR DIARY COMPOSER — the new-entry + edit surface for the diary. */}
           {moodComposer && (
             <MoodDiaryComposer
-              key={moodComposer.key} visible={moodComposer.open} note={moodComposer.note}
+              key={moodComposer.key} visible={moodComposer.open} note={moodComposer.note} forDay={moodComposer.day} marks={diaryMarks}
               isDark={isDarkMode} calSystem={calendarType} recentMoods={recentDiaryMoods}
               onClosed={() => setMoodComposer((prev) => prev && { ...prev, open: false })}
             />
           )}
+
+          <DiaryDatePicker
+            key={redating?.id} visible={!!redating} value={redating ? entryDateOf(redating) : Date.now()} marks={diaryMarks}
+            calSystem={calendarType} theme={theme} onClose={() => setRedating(null)}
+            onPick={(day) => { if (redating) addOrUpdateNote({ ...redating, entryDate: day }); setRedating(null); }}
+          />
 
           {/* DIARY SETTINGS SHEET — diary-only preferences. Currently houses
               the biometric lock toggle. Anything else diary-specific (export,
@@ -1237,6 +1309,9 @@ export default function NotesScreen() {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     const all = useAppStore.getState().notes;
                     const res = await exportNotesAsMarkdown(all, 'diary');
+                    if (res.ok && res.videosLeftOut > 0) {
+                      setConfirmModal({ title: tr('Export diary'), message: videosLeftOutText(res.videosLeftOut), label: tr('OK'), onConfirm: () => setConfirmModal(null) });
+                    }
                     if (!res.ok) {
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
                       setConfirmModal({
@@ -1255,7 +1330,7 @@ export default function NotesScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Export diary')}</Text>
                     <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
-                      {tr('ZIP with all entries + photos + voice memos.')}
+                      {tr('ZIP with all entries, photos, voice memos and videos.')}
                     </Text>
                   </View>
                   <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />

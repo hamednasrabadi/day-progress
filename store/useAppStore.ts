@@ -180,14 +180,23 @@ export type AudioMemo = {
   name: string;
 };
 
+/** A video in a note. `round`: recorded in the app and drawn as a circle; the rest keep their own shape. */
+export type VideoClip = {
+  id: string;
+  uri: string;
+  duration: string;
+  round?: boolean;
+};
+
 export interface NoteSnapshot {
   content: string;
   title?: string;
   savedAt: number;
   // What was attached then, so a restored version finds its photos and memos.
-  // Versions from before this existed have neither.
+  // Versions from before this existed have none of them.
   imageUris?: string[];
   audio?: AudioMemo[];
+  videos?: VideoClip[];
 }
 
 export interface Note {
@@ -204,6 +213,10 @@ export interface Note {
   status: NoteStatus;
   imageUris?: string[];
   audio?: AudioMemo[];
+  videos?: VideoClip[];
+  // A page inside another note (lib/notePages). It has no folder, lock or pin of its
+  // own: it is found, locked and put away together with that note.
+  parentId?: string;
   isSealed?: boolean;
   unlockDate?: number;
   // Authoritative calendar-date for the capsule (YYYY-MM-DD), separate from
@@ -1121,7 +1134,7 @@ export const useAppStore = create<AppState>()(
           let history = note.history || exists.history || [];
           const contentChanged = exists.content !== note.content || exists.title !== note.title;
           if (contentChanged && (exists.content || exists.title)) {
-            const snapshot: NoteSnapshot = { content: exists.content, title: exists.title, savedAt: Date.now(), imageUris: exists.imageUris, audio: exists.audio };
+            const snapshot: NoteSnapshot = { content: exists.content, title: exists.title, savedAt: Date.now(), imageUris: exists.imageUris, audio: exists.audio, videos: exists.videos };
             history = [snapshot, ...history].slice(0, 3);
           }
           return {

@@ -2,7 +2,7 @@
  * What the editor changes on a note, and how that becomes a saved Note. Pure, so
  * scripts/verify-notes.mjs can load it from plain Node. Saving is lib/noteSave.ts.
  */
-import type { AudioMemo, Note } from '../store/useAppStore';
+import type { AudioMemo, Note, VideoClip } from '../store/useAppStore';
 
 export type NoteFields = {
   title: string;
@@ -11,16 +11,17 @@ export type NoteFields = {
   color: string;
   imageUris: string[];
   audio: AudioMemo[];
+  videos: VideoClip[];
   /** Diary only. */
   mood: string | null;
   entryDate: number | null;
 };
 
 /** The note being written. The id is fixed when the page opens, so saving twice can never make two notes. */
-export type NoteTarget = { id: string; diary: boolean; locked: boolean };
+export type NoteTarget = { id: string; diary: boolean; locked: boolean; parentId?: string };
 
 export function emptyFields(color: string, group = ''): NoteFields {
-  return { title: '', group, content: '', color, imageUris: [], audio: [], mood: null, entryDate: null };
+  return { title: '', group, content: '', color, imageUris: [], audio: [], videos: [], mood: null, entryDate: null };
 }
 
 export function fieldsOf(note: Note): NoteFields {
@@ -31,6 +32,7 @@ export function fieldsOf(note: Note): NoteFields {
     color: note.color,
     imageUris: note.imageUris ?? [],
     audio: note.audio ?? [],
+    videos: note.videos ?? [],
     mood: note.mood ?? null,
     entryDate: note.entryDate ?? null,
   };
@@ -38,7 +40,9 @@ export function fieldsOf(note: Note): NoteFields {
 
 /** The fields as they are stored: outer blank space gone, group names in lower case. */
 function clean(fields: NoteFields): NoteFields {
-  return { ...fields, title: fields.title.trim(), group: fields.group.trim().toLowerCase(), content: fields.content.trim() };
+  // An empty checklist item at the end keeps the space that makes it one.
+  const content = fields.content.trim().replace(/(^|\n)\[[ xX]?\]$/, '$& ');
+  return { ...fields, title: fields.title.trim(), group: fields.group.trim().toLowerCase(), content };
 }
 
 export function sameFields(a: NoteFields, b: NoteFields): boolean {
@@ -50,7 +54,7 @@ export function sameFields(a: NoteFields, b: NoteFields): boolean {
 
 /** Nothing written and nothing attached: not worth a note. */
 export function isEmpty(fields: NoteFields): boolean {
-  return !fields.title.trim() && !fields.content.trim() && !fields.imageUris.length && !fields.audio.length;
+  return !fields.title.trim() && !fields.content.trim() && !fields.imageUris.length && !fields.audio.length && !fields.videos.length;
 }
 
 /**
@@ -80,6 +84,8 @@ export function buildNote(existing: Note | undefined, target: NoteTarget, fields
     status: existing?.status ?? 'active',
     imageUris: fields.imageUris,
     audio: fields.audio,
+    videos: fields.videos,
+    parentId: existing ? existing.parentId : target.parentId,
     // All seal fields are written together: a leftover unlockOnChallengeId without a
     // date would hide the note as a capsule still waiting for its challenge.
     isSealed: day !== null,

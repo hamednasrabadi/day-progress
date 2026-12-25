@@ -34,6 +34,8 @@ export function readDrafts(storage: DraftStorage): NoteDraft[] {
       const draft = JSON.parse(storage.getString(key) ?? '');
       const { target, fields } = draft;
       if (PREFIX + target.id !== key || typeof fields.content !== 'string' || typeof fields.title !== 'string' || !Array.isArray(fields.imageUris) || !Array.isArray(fields.audio)) throw new Error('not a draft');
+      // Drafts from before videos existed have no list for them.
+      fields.videos ??= [];
       drafts.push(draft);
     } catch {
       storage.remove(key);

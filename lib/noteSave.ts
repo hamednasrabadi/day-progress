@@ -14,8 +14,9 @@ export function saveNote(target: NoteTarget, fields: NoteFields, sealUntil: numb
   const note = buildNote(existing, target, fields, sealUntil, Date.now());
   if (!note) return;
   store.addOrUpdateNote(note);
-  // Counters only grow with NEW notes. A diary entry is a note too, so it counts in both.
-  if (!existing) {
+  // Counters only grow with NEW notes. A diary entry is a note too, so it counts in both;
+  // a page is part of the note it is in.
+  if (!existing && !note.parentId) {
     store.incrementTotalNotesCreated();
     if (target.diary) store.incrementDiaryEntriesCreated();
   }

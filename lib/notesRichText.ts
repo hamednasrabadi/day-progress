@@ -5,11 +5,15 @@
  * render note bodies) can apply the same formatting rules — bold, highlights
  * (with optional named or hex colors), and URLs.
  *
- * Headings, bullets, and checkboxes still live in RichTextContent inside
- * notes.tsx because they're block-level concerns tied to that file's reader
- * UX (clickable checkboxes etc). Diary doesn't render checkboxes so it gets
- * the simpler inline-only renderer below.
+ * The reader (components/notes/MarkdownContent) draws whole lines from this; the
+ * editor (components/notes/LiveInput) styles the same words while they are typed.
  */
+
+/**
+ * Inline formats, in the order they win: URL, **bold**, =={color}text==, ==text==.
+ * What is inside is parsed again, so they combine. Use it with matchAll.
+ */
+export const INLINE = /(https?:\/\/[^\s]+)|\*\*([\s\S]+?)\*\*|==\{([^}]+)\}([\s\S]+?)==|==([\s\S]+?)==/g;
 
 export const HIGHLIGHT_COLORS: Record<string, string> = {
   yellow: '#FACC15',
@@ -65,7 +69,7 @@ export function stripAllMarkdown(text: string): string {
   return stripInlineMarkdown(text)
     .split('\n')
     // Lines that place a photo or memo (lib/noteMedia) have no words.
-    .filter(line => !/^!\[(?:photo|voice)\]\([^()\s]+\)$/.test(line))
+    .filter(line => !/^!\[(?:photo|voice|video)\]\([^()\s]+\)$/.test(line))
     .map(line => {
       if (line.startsWith('# ')) return line.slice(2);
       if (line.startsWith('- ') || line.startsWith('> ')) return line.slice(2);
@@ -98,4 +102,51 @@ export function lineDirectionText(line: string): string {
   return line
     .replace(/^(\[[ xX]\] |- |# |> )/, '')
     .replace(/==\{[^}]+\}/g, '==');
+}
+
+/** A run of the raw text and how the editor draws it. `mark`: the format's own signs, kept but faint. */
+export type LiveSpan = { text: string; mark?: true; line?: 'heading' | 'quote'; lead?: true; bold?: true; link?: true; highlight?: string };
+
+function liveInline(text: string, style: Omit<LiveSpan, 'text'>, out: LiveSpan[]): void {
+  let at = 0;
+  for (const m of text.matchAll(INLINE)) {
+    if (m.index > at) out.push({ ...style, text: text.slice(at, m.index) });
+    at = m.index + m[0].length;
+    if (m[1]) { out.push({ ...style, link: true, text: m[1] }); continue; }
+    const words = m[2] ?? m[4] ?? m[5];
+    const inner = m[2] !== undefined ? { ...style, bold: true as const } : { ...style, highlight: resolveHighlightColor(m[3]) };
+    const open = m[2] !== undefined ? '**' : m[3] !== undefined ? `=={${m[3]}}` : '==';
+    out.push({ ...style, mark: true, text: open });
+    liveInline(words, inner, out);
+    out.push({ ...style, mark: true, text: open === '**' ? '**' : '==' });
+  }
+  if (at < text.length) out.push({ ...style, text: text.slice(at) });
+}
+
+/**
+ * The styling of text being written. The spans joined together are exactly `text`:
+ * an input can only style what is there, so signs are made faint, never dropped.
+ */
+export function liveSpans(text: string): LiveSpan[] {
+  const out: LiveSpan[] = [];
+  text.split('\n').forEach((line, i) => {
+    if (i > 0) out.push({ text: '\n' });
+    if (line.startsWith('# ')) {
+      out.push({ line: 'heading', mark: true, text: '# ' });
+      liveInline(line.slice(2), { line: 'heading' }, out);
+    } else if (line.startsWith('- ') || line.startsWith('> ')) {
+      const quote = line.startsWith('> ');
+      out.push({ lead: true, text: line.slice(0, 2) });
+      liveInline(line.slice(2), quote ? { line: 'quote' } : {}, out);
+    } else {
+      liveInline(line, {}, out);
+    }
+  });
+  // Plain neighbours become one run, so a long plain note stays a handful of spans.
+  return out.reduce<LiveSpan[]>((runs, span) => {
+    const last = runs[runs.length - 1];
+    if (last && Object.keys(last).length === 1 && Object.keys(span).length === 1) last.text += span.text;
+    else runs.push({ ...span });
+    return runs;
+  }, []);
 }

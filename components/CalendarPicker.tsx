@@ -45,9 +45,11 @@ type Props = {
   // Tapping the selected day clears it (onChange gets ''). Set `required` where a
   // date must always be there: the tap then just confirms the same day.
   required?: boolean;
+  /** YYYY-MM-DD → color of a dot under that day. */
+  marks?: Record<string, string>;
 };
 
-export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSystem, minDate, allowPast, maxDate, required }) => {
+export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSystem, minDate, allowPast, maxDate, required, marks }) => {
   const isShamsi = calSystem === 'shamsi';
   const today = new Date();
 
@@ -131,6 +133,7 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
               style={{ width: '14.28%', height: 32, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: sel ? theme.textMain : 'transparent', opacity: isDisabled ? 0.2 : 1 }}
             >
               <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel ? '900' : '600', fontSize: 13 }}>{num(d)}</Text>
+              {marks?.[thisStr] ? <View style={{ position: 'absolute', bottom: 2, width: 5, height: 5, borderRadius: 3, backgroundColor: marks[thisStr] }} /> : null}
             </TouchableOpacity>
           );
         })}

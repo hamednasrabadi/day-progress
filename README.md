@@ -88,7 +88,10 @@ Multi-stage goal tracking with progression mechanics:
 
 ### 📝 Notes
 A note-taking surface that goes well past plain text:
-- **Markdown formatting** with inline text highlighting.
+- **Markdown that formats while you type** - headings, bold, highlights, quotes and bullets look like themselves in the editor, and checklists have real checkboxes. No preview to switch to.
+- **Tap to write** - a tap anywhere on a note, or on the empty page under it, goes on after the last word.
+- **Pages inside a note** - a note can hold pages, shown as tabs. They follow their note into the lock, the archive and the trash.
+- **Video notes** - record a round clip of up to a minute inside the app, or add a video from the gallery in its own shape. Backups and exports take up to 80 MB of video and say what they left out.
 - **Audio memos** - record voice notes inline with text and images.
 - **Image attachments** with a zoomable viewer.
 - **Biometric locks** - gate individual notes behind Face ID / fingerprint. *(Honest scope: this is an in-app visibility gate - note content is not yet encrypted at rest. On-device encryption is on the roadmap.)*
@@ -99,7 +102,7 @@ A note-taking surface that goes well past plain text:
 - **Search** across all notes.
 - **Markdown export** - share notes as `.md` files.
 - **Capsule notifications** - sealed-note unlock reminders.
-- **Diary view** as a separate visual mode for chronological writing.
+- **Diary view** - the last seven days as a row of moods, then the entries by day. Write about today or any day before it, and move an entry to another day later.
 - **Weekly reviews** written on the Habits tab land here as notes.
 - Full RTL / Persian support with proper text-direction detection per line.
 
@@ -169,7 +172,7 @@ day-progress/
 │   ├── challenges/                  # Challenge UI (preset picker)
 │   ├── tasks/                       # Tasks UI: card, feed rows, editor, one file per sheet
 │   ├── deepwork/                    # Deep Work: session, host, strip, timer, picker, reflection
-│   └── notes/                       # Notes UI (DiaryView, AudioPlayer, MarkdownContent)
+│   └── notes/                       # Notes UI (NoteEditor, LiveInput, PageTabs, DiaryView, VideoNoteRecorder)
 ├── lib/
 │   ├── habitScore.ts                # single-source-of-truth habit scoring
 │   ├── recurrence.ts                # task next-occurrence engine (Node-checked)

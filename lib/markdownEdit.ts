@@ -14,9 +14,12 @@ const prefixOf = (line: string): string => BLOCK.exec(line)?.[0] ?? '';
 const kindOf = (prefix: string): BlockKind | null =>
   prefix === '# ' ? 'heading' : prefix === '- ' ? 'bullet' : prefix === '> ' ? 'quote' : prefix ? 'check' : null;
 
+// lastIndexOf reads a negative position as 0, so the first line needs its own answer.
+const lineStart = (text: string, pos: number): number => (pos <= 0 ? 0 : text.lastIndexOf('\n', pos - 1) + 1);
+
 /** Lines touched by the selection: [first line start, last line end). */
 function lineSpan(text: string, { start, end }: Selection): [number, number] {
-  const from = text.lastIndexOf('\n', start - 1) + 1;
+  const from = lineStart(text, start);
   // A selection that ends right after a line break does not include the next line.
   const last = end > start && text[end - 1] === '\n' ? end - 1 : end;
   const to = text.indexOf('\n', last);
@@ -117,7 +120,7 @@ export function toggleInline(text: string, selection: Selection, open: string, c
  */
 export function continueList(before: string, after: string, at: number): TextEdit | null {
   if (after.length !== before.length + 1 || after !== `${before.slice(0, at)}\n${before.slice(at)}`) return null;
-  const from = before.lastIndexOf('\n', at - 1) + 1;
+  const from = lineStart(before, at);
   const prefix = prefixOf(before.slice(from));
   const kind = kindOf(prefix);
   if (!kind || kind === 'heading' || at < from + prefix.length) return null;
@@ -128,4 +131,35 @@ export function continueList(before: string, after: string, at: number): TextEdi
   }
   const cursor = at + 1 + PREFIX[kind].length;
   return { text: `${before.slice(0, at)}\n${PREFIX[kind]}${before.slice(at)}`, selection: { start: cursor, end: cursor } };
+}
+
+/**
+ * What a space turns the start of a line into: "[]", "[ ]" or "- [ ]" a checkbox,
+ * "*" a bullet. `cursor` is right after the space. Null when it stays as typed.
+ */
+export function startBlock(text: string, cursor: number): TextEdit | null {
+  const from = lineStart(text, cursor);
+  const typed = text.slice(from, cursor);
+  const box = /^(?:[-*] )?\[([ xX]?)\] $/.exec(typed);
+  const fresh = box ? (box[1].trim() ? '[x] ' : PREFIX.check) : typed === '* ' ? PREFIX.bullet : null;
+  if (fresh === null || fresh === typed) return null;
+  const at = from + fresh.length;
+  return { text: text.slice(0, from) + fresh + text.slice(cursor), selection: { start: at, end: at } };
+}
+
+/**
+ * Backspace with the cursor at `at`, before the first letter of a checklist item or
+ * of the line under one: the item becomes plain text, the line joins the one above.
+ */
+export function joinBack(text: string, at: number): TextEdit | null {
+  const from = lineStart(text, at);
+  if (at === from && at === 0) return null;
+  const to = at > from ? from : from - 1;
+  return { text: text.slice(0, to) + text.slice(at), selection: { start: to, end: to } };
+}
+
+/** Tick or untick the checklist item whose words start at `start`. */
+export function toggleCheck(text: string, start: number): string {
+  const from = lineStart(text, start);
+  return `${text.slice(0, from)}${/^\[ \] /.test(text.slice(from)) ? '[x] ' : PREFIX.check}${text.slice(from + PREFIX.check.length)}`;
 }

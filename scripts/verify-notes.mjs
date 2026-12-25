@@ -1,6 +1,6 @@
 /**
  * Checks for the Notes and Diary rules that are plain functions: calendar, entry
- * dates, toolbar edits, media references. Runs itself in three time zones.
+ * dates, toolbar edits, formatting, media references, pages. Runs itself in three time zones.
  *
  * Run: node scripts/verify-notes.mjs   (Node with native TS imports)
  * Exits 0 on PASS, 1 on FAIL.
@@ -23,8 +23,10 @@ const { exportBody, mediaUris, moveMedia, openBody, placeMedia, removeMedia, rep
 const { dropAllDrafts, dropDraft, keepDraft, readDrafts } = await load('lib/noteDraft.ts');
 const { buildNote, emptyFields, fieldsOf } = await load('lib/noteFields.ts');
 const { changeEnd, record, redo, startHistory, typingGroup, undo } = await load('lib/editorHistory.ts');
-const { lineDirectionText, stripAllMarkdown } = await load('lib/notesRichText.ts');
-const { continueList, toggleBlock, toggleInline } = await load('lib/markdownEdit.ts');
+const { lineDirectionText, liveSpans, stripAllMarkdown } = await load('lib/notesRichText.ts');
+const { continueList, joinBack, startBlock, toggleBlock, toggleCheck, toggleInline } = await load('lib/markdownEdit.ts');
+const { pagesByNote, rootOf, withoutPages, withPages } = await load('lib/notePages.ts');
+const { videosThatFit } = await load('lib/videoBudget.ts');
 
 const failures = [];
 const check = (label, got, expected) => {
@@ -142,6 +144,33 @@ inline('cursor on nothing', 'a ¦', '**', '**', 'a **¦**');
 inline('spaces stay outside', 'a⟦ b ⟧c', '==', '==', 'a ==⟦b⟧== c');
 inline('each line on its own', '⟦- a\nb⟧', '=={x}', '==', '- =={x}⟦a==\n=={x}b⟧==');
 
+// ─── Typing a format ───
+const edited = (r) => r && `${r.text.slice(0, r.selection.start)}¦${r.text.slice(r.selection.end)}`;
+const spaced = (input) => { const [text, { start }] = at(input); return edited(startBlock(text, start)); };
+check('[] and a space', spaced('milk\n[] ¦bread'), 'milk\n[ ] ¦bread');
+check('- [ ] and a space', spaced('- [ ] ¦'), '[ ] ¦');
+check('[x] stays as typed', spaced('[x] ¦'), null);
+check('* and a space', spaced('* ¦tea'), '- ¦tea');
+check('a space in a sentence', spaced('a [] ¦'), null);
+const joined = (input) => { const [text, { start }] = at(input); return edited(joinBack(text, start)); };
+check('backspace unmakes an item', joined('a\n[ ] ¦b\nc'), 'a\n¦b\nc');
+check('backspace unmakes a ticked item', joined('[x] ¦b'), '¦b');
+check('backspace joins the line to the item above', joined('[ ] a\n¦b'), '[ ] a¦b');
+check('backspace at the very top', joined('¦a'), null);
+check('tick', toggleCheck('a\n[ ] b\n[ ] c', 6), 'a\n[x] b\n[ ] c');
+check('untick', toggleCheck('[X] b', 4), '[ ] b');
+check('a heading above an empty first line', toggleBlock('\nabc', { start: 0, end: 0 }, 'bullet').text, '- \nabc');
+
+// ─── Formatting while typing ───
+const sample = 'plain\n# Big **bold**\n- one ==two==\n> said =={pink}so **much**==\nhttps://a.b/c **open\n**بولد** ==\n';
+check('the styled words are exactly the typed ones', liveSpans(sample).map((r) => r.text).join(''), sample);
+check('nothing typed', liveSpans(''), []);
+check('plain text is one run', liveSpans('a\nb\n\nc'), [{ text: 'a\nb\n\nc' }]);
+check('a heading', liveSpans('# a'), [{ line: 'heading', mark: true, text: '# ' }, { line: 'heading', text: 'a' }]);
+check('bold', liveSpans('a **b**'), [{ text: 'a ' }, { mark: true, text: '**' }, { bold: true, text: 'b' }, { mark: true, text: '**' }]);
+check('bold that is not closed yet', liveSpans('**b'), [{ text: '**b' }]);
+check('both at once', liveSpans('==a **b**==').filter((r) => !r.mark), [{ highlight: '#FACC15', text: 'a ' }, { highlight: '#FACC15', bold: true, text: 'b' }]);
+
 // ─── Media files ───
 const note = (imageUris, audio = []) => ({ imageUris, audio: audio.map((uri) => ({ id: uri, uri, duration: '0:01', name: '' })) });
 check('files of a note', mediaUris(note(['/d/a.jpg'], ['/d/b.m4a'])), ['/d/a.jpg', '/d/b.m4a']);
@@ -183,12 +212,43 @@ check('move up', moveMedia(body, 'a.jpg', 'up', holder), `\n${P}\none\ntwo\n${V}
 check('move down', moveMedia(body, 'a.jpg', 'down', holder), `one\ntwo\n${P}\n\n${V}\n`);
 check('top cannot go up', moveMedia(`\n${P}\none`, 'a.jpg', 'up', holder), `\n${P}\none`);
 check('bottom cannot go down', moveMedia(body, 'v.m4a', 'down', holder), body);
-const gone = removeMedia({ title: 't', content: body, imageUris: holder.imageUris, audio: holder.audio }, 'a.jpg');
+const gone = removeMedia({ title: 't', content: body, imageUris: holder.imageUris, audio: holder.audio, videos: [] }, 'a.jpg');
 check('remove', [gone.content, gone.imageUris, gone.audio.length, gone.title], [`one\ntwo\n${V}\n`, ['/d/b.jpg'], 1, 't']);
 check('below the text', unplacedMedia(body, holder).map((m) => m.name), ['b.jpg']);
 check('words only', [withoutMedia(body), withoutMedia('a ![photo](a.jpg) b'), stripAllMarkdown(body)], ['one\ntwo\n', 'a ![photo](a.jpg) b', 'one\ntwo\n']);
 check('export', exportBody(body, note(['/d/a.jpg'], ['/d/v.m4a'])), 'one\n![](../media/a.jpg)\ntwo\n[v.m4a](../media/v.m4a)\n');
 check('old versions keep their files', unusedMedia(['/d/a.jpg', '/d/z.jpg'], [{ ...note([]), history: [note(['/d/a.jpg'])] }]), ['/d/z.jpg']);
+
+// ─── Checklist items are blocks of their own ───
+const items = splitBody('top\n[ ] a\n[x] b\n\nend\n[ ] ', holder);
+check('blocks with items', items.map((b) => [b.kind, b.text, b.checked]), [['text', 'top', undefined], ['check', 'a', false], ['check', 'b', true], ['text', '\nend', undefined], ['check', '', false]]);
+check('offsets with items', items.map((b) => b.start), [0, 8, 14, 16, 25]);
+check('typing in an item', replaceBlock('top\n[ ] a\n[x] b', { text: 'a', start: 8 }, 'milk'), 'top\n[ ] milk\n[x] b');
+check('only an item', splitBody('[ ] a', holder).map((b) => b.kind), ['check']);
+check('an item, a photo, an item', splitBody(`[ ] a\n${P}\n[ ] b`, holder).map((b) => b.kind), ['check', 'media', 'check']);
+check('an item under a photo at the top', splitBody(openBody(`${P}\n[ ] b`, holder), holder).map((b) => b.kind), ['text', 'media', 'check']);
+
+// ─── Videos ───
+const clip = { id: 'v1', uri: '/d/video_1.mp4', duration: '0:07', round: true };
+const film = { ...note(['/d/a.jpg']), videos: [clip] };
+const [, vid] = unplacedMedia('', film);
+check('a video is media', [vid.kind, vid.name, vid.clip.round], ['video', 'video_1.mp4', true]);
+const withVideo = placeMedia('one', [vid], 3, film).content;
+check('place a video', withVideo, 'one\n![video](video_1.mp4)\n');
+check('a video has no words', [withoutMedia(withVideo), stripAllMarkdown(withVideo)], ['one\n', 'one\n']);
+check('files of a note with a video', mediaUris(film), ['/d/a.jpg', '/d/video_1.mp4']);
+check('remove a video', removeMedia({ content: withVideo, imageUris: [], audio: [], videos: [clip] }, 'video_1.mp4'), { content: 'one\n', imageUris: [], audio: [], videos: [] });
+check('export a video', exportBody(withVideo, film), 'one\n[video_1.mp4](../media/video_1.mp4)\n');
+const sizes = [{ uri: 'big', size: 70, round: false }, { uri: 'small', size: 20, round: false }, { uri: 'note', size: 30, round: true }, { uri: 'huge', size: 500, round: true }];
+check('videos in a zip', [...videosThatFit(sizes, 100)], ['note', 'small']);
+
+// ─── Pages inside a note ───
+const leaf = (id, more = {}) => ({ id, status: 'active', createdAt: Number(id.slice(1)), ...more });
+const shelf = [leaf('n9'), leaf('p3', { parentId: 'n1' }), leaf('n1'), leaf('p2', { parentId: 'n1' }), leaf('p4', { parentId: 'n1', status: 'trash' }), leaf('p5', { parentId: 'gone' })];
+check('lists show notes, and pages that lost theirs', withoutPages(shelf).map((n) => n.id), ['n9', 'n1', 'p5']);
+check('pages in the order they were made', pagesByNote(shelf).get('n1').map((n) => n.id), ['p2', 'p3']);
+check('the note of a page', [rootOf(shelf, shelf[1]).id, rootOf(shelf, shelf[2]).id, rootOf(shelf, shelf[5]).id], ['n1', 'n1', 'p5']);
+check('deleting a note takes its pages', withPages(shelf, ['n1', 'n9']).sort(), ['n1', 'n9', 'p2', 'p3', 'p4']);
 
 // ─── Saving a page ───
 const page = { id: 'n1', diary: false, locked: false };
@@ -199,6 +259,9 @@ check('an empty page makes no note', buildNote(undefined, page, { ...emptyFields
 check('emptying a note keeps the old one', buildNote(fresh, page, emptyFields('#fff'), null, now), null);
 check('no change, no save', buildNote(fresh, page, fieldsOf(fresh), null, now), null);
 check('key order is not a change', buildNote(fresh, page, Object.fromEntries(Object.entries(fieldsOf(fresh)).reverse()), null, now), null);
+check('a video alone is a note', buildNote(undefined, page, { ...emptyFields('#fff'), videos: [clip] }, null, now)?.videos, [clip]);
+check('a page knows its note', [buildNote(undefined, { ...page, parentId: 'n0' }, typed, null, now).parentId, buildNote({ ...fresh, parentId: 'n0' }, page, { ...typed, content: 'x' }, null, now).parentId], ['n0', 'n0']);
+check('an empty last item stays an item', buildNote(undefined, page, { ...typed, content: '[ ] a\n[ ] ' }, null, now).content, '[ ] a\n[ ] ');
 check('a photo alone is a note', buildNote(undefined, page, { ...emptyFields('#fff'), imageUris: ['/a.jpg'] }, null, now)?.imageUris, ['/a.jpg']);
 check('locked from the start', buildNote(undefined, { ...page, locked: true }, typed, null, now).isLocked, true);
 const kept = buildNote({ ...fresh, isPinned: true, history: [{ content: 'x', savedAt: 1 }], createdAt: 5 }, page, { ...typed, content: 'new' }, null, now);
@@ -224,6 +287,9 @@ keepDraft(disk, draftOf('a', 2));
 check('drafts come back, newest first', readDrafts(disk), [draftOf('b', 3), draftOf('a', 2)]);
 check('unreadable drafts are gone, the app data is not touched', disk.getAllKeys().sort(), ['dawn-note-draft:a', 'dawn-note-draft:b', 'titan-app-storage-v28']);
 dropDraft(disk, 'b');
+keepDraft(disk, { ...draftOf('old', 1), fields: { ...typed, videos: undefined } });
+check('a draft from before videos', readDrafts(disk).find((d) => d.target.id === 'old').fields.videos, []);
+dropDraft(disk, 'old');
 check('dropped', readDrafts(disk).map((d) => d.target.id), ['a']);
 dropAllDrafts(disk);
 check('start fresh', disk.getAllKeys(), ['titan-app-storage-v28']);

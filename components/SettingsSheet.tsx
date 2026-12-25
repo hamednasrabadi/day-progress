@@ -28,6 +28,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useDaysSinceInstall, DEPTH_MAP_ORDER } from '../lib/unlocks';
 import { DepthMap } from './DepthMap';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
+import { videosLeftOutText } from '../lib/noteFiles';
 import { playSfx } from '../lib/sounds';
 import { LANG, errorText, setLanguage, tr } from '../lib/i18n';
 import { dirIcon } from '../lib/rtl';
@@ -81,6 +82,7 @@ export function SettingsSheet({
     setBackupNote(null);
     const res = await exportBackup(); // no keys = full backup (the one-tap path)
     if (!res.ok) setBackupNote({ kind: 'err', text: res.reason });
+    else if (res.videosLeftOut > 0) setBackupNote({ kind: 'err', text: videosLeftOutText(res.videosLeftOut) });
   };
 
   const handleImport = async () => {
@@ -279,7 +281,7 @@ export function SettingsSheet({
                   <Feather name="download" size={16} color={theme.textMain} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('Export everything')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Save a .zip backup of all your data — including photos and voice memos.')}</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Save a .zip backup of all your data — including photos, voice memos and videos.')}</Text>
                   </View>
                   <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
                 </View>

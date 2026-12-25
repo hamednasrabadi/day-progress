@@ -14,7 +14,7 @@ import React from 'react';
 import { Linking, TouchableOpacity, View } from 'react-native';
 import { Text } from '../../lib/typography';
 import { Feather } from '@expo/vector-icons';
-import { HIGHLIGHT_ALPHA, resolveHighlightColor, lineDirectionText } from '../../lib/notesRichText';
+import { HIGHLIGHT_ALPHA, INLINE, resolveHighlightColor, lineDirectionText } from '../../lib/notesRichText';
 import { isRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { isMediaLine } from '../../lib/noteMedia';
 import { hexToRgba } from './shared';
@@ -59,16 +59,13 @@ function withSearchHighlight(content: string, highlight: string | undefined, the
   return out;
 }
 
-// Recursive inline parser: matches the FIRST of URL, **bold**, =={color}text==,
-// ==text== and parses what is inside again, so formats combine. URLs come first,
-// colored highlights before plain ones (so the {color} prefix wins).
+// Recursive inline parser: draws each match of INLINE and parses what is inside
+// again, so formats combine.
 function parseInline(content: string, accent: string, theme: Theme, highlight?: string): React.ReactNode[] {
-  const pattern = /(https?:\/\/[^\s]+)|\*\*([\s\S]+?)\*\*|==\{([^}]+)\}([\s\S]+?)==|==([\s\S]+?)==/g;
   const out: React.ReactNode[] = [];
   let cursor = 0;
   let key = 0;
-  let m: RegExpExecArray | null;
-  while ((m = pattern.exec(content)) !== null) {
+  for (const m of content.matchAll(INLINE)) {
     if (m.index > cursor) {
       const plain = content.slice(cursor, m.index);
       out.push(<Text key={key++}>{withSearchHighlight(plain, highlight, theme, `mc-${key}`)}</Text>);
@@ -92,7 +89,7 @@ function parseInline(content: string, accent: string, theme: Theme, highlight?: 
       const colorHex = resolveHighlightColor();
       out.push(<Text key={key++} style={{ backgroundColor: hexToRgba(colorHex, HIGHLIGHT_ALPHA), color: theme.textMain }}>{parseInline(m[5], accent, theme, highlight)}</Text>);
     }
-    cursor = pattern.lastIndex;
+    cursor = m.index + m[0].length;
   }
   if (cursor < content.length) {
     const tail = content.slice(cursor);

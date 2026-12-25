@@ -3,7 +3,7 @@
  *
  * Two ops:
  *   exportBackup() — packages every persisted slice into a versioned envelope,
- *     bundles it with the referenced media files (images + voice memos) into a
+ *     bundles it with the referenced media files (photos, voice memos, videos) into a
  *     .zip, and opens the share sheet (Files / iCloud / Drive / wherever).
  *
  *   pickAndReadBackup() — opens the document picker and reads the file. A .zip
@@ -26,6 +26,8 @@ import * as Sharing from 'expo-sharing';
 import JSZip from 'jszip';
 import { Platform } from 'react-native';
 import { useAppStore } from '../store/useAppStore';
+import { videosForZip } from './noteFiles';
+import { rootOf } from './notePages';
 import { sanitizeStateSlice } from './sanitize';
 import { errorText, tr } from './i18n';
 
@@ -165,6 +167,12 @@ export function noteMatchesKey(note: any, key: BackupKey): boolean {
   }
 }
 
+/** The same for a note among others: a page goes wherever the note it is in goes. */
+const noteIn = (notes: any[], key: BackupKey) => (note: any): boolean => {
+  const root = note ? rootOf(notes, note) : note;
+  return root === note ? noteMatchesKey(note, key) : note.status !== 'trash' && noteMatchesKey(root, key);
+};
+
 // Human-readable labels for each slice — used by the import UI's checklist.
 // Keep this aligned with ALL_KEYS; the picker iterates these in order.
 export const KEY_LABELS: Record<BackupKey, string> = {
@@ -272,6 +280,10 @@ function mediaHolders(payload: BackupPayload): any[] {
     .filter(Boolean);
 }
 
+const videosOf = (payload: BackupPayload): any[] =>
+  mediaHolders(payload).flatMap((n) => (Array.isArray(n.videos) ? n.videos : [])).filter((v: any) => typeof v?.uri === 'string');
+
+/** Photos and voice memos. Videos go through lib/videoBudget. */
 function collectMediaUris(payload: BackupPayload): string[] {
   const set = new Set<string>();
   for (const n of mediaHolders(payload)) {
@@ -287,7 +299,9 @@ function collectMediaUris(payload: BackupPayload): string[] {
 function remapNoteMedia(payload: BackupPayload, map: Record<string, string>): void {
   for (const n of mediaHolders(payload)) {
     if (Array.isArray(n.imageUris)) n.imageUris = n.imageUris.map((u: string) => map[baseName(u)] || u);
-    if (Array.isArray(n.audio)) n.audio = n.audio.map((m: any) => (m?.uri && map[baseName(m.uri)] ? { ...m, uri: map[baseName(m.uri)] } : m));
+    for (const list of ['audio', 'videos']) {
+      if (Array.isArray(n[list])) n[list] = n[list].map((m: any) => (m?.uri && map[baseName(m.uri)] ? { ...m, uri: map[baseName(m.uri)] } : m));
+    }
   }
 }
 
@@ -312,15 +326,17 @@ async function scrubMissingNoteMedia(payload: BackupPayload): Promise<void> {
       for (const u of n.imageUris) { if (typeof u === 'string' && await mediaFileExists(u)) kept.push(u); }
       if (kept.length !== n.imageUris.length) n.imageUris = kept;
     }
-    if (Array.isArray(n.audio) && n.audio.length > 0) {
+    for (const list of ['audio', 'videos']) {
+      if (!Array.isArray(n[list]) || n[list].length === 0) continue;
       const kept: any[] = [];
-      for (const m of n.audio) { if (typeof m?.uri === 'string' && await mediaFileExists(m.uri)) kept.push(m); }
-      if (kept.length !== n.audio.length) n.audio = kept;
+      for (const m of n[list]) { if (typeof m?.uri === 'string' && await mediaFileExists(m.uri)) kept.push(m); }
+      if (kept.length !== n[list].length) n[list] = kept;
     }
   }
 }
 
-export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
+/** `videosLeftOut`: videos too big for the file, for the caller to mention. */
+export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok: true; path: string; videosLeftOut: number } | { ok: false; reason: string }> {
   try {
     const state = useAppStore.getState() as any;
     const keys = opts?.keys && opts.keys.length > 0 ? opts.keys : (ALL_KEYS as readonly BackupKey[]);
@@ -331,7 +347,7 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
         // Note sub-keys are virtual — filter the live notes array by category.
         // Empty buckets are dropped (consistent with how regular keys handle
         // undefined values; keeps the file lean).
-        const filtered = allNotes.filter((n: any) => noteMatchesKey(n, key));
+        const filtered = allNotes.filter(noteIn(allNotes, key));
         if (filtered.length > 0) (payload as any)[key] = filtered;
       } else if (state[key] !== undefined) {
         // Real slice — copy as-is. (Some keys may be undefined on a first-
@@ -357,7 +373,8 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
     const zip = new JSZip();
     zip.file('backup.json', JSON.stringify(envelope, null, 2));
     const mediaFolder = zip.folder('media');
-    for (const uri of collectMediaUris(payload)) {
+    const videos = await videosForZip(videosOf(payload));
+    for (const uri of [...collectMediaUris(payload), ...videos.uris]) {
       try {
         const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
         mediaFolder?.file(baseName(uri), b64, { base64: true });
@@ -385,7 +402,7 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
         if (perm.granted) {
           const destUri = await saf.createFileAsync(perm.directoryUri, filename.replace(/\.zip$/, ''), 'application/zip');
           await FileSystem.writeAsStringAsync(destUri, zipBase64, { encoding: FileSystem.EncodingType.Base64 });
-          return { ok: true, path: destUri };
+          return { ok: true, path: destUri, videosLeftOut: videos.leftOut };
         }
       } catch { /* fall through to the share sheet */ }
     }
@@ -398,7 +415,7 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
         UTI: 'public.zip-archive',
       });
     }
-    return { ok: true, path };
+    return { ok: true, path, videosLeftOut: videos.leftOut };
   } catch (err: any) {
     return { ok: false, reason: errorText(err, tr('Export failed.')) };
   }
@@ -495,7 +512,7 @@ export function applyBackup(payload: BackupPayload, selectedKeys: BackupKey[]): 
     // category and keep only notes OUTSIDE those categories (e.g. trashed). A full
     // restore (all four note categories) therefore replaces the notes wholesale.
     const currentNotes = ((useAppStore.getState() as any).notes ?? []) as any[];
-    const retained = currentNotes.filter(n => !selectedNoteKeys.some(k => noteMatchesKey(n, k)));
+    const retained = currentNotes.filter(n => !selectedNoteKeys.some(k => noteIn(currentNotes, k)(n)));
     slice.notes = [...retained, ...incoming];
   }
 

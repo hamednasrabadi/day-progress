@@ -29,7 +29,9 @@ import JSZip from 'jszip';
 import type { Note } from '../store/useAppStore';
 import { isStillSealed } from './capsule';
 import { entryDateOf, entryTime } from './diaryDate';
+import { videosForZip } from './noteFiles';
 import { exportBody } from './noteMedia';
+import { rootOf } from './notePages';
 import { errorText, tr } from './i18n';
 
 function pad(n: number): string {
@@ -63,7 +65,8 @@ function slugify(s: string, fallbackId: string): string {
   return `entry-${fallbackId.slice(-6)}`;
 }
 
-function renderNoteMarkdown(note: Note): string {
+/** `within`: the note this one is a page of. */
+function renderNoteMarkdown(note: Note, within?: Note): string {
   const isDiary = note.kind === 'diary';
   const dateMs = isDiary ? entryDateOf(note) : note.createdAt;
   const timeMs = isDiary ? entryTime(note) : note.createdAt;
@@ -75,6 +78,7 @@ function renderNoteMarkdown(note: Note): string {
   lines.push(`type: ${isDiary ? 'diary' : 'note'}`);
   if (note.title) lines.push(`title: ${escapeYaml(note.title)}`);
   if (note.group) lines.push(`group: ${escapeYaml(note.group)}`);
+  if (within) lines.push(`page_of: ${escapeYaml(within.title || isoDate(within.createdAt))}`);
   if (isDiary && note.mood) lines.push(`mood: ${escapeYaml(note.mood)}`);
   if (note.isPinned) lines.push('pinned: true');
   if (note.isLocked) lines.push('locked: true');
@@ -89,6 +93,9 @@ function renderNoteMarkdown(note: Note): string {
   if (note.audio && note.audio.length > 0) {
     lines.push(`audio: [${note.audio.map(m => escapeYaml(`../media/${m.uri.split('/').pop() || ''}`)).join(', ')}]`);
   }
+  if (note.videos && note.videos.length > 0) {
+    lines.push(`videos: [${note.videos.map(v => escapeYaml(`../media/${v.uri.split('/').pop() || ''}`)).join(', ')}]`);
+  }
   lines.push('---');
   lines.push('');
   if (note.title) {
@@ -101,12 +108,12 @@ function renderNoteMarkdown(note: Note): string {
   return lines.join('\n');
 }
 
-function renderReadme(notes: Note[], scope: ExportScope, sealedHidden: number): string {
+function renderReadme(notes: Note[], scope: ExportScope, sealedHidden: number, videosLeftOut: number): string {
   const total = notes.length;
   const diaryCount = notes.filter(n => n.kind === 'diary').length;
   const noteCount = total - diaryCount;
   const mediaTotal = notes.reduce(
-    (sum, n) => sum + (n.imageUris?.length ?? 0) + (n.audio?.length ?? 0),
+    (sum, n) => sum + (n.imageUris?.length ?? 0) + (n.audio?.length ?? 0) + (n.videos?.length ?? 0),
     0
   );
 
@@ -119,6 +126,7 @@ function renderReadme(notes: Note[], scope: ExportScope, sealedHidden: number): 
     // Say it out loud rather than silently shrinking the export — the user
     // should know the capsules exist and will ride along once unlocked.
     ...(sealedHidden > 0 ? [`- Sealed capsules not included (still locked): **${sealedHidden}** — export again after they unlock.`] : []),
+    ...(videosLeftOut > 0 ? [`- Videos too big for this file: **${videosLeftOut}** — they are still in the app.`] : []),
     '',
     '## Format',
     '',
@@ -142,13 +150,13 @@ export type ExportScope = 'all' | 'diary' | 'notes';
  * on unrecoverable failure. User dismissing the share sheet is treated as
  * success — they did the action.
  */
-export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'all'): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'all'): Promise<{ ok: true; videosLeftOut: number } | { ok: false; reason: string }> {
   try {
     const canShare = await Sharing.isAvailableAsync();
     if (!canShare) return { ok: false, reason: tr('Sharing is not available on this device.') };
 
     const inScope = notes.filter(n => {
-      if (n.status === 'trash') return false;
+      if (n.status === 'trash' || rootOf(notes, n).status === 'trash') return false;
       if (scope === 'diary') return n.kind === 'diary';
       if (scope === 'notes') return n.kind !== 'diary';
       return true;
@@ -163,7 +171,8 @@ export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'a
     filtered.sort((a, b) => dateOf(b) - dateOf(a));
 
     const zip = new JSZip();
-    zip.file('README.md', renderReadme(filtered, scope, sealedHidden));
+    const videos = await videosForZip(filtered.flatMap(n => n.videos ?? []));
+    zip.file('README.md', renderReadme(filtered, scope, sealedHidden, videos.leftOut));
 
     // Track media filenames we've already added so duplicates across
     // entries (same image attached to multiple notes — possible with
@@ -177,7 +186,7 @@ export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'a
       const slug = slugify(note.title || '', note.id);
       const typeLabel = note.kind === 'diary' ? 'diary' : 'note';
       const filename = `${dateStr}--${typeLabel}--${slug}.md`;
-      entriesFolder?.file(filename, renderNoteMarkdown(note));
+      entriesFolder?.file(filename, renderNoteMarkdown(note, rootOf(notes, note) === note ? undefined : rootOf(notes, note)));
 
       // Pull media bytes and stuff them into media/ as base64. expo-file-system
       // returns base64 strings directly; jszip accepts base64 with the right
@@ -185,6 +194,7 @@ export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'a
       const mediaUris: string[] = [
         ...(note.imageUris || []),
         ...((note.audio || []).map(m => m.uri)),
+        ...((note.videos || []).map(v => v.uri).filter(uri => videos.uris.includes(uri))),
       ];
       for (const uri of mediaUris) {
         const filename = uri.split('/').pop() || '';
@@ -219,7 +229,7 @@ export async function exportNotesAsBundle(notes: Note[], scope: ExportScope = 'a
       dialogTitle: scope === 'diary' ? tr('Export diary') : scope === 'notes' ? tr('Export notes') : tr('Export notes + diary'),
       UTI: 'public.zip-archive',
     });
-    return { ok: true };
+    return { ok: true, videosLeftOut: videos.leftOut };
   } catch (e: any) {
     return { ok: false, reason: errorText(e, tr('Export failed.')) };
   }

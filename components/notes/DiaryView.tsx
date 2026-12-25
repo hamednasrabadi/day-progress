@@ -1,12 +1,11 @@
 /**
  * DiaryView — the diary's warm "Paper" reading surface.
  *
- * A different room from the Notes feed: cream by day / candle-lit by night,
- * serif type, and a calm vertical reading flow instead of stacked cards. The top
- * is a greeting + an inviting "today" door (→ the Mood-door composer); below,
- * entries flow under big serif date headers, each a clean text block carrying its
- * time, mood, and any photos/voice inline, set off by a mood-colored edge rather
- * than a boxy card. "On This Day" turns one-time use into a ritual.
+ * A different room from the Notes feed: cream by day / candle-lit by night, and nothing
+ * on it but days, moods and words. On top the last seven days as a row of moods: an
+ * empty one is an invitation to write about it, the calendar reaches any older day.
+ * Below, the entries by day, each with its mood, its text and a small look at what is
+ * attached. "On This Day" turns one-time use into a ritual.
  *
  * Sorted newest-first by the entry's own date (entryDate; createdAt for legacy
  * entries). Search narrows by substring and expands matches to full markdown.
@@ -14,7 +13,7 @@
  * Self-skinned (Paper palette from isDarkMode) so the diary keeps its identity
  * regardless of the app theme — the Notes tab warms its own background to match.
  */
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { TouchableOpacity, View, ScrollView, Pressable } from 'react-native';
 import { SERIF, Text } from '../../lib/typography';
 import { Image } from 'expo-image';
@@ -24,37 +23,33 @@ import type { AudioMemo, Note, CalendarSystem } from '../../store/useAppStore';
 import { MarkdownContent } from './MarkdownContent';
 import { EmptyScene } from '../EmptyState';
 import { AudioPlayer } from './AudioPlayer';
-import { formatDisplayDate, moodById, shortDate } from './shared';
+import { DiaryDatePicker } from './DiaryDatePicker';
+import { VideoBlock } from './VideoBlock';
+import { hexToRgba, moodById } from './shared';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { isMediaLine, mediaAt, unplacedMedia, withoutMedia, type Media } from '../../lib/noteMedia';
-import { compareEntries, daysSince, entryDateOf, entryTime } from '../../lib/diaryDate';
-import { IS_FA, tr } from '../../lib/i18n';
-import { WEEKDAYS, clockTime, withWeekday } from '../../lib/i18n/dates';
+import { compareEntries, daysAgo, daysSince, entryDateOf, entryTime, toYmd } from '../../lib/diaryDate';
+import { num, tr } from '../../lib/i18n';
+import { GREGORIAN_MONTHS, SHAMSI_MONTHS, WEEKDAYS_MIN, WEEKDAYS_SHORT, clockTime } from '../../lib/i18n/dates';
+import { g2j } from '../../lib/shamsi';
 
-// "Today", "Yesterday", a weekday for this week, or a formatted date for older.
-function formatHeaderDate(ms: number, cal: CalendarSystem): string {
-  const diffDays = daysSince(ms);
-  if (diffDays === 0) return tr('Today');
-  if (diffDays === 1) return tr('Yesterday');
-  if (diffDays > 0 && diffDays < 7) return WEEKDAYS[new Date(ms).getDay()];
-  return shortDate(ms, cal);
+/** Day, month name and year of an entry in the user's calendar. */
+function dateParts(ms: number, cal: CalendarSystem): { day: number; month: string; year: number } {
+  const d = new Date(ms);
+  if (cal === 'gregorian') return { day: d.getDate(), month: GREGORIAN_MONTHS[d.getMonth()], year: d.getFullYear() };
+  const [year, month, day] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  return { day, month: SHAMSI_MONTHS[month - 1], year };
+}
+
+/** The small line under a day's number. */
+function dayName(ms: number): string {
+  const days = daysSince(ms);
+  return days === 0 ? tr('Today') : days === 1 ? tr('Yesterday') : WEEKDAYS_SHORT[new Date(ms).getDay()];
 }
 
 function formatTimeOfDay(ms: number): string {
   return clockTime(new Date(ms), undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-}
-
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return tr('Good morning');
-  if (h < 18) return tr('Good afternoon');
-  return tr('Good evening');
-}
-
-// "Tuesday, 12 Jun" — the dateline under the greeting.
-function longToday(cal: CalendarSystem): string {
-  return withWeekday(WEEKDAYS[new Date().getDay()], formatDisplayDate(Date.now(), cal, false));
 }
 
 /**
@@ -80,16 +75,19 @@ function previewOf(note: Note): { items: (string | Media)[]; shown: Set<string>;
 }
 
 export function DiaryView({
-  notes, isDarkMode, calSystem, onOpen, onLongPress, onCreate,
+  notes, isDarkMode, calSystem, marks, onOpen, onLongPress, onCreate,
   activeAudioUri, setActiveAudioUri, searchQuery,
 }: {
   notes: Note[];
   theme: { bg: string; surface: string; border: string; textMain: string; textSub: string };
   isDarkMode: boolean;
   calSystem: CalendarSystem;
+  /** Days with entries, in the colors of their moods. */
+  marks: Record<string, string>;
   onOpen: (note: Note) => void;
   onLongPress: (note: Note) => void;
-  onCreate: () => void;
+  /** Write about today, or about the given day. */
+  onCreate: (day?: number) => void;
   activeAudioUri: string | null;
   setActiveAudioUri: (uri: string | null) => void;
   searchQuery: string;
@@ -102,6 +100,7 @@ export function DiaryView({
   // Theme shape MarkdownContent / AudioPlayer expect — mapped to the warm palette.
   const warmTheme = { bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub };
 
+  const [pickingDay, setPickingDay] = useState(false);
   const sorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const base = q
@@ -116,6 +115,12 @@ export function DiaryView({
       <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={warmTheme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
     </>
   );
+
+  /** A photo or a video: across the text where it was placed, small in the row below it. */
+  const picture = (media: Exclude<Media, { kind: 'voice' }>, as: 'wide' | 'thumb') => {
+    if (media.kind === 'video') return <VideoBlock clip={media.clip} accent={C.accent} theme={warmTheme} player={{ activeAudioUri, setActiveAudioUri }} thumb={as === 'thumb' || media.clip.round ? 112 : 160} />;
+    return <Image source={{ uri: media.uri }} contentFit="cover" style={{ ...(as === 'wide' ? { width: '100%', height: 160 } : { width: 112, height: 112 }), borderRadius: 12, backgroundColor: C.line }} />;
+  };
 
   // "On This Day" — entries on this calendar date in previous years. Computed
   // BEFORE the empty-state early return so the hook count is stable.
@@ -149,50 +154,128 @@ export function DiaryView({
     );
   }
 
-  const hasTodayEntry = sorted.some(n => daysSince(entryDateOf(n)) === 0);
   const showHome = !searchQuery.trim();
+  const tap = (move: () => void) => () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); move(); };
+  // Newest first, so the first entry of a day is its latest.
+  const week = [6, 5, 4, 3, 2, 1, 0].map((n) => ({ ago: n, ms: daysAgo(n), latest: sorted.find((note) => daysSince(entryDateOf(note)) === n) }));
+  const days = sorted.reduce<Note[][]>((groups, note) => {
+    const last = groups[groups.length - 1];
+    if (last && toYmd(entryDateOf(last[0])) === toYmd(entryDateOf(note))) last.push(note);
+    else groups.push([note]);
+    return groups;
+  }, []);
+
+  const entry = (note: Note) => {
+    const time = entryTime(note);
+    const preview = previewOf(note);
+    // In a search the text is shown whole and without media, so all of it goes below.
+    const rest = unplacedMedia('', note).filter((media) => searchQuery.trim() || !preview.shown.has(media.name));
+    const memos = rest.flatMap((media) => (media.kind === 'voice' ? [media.memo] : []));
+    const pictures = rest.filter((media) => media.kind !== 'voice');
+    const m = moodById(note.mood);
+    const titleRtl = isRtl(lineDirectionText(note.title || ''));
+    return (
+      <Pressable
+        key={note.id}
+        onPress={tap(() => onOpen(note))}
+        onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onLongPress(note); }}
+        delayLongPress={400}
+      >
+        {m || time !== null || note.isLocked ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 24, marginBottom: 4 }}>
+            {m ? (
+              <>
+                <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: hexToRgba(m.color, 0.2) }}>
+                  <Feather name={m.icon} size={12} color={m.color} />
+                </View>
+                <Text style={{ color: C.sub, fontSize: 13, fontWeight: '700' }}>{m.label}</Text>
+              </>
+            ) : null}
+            {note.isLocked && <Feather name="lock" size={11} color={C.faint} />}
+            <View style={{ flex: 1 }} />
+            {time !== null ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatTimeOfDay(time)}</Text> : null}
+          </View>
+        ) : null}
+        {note.title ? (
+          <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 19, fontWeight: '700', marginBottom: note.content ? 4 : 0, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }} numberOfLines={2}>{note.title}</Text>
+        ) : null}
+        {searchQuery.trim() ? (
+          <MarkdownContent text={note.content} theme={warmTheme} accent={C.accent} size="list" highlight={searchQuery} />
+        ) : preview.items.map((item, i) => {
+          if (typeof item !== 'string') return <View key={i} style={{ marginVertical: 8 }}>{item.kind === 'voice' ? voice(item.memo) : picture(item, 'wide')}</View>;
+          // Each paragraph judges its own direction, so an English first line does
+          // not pull the Persian ones after it to the left.
+          const lineRtl = isRtl(lineDirectionText(item));
+          return <Text key={i} numberOfLines={preview.single ? 4 : 2} style={{ fontFamily: SERIF, color: C.ink, fontSize: 17, lineHeight: 27, textAlign: textAlignFor(lineRtl), writingDirection: lineRtl ? 'rtl' : 'ltr' }}>{item}</Text>;
+        })}
+        {preview.more && !searchQuery.trim() ? (
+          <Text style={{ fontFamily: SERIF, color: C.faint, fontSize: 16, lineHeight: 20, textAlign: textAlignFor(isRtl(lineDirectionText(note.content))) }}>…</Text>
+        ) : null}
+        {pictures.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 10 }}>
+            {pictures.map((media) => <View key={media.name}>{picture(media, 'thumb')}</View>)}
+          </ScrollView>
+        )}
+        {memos.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, marginTop: 10 }}>
+            {memos.map((memo) => <View key={memo.id} style={{ minWidth: 160 }}>{voice(memo)}</View>)}
+          </ScrollView>
+        )}
+      </Pressable>
+    );
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 6, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-        {/* ── HOME: greeting + the door into today ── */}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 4, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
         {showHome && (
-          <View style={{ marginBottom: 6 }}>
-            <Text style={{ fontFamily: SERIF, fontStyle: 'italic', color: C.sub, fontSize: 15, marginBottom: 2 }}>{greeting()}.</Text>
-            <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700', letterSpacing: 0.5, marginBottom: 16 }}>{longToday(calSystem)}</Text>
-            <TouchableOpacity
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onCreate(); }}
-              activeOpacity={0.85}
-              style={{ backgroundColor: C.raised, borderRadius: 22, borderWidth: 1, borderColor: C.line, paddingVertical: 22, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: C.accent, fontSize: 11, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 8 }}>{tr('Today')}</Text>
-                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 20 }}>{hasTodayEntry ? tr('Add another moment') : tr('What’s on your mind?')}</Text>
-              </View>
-              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 12 }}>
-                <Feather name="edit-3" size={18} color={onAccent} />
-              </View>
-            </TouchableOpacity>
+          <View style={{ marginBottom: 10 }}>
+            {/* ── THE WEEK ── a mood a day; an empty day can still be written */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              {week.map(({ ago, ms, latest }) => {
+                const m = moodById(latest?.mood);
+                const { day } = dateParts(ms, calSystem);
+                return (
+                  <TouchableOpacity
+                    key={ago} onPress={tap(() => (latest ? onOpen(latest) : onCreate(ms)))} style={{ alignItems: 'center', gap: 6, minWidth: 40, paddingVertical: 6 }}
+                    accessibilityRole="button" accessibilityLabel={`${dayName(ms)} ${num(day)}. ${latest ? m?.label ?? tr('Written') : tr('Write about this day')}`}
+                  >
+                    <Text style={{ color: ago === 0 ? C.accent : C.faint, fontSize: 11, fontWeight: '800' }}>{WEEKDAYS_MIN[new Date(ms).getDay()]}</Text>
+                    <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: m ? hexToRgba(m.color, 0.22) : latest ? C.line : 'transparent', borderWidth: latest ? 0 : 1, borderStyle: ago === 0 ? 'solid' : 'dashed', borderColor: ago === 0 ? C.accent : C.line }}>
+                      {m ? <Feather name={m.icon} size={16} color={m.color} /> : <Feather name={latest ? 'edit-3' : 'plus'} size={latest ? 13 : 14} color={ago === 0 && !latest ? C.accent : C.faint} />}
+                    </View>
+                    <Text style={{ color: C.sub, fontSize: 12, fontWeight: ago === 0 ? '800' : '600', fontVariant: ['tabular-nums'] }}>{num(day)}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* ── WRITE ── today, or any day before it */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity onPress={tap(() => onCreate())} activeOpacity={0.8} style={{ flex: 1, height: 52, borderRadius: 26, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line }}>
+                <Feather name="edit-3" size={16} color={C.accent} />
+                <Text numberOfLines={1} style={{ flex: 1, fontFamily: SERIF, color: C.sub, fontSize: 17 }}>{week[6].latest ? tr('Add another moment') : tr('What’s on your mind?')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={tap(() => setPickingDay(true))} accessibilityRole="button" accessibilityLabel={tr('Write about another day')} style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: C.raised, borderWidth: 1, borderColor: C.line }}>
+                <Feather name="calendar" size={18} color={C.sub} />
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
         {/* ── ON THIS DAY ── the ritual hook */}
         {onThisDay.length > 0 && (
-          <View style={{ marginTop: 26, marginBottom: 6 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <Feather name="rotate-ccw" size={13} color={C.sub} />
-              <Text style={{ color: C.sub, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>{tr('On this day')}</Text>
-              <View style={{ flex: 1, height: 1, backgroundColor: C.line, marginLeft: 4 }} />
-            </View>
+          <View style={{ marginTop: 18 }}>
+            <Text style={{ color: C.faint, fontSize: 12, fontWeight: '800', marginBottom: 10 }}>{tr('On this day')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 4 }}>
               {onThisDay.map(({ note, yearsAgo }) => {
                 const titleRtl = isRtl(lineDirectionText(note.title || ''));
                 const snippet = (withoutMedia(note.content || '').split('\n').find(l => l.trim()) || '').replace(/==\{[^}]+\}/g, '').replace(/[*=]/g, '').slice(0, 120);
                 const snippetRtl = isRtl(lineDirectionText(snippet));
                 return (
-                  <Pressable key={note.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpen(note); }}
-                    style={{ width: 240, backgroundColor: C.raised, borderRadius: 18, borderWidth: 1, borderColor: C.line, paddingVertical: 16, paddingHorizontal: 18 }}>
-                    <Text style={{ color: C.accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 6 }}>
+                  <Pressable key={note.id} onPress={tap(() => onOpen(note))}
+                    style={{ width: 240, backgroundColor: C.raised, borderRadius: 18, borderWidth: 1, borderColor: C.line, paddingVertical: 14, paddingHorizontal: 18 }}>
+                    <Text style={{ color: C.accent, fontSize: 11, fontWeight: '800', marginBottom: 6 }}>
                       {yearsAgo === 1 ? tr('1 year ago') : tr('{yearsAgo} years ago', { yearsAgo })}
                     </Text>
                     {note.title ? (
@@ -208,85 +291,30 @@ export function DiaryView({
           </View>
         )}
 
-        {/* ── THE TIMELINE ── */}
-        <View style={{ marginTop: showHome ? 26 : 4 }}>
-          {sorted.map((note, idx) => {
-            const dateMs = entryDateOf(note);
-            const headerLabel = formatHeaderDate(dateMs, calSystem);
-            const time = entryTime(note);
-            const prevHeader = idx > 0 ? formatHeaderDate(entryDateOf(sorted[idx - 1]), calSystem) : null;
-            const showHeader = headerLabel !== prevHeader;
-            const preview = previewOf(note);
-            // In a search the text is shown whole and without media, so all of it goes below.
-            const rest = unplacedMedia('', note).filter((media) => searchQuery.trim() || !preview.shown.has(media.name));
-            const restPhotos = rest.flatMap((media) => (media.kind === 'photo' ? [media.uri] : []));
-            const restMemos = rest.flatMap((media) => (media.kind === 'voice' ? [media.memo] : []));
-            const m = moodById(note.mood);
-            return (
-              <View key={note.id} style={{ marginBottom: 22 }}>
-                {showHeader && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: idx > 0 ? 16 : 0, marginBottom: 12 }}>
-                    <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 23 }}>{headerLabel}</Text>
-                    <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
-                  </View>
-                )}
-                <Pressable
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpen(note); }}
-                  onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onLongPress(note); }}
-                  delayLongPress={400}
-                  // A mood-colored left edge sets each entry off without a boxy
-                  // card — calmer to read, and the diary's own register.
-                  style={{ borderLeftWidth: 2, borderLeftColor: m ? m.color : C.line, paddingLeft: 16 }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: note.title ? 6 : (note.content ? 10 : 0) }}>
-                    {time !== null ? <Text style={{ fontFamily: SERIF, color: C.sub, fontSize: 13 }}>{formatTimeOfDay(time)}</Text> : null}
-                    {note.isLocked && <Feather name="lock" size={11} color={C.faint} />}
-                    {m ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{IS_FA || time === null ? '' : '· '}{m.label}</Text> : null}
-                  </View>
-                  {note.title ? (() => {
-                    const titleRtl = isRtl(lineDirectionText(note.title || ''));
-                    return (
-                      <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 19, marginBottom: note.content ? 6 : 0, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }} numberOfLines={2}>{note.title}</Text>
-                    );
-                  })() : null}
-                  {searchQuery.trim() ? (
-                    <MarkdownContent text={note.content} theme={warmTheme} accent={C.accent} size="list" highlight={searchQuery} />
-                  ) : preview.items.map((item, i) => {
-                    if (typeof item !== 'string') {
-                      return (
-                        <View key={i} style={{ marginVertical: 8 }}>
-                          {item.kind === 'photo'
-                            ? <Image source={{ uri: item.uri }} contentFit="cover" style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: C.line }} />
-                            : voice(item.memo)}
-                        </View>
-                      );
-                    }
-                    // Each paragraph judges its own direction, so an English first line does
-                    // not pull the Persian ones after it to the left.
-                    const lineRtl = isRtl(lineDirectionText(item));
-                    return <Text key={i} numberOfLines={preview.single ? 4 : 2} style={{ fontFamily: SERIF, color: C.ink, fontSize: 16, lineHeight: 25, textAlign: textAlignFor(lineRtl), writingDirection: lineRtl ? 'rtl' : 'ltr' }}>{item}</Text>;
-                  })}
-                  {preview.more && !searchQuery.trim() ? (
-                    <Text style={{ fontFamily: SERIF, color: C.faint, fontSize: 16, lineHeight: 22, textAlign: textAlignFor(isRtl(lineDirectionText(note.content))) }}>…</Text>
-                  ) : null}
-                  {restPhotos.length > 0 && (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 12 }}>
-                      {restPhotos.map((uri) => (
-                        <Image key={uri} source={{ uri }} contentFit="cover" style={{ width: 120, height: 120, borderRadius: 12, backgroundColor: C.line }} />
-                      ))}
-                    </ScrollView>
-                  )}
-                  {restMemos.length > 0 && (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, marginTop: 12 }}>
-                      {restMemos.map((memo) => <View key={memo.id} style={{ minWidth: 160 }}>{voice(memo)}</View>)}
-                    </ScrollView>
-                  )}
-                </Pressable>
+        {/* ── THE DAYS ── */}
+        {days.map((entries, i) => {
+          const ms = entryDateOf(entries[0]);
+          const { day, month, year } = dateParts(ms, calSystem);
+          const before = i > 0 ? dateParts(entryDateOf(days[i - 1][0]), calSystem) : null;
+          return (
+            <View key={toYmd(ms)}>
+              {before?.month === month && before.year === year ? null : (
+                <Text style={{ color: C.faint, fontSize: 13, fontWeight: '800', marginTop: 22, marginBottom: 2 }}>
+                  {year === dateParts(Date.now(), calSystem).year ? month : `${month} ${num(year)}`}
+                </Text>
+              )}
+              <View style={{ flexDirection: 'row', gap: 14, paddingVertical: 16, borderBottomWidth: i === days.length - 1 ? 0 : 1, borderBottomColor: C.line }}>
+                <View style={{ width: 50, alignItems: 'flex-start' }}>
+                  <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 28, lineHeight: 34 }}>{num(day)}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: C.faint, fontSize: 11, fontWeight: '700' }}>{dayName(ms)}</Text>
+                </View>
+                <View style={{ flex: 1, gap: 20, paddingTop: 5 }}>{entries.map(entry)}</View>
               </View>
-            );
-          })}
-        </View>
+            </View>
+          );
+        })}
       </ScrollView>
+      <DiaryDatePicker visible={pickingDay} choosing value={Date.now()} marks={marks} calSystem={calSystem} theme={warmTheme} onClose={() => setPickingDay(false)} onPick={(day) => { setPickingDay(false); setTimeout(() => onCreate(day), 50); }} />
     </View>
   );
 }
