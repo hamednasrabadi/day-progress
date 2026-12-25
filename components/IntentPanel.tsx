@@ -34,6 +34,7 @@ import { hexToRgba } from '../lib/timelineTheme';
 import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle, dirIcon } from '../lib/rtl';
 import { useAppStore } from '../store/useAppStore';
 import { IntentComposer } from './IntentComposer';
+import { canTickIntent } from '../lib/intentRules';
 import { playSfx } from '../lib/sounds';
 import { num, tr } from '../lib/i18n';
 import { WEEKDAYS_SHORT } from '../lib/i18n/dates';
@@ -209,7 +210,11 @@ export function IntentPanel({
                     setIntentDetailId(it.id);
                   }}
                   delayLongPress={400}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('check'); toggleIntent(it.id); }}
+                  onPress={() => {
+                    // A day ahead can be planned, not ticked. Same buzz as a habit card there.
+                    if (!canTickIntent(it, todayStr)) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('check'); toggleIntent(it.id);
+                  }}
                   style={{
                     flexDirection: 'row', alignItems: 'center', gap: 10,
                     paddingVertical: 9,

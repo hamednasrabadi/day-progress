@@ -65,7 +65,7 @@ export function IntentComposer({
     return set;
   }, [intents, targetDate]);
 
-  const availableTasks = useMemo(() => tasks.filter(t => (t.status === 'active' || !t.status) && !takenKey.has(`task:${t.id}`)), [tasks, takenKey]);
+  const availableTasks = useMemo(() => tasks.filter(t => !t.completed && (t.status === 'active' || !t.status) && !takenKey.has(`task:${t.id}`)), [tasks, takenKey]);
   const availableHabits = useMemo(() => habits.filter(h => h.status === 'active' && !takenKey.has(`habit:${h.id}`)), [habits, takenKey]);
   const availableChallenges = useMemo(() => challenges.filter(c => c.deadState === 'active' && !takenKey.has(`challenge:${c.id}`)), [challenges, takenKey]);
 
@@ -174,7 +174,8 @@ export function IntentComposer({
       ) : sourceItems.length === 0 ? (
         <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', fontStyle: 'italic', opacity: 0.7, paddingVertical: 4 }}>{emptyHint}</Text>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
+        // Keyed by category, so every list starts from its beginning.
+        <ScrollView key={cat} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
           {sourceItems.map(s => (
             <TouchableOpacity
               key={s.id}

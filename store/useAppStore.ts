@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage, StateStorage } from 'zustand/middleware';
+import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
 import { createMMKV } from 'react-native-mmkv';
 import { Feather } from '@expo/vector-icons';
 // Imported for unlockAll's "mark every dot/whisper seen" loop. Circular —
@@ -10,6 +10,9 @@ import { ALL_FEATURE_IDS } from '../lib/unlocks';
 // Runtime-only edge (habitScore imports just the Habit *type* from here, which
 // is erased at compile time — no circular dependency at runtime).
 import { isDayConquered } from '../lib/habitScore';
+import { getFormatDateStr } from '../lib/days';
+import { canTickIntent } from '../lib/intentRules';
+import { completionsOn } from '../lib/pactRules';
 import { sanitizeStateSlice } from '../lib/sanitize';
 import { dropAllDrafts } from '../lib/noteDraft';
 import { tr } from '../lib/i18n';
@@ -59,14 +62,6 @@ const zustandStorage: StateStorage = {
   setItem: (name, value) => storage.set(name, value),
   getItem: (name) => storage.getString(name) ?? null,
   removeItem: (name) => storage.remove(name),
-};
-
-// Local calendar date as YYYY-MM-DD (mirrors getFormatDateStr in the habits
-// tab — minute-offset trick so the user's local day is what gets stored).
-const localDateStr = (d: Date = new Date()): string => {
-  const x = new Date(d);
-  x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
-  return x.toISOString().slice(0, 10);
 };
 
 // ─── HABIT TYPES ───
@@ -487,7 +482,7 @@ export const DEFAULT_NOTES: Note[] = [];
 
 // ─── APP STATE INTERFACE ───
 
-interface AppState {
+export interface AppState {
   // ── Settings ──
   isDarkMode: boolean;
   // Three-way theme: 'light' | 'dark' (graphite) | 'blue' (deep navy). isDarkMode
@@ -898,7 +893,7 @@ export const useAppStore = create<AppState>()(
         }),
       })),
       updateHabitStatus: (id, status) => set((s) => {
-        const today = localDateStr();
+        const today = getFormatDateStr();
         return {
           habits: s.habits.map(h => {
             if (h.id !== id) return h;
@@ -1338,7 +1333,7 @@ export const useAppStore = create<AppState>()(
         // pushCount is preserved across check/uncheck (only the rethink prompt's
         // Keep action resets it). Unlinked intents just flip.
         const intent = s.intents.find(i => i.id === id);
-        if (!intent) return {};
+        if (!intent || !canTickIntent(intent, getFormatDateStr())) return {};
         const done = !intent.completed;
         const intents = s.intents.map(i => i.id === id ? { ...i, completed: done } : i);
         if (!intent.sourceType || !intent.sourceId) return { intents };
@@ -1396,9 +1391,7 @@ export const useAppStore = create<AppState>()(
       // E.g. an item pushed twice (count=2) and then ship-back'd lands on today
       // with count=1, properly reflecting "this slipped once, recovered once."
       shipIntentBackToToday: (id) => set((s) => {
-        const today = (() => {
-          const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-        })();
+        const today = getFormatDateStr();
         return {
           intents: s.intents.map(i => i.id === id ? {
             ...i,
@@ -1445,12 +1438,17 @@ export const useAppStore = create<AppState>()(
             ? { ...i, completed: true } : i
         ),
       })),
-      autoCheckIntentsForHabit: (habitId, dateStr) => set((s) => ({
-        intents: s.intents.map(i =>
-          i.sourceType === 'habit' && i.sourceId === habitId && i.date === dateStr && !i.completed
-            ? { ...i, completed: true } : i
-        ),
-      })),
+      // Only once the day's target is reached: one glass of three doesn't finish the intent.
+      autoCheckIntentsForHabit: (habitId, dateStr) => set((s) => {
+        const habit = s.habits.find(h => h.id === habitId);
+        if (!habit || completionsOn(habit, dateStr) < habit.targetCount) return {};
+        return {
+          intents: s.intents.map(i =>
+            i.sourceType === 'habit' && i.sourceId === habitId && i.date === dateStr && !i.completed
+              ? { ...i, completed: true } : i
+          ),
+        };
+      }),
       autoCheckIntentsForChallenge: (challengeId, dateStr) => set((s) => ({
         intents: s.intents.map(i =>
           i.sourceType === 'challenge' && i.sourceId === challengeId && i.date === dateStr && !i.completed

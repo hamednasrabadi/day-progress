@@ -1,0 +1,248 @@
+/**
+ * One habit on the Habits tab: hold (or tap the circle) to complete, tap to open,
+ * swipe right to archive, swipe left to rest or skip.
+ */
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Animated as RNAnimated, Pressable, TouchableOpacity, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Feather } from '@expo/vector-icons';
+import { Swipeable } from 'react-native-gesture-handler';
+import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { Text } from '../../lib/typography';
+import { getFormatDateStr } from '../../lib/days';
+import { percentText, ratio, tr } from '../../lib/i18n';
+import { PHYSICAL_LEFT } from '../../lib/rtl';
+import { playSfx } from '../../lib/sounds';
+import { hexToRgba, strengthColor } from '../../lib/timelineTheme';
+
+// ─── SWIPE ACTION RENDERERS (stable — defined outside component, never recreated) ───
+// These receive theme/color via closure-safe props through the Swipeable API.
+// eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
+const makeLeftActions = (theme: any) => (p: any, d: RNAnimated.AnimatedInterpolation<any>) => {
+  const s = d.interpolate({ inputRange: [0, 100], outputRange: [0.5, 1], extrapolate: 'clamp' });
+  return (
+    <View style={{ justifyContent: 'center', width: '100%', borderRadius: 16, backgroundColor: theme.textMain, paddingHorizontal: 24, alignItems: PHYSICAL_LEFT, marginBottom: 12 }}>
+      <RNAnimated.View style={{ transform: [{ scale: s }] }}><Feather name="archive" size={20} color={theme.bg} /></RNAnimated.View>
+    </View>
+  );
+};
+
+// eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
+const makeRightActions = (theme: any, habitId: string, selectedDateStr: string, onAction: any, isFuture: boolean) => () => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 10, gap: 10, width: 140, marginBottom: 12, opacity: isFuture ? 0.3 : 1 }}>
+    <Pressable onPress={() => { if (isFuture) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAction(habitId, 'rest', selectedDateStr); }} style={{ backgroundColor: theme.freeze, padding: 12, borderRadius: 12 }}><Feather name="coffee" size={18} color="#FFF" /></Pressable>
+    <Pressable onPress={() => { if (isFuture) return; Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); onAction(habitId, 'skipped', selectedDateStr); }} style={{ backgroundColor: theme.danger, padding: 12, borderRadius: 12 }}><Feather name="x" size={18} color="#FFF" /></Pressable>
+  </View>
+);
+
+// ─── MEMOIZED HABIT CARD ───
+export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount, currentStatus, currentStreak, strengthScore, theme, onToggle, onAction, onOpen, onArchive, onNotePress, notesUnlocked }: any) {
+  const progress = useSharedValue(0);
+  const scale = useSharedValue(1);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sweepTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSweeping = useRef(false);
+  const hasJustSwept = useRef(false);
+
+  // Stable refs so inner callbacks don't need these in deps
+  const statusRef = useRef(currentStatus);
+  const habitIdRef = useRef(habit.id);
+  const selectedDateRef = useRef(selectedDateStr);
+  useEffect(() => { statusRef.current = currentStatus; }, [currentStatus]);
+  useEffect(() => { selectedDateRef.current = selectedDateStr; }, [selectedDateStr]);
+  useEffect(() => { habitIdRef.current = habit.id; }, [habit.id]);
+  // Whether one more completion finishes the day: 3 of 3, not 1 of 3.
+  const finishesRef = useRef(false);
+  useEffect(() => { finishesRef.current = todayCount + 1 >= habit.targetCount; }, [todayCount, habit.targetCount]);
+
+  const triggerComplete = useCallback(() => {
+    hasJustSwept.current = true;
+    if (finishesRef.current) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    playSfx('check');
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    scale.value = withSpring(1.03, {}, () => { scale.value = withSpring(1); });
+    onAction(habitIdRef.current, 'done', selectedDateRef.current);
+    progress.value = 0;
+    // Flag stays true until next handlePressIn resets it — blocks tap-through
+  }, [onAction, progress, scale]);
+
+  const triggerUndo = useCallback(() => {
+    hasJustSwept.current = true;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    scale.value = withSequence(withSpring(0.95), withSpring(1));
+    onAction(habitIdRef.current, 'pending', selectedDateRef.current);
+    // Flag stays true until next handlePressIn resets it
+  }, [onAction, scale]);
+
+  const handlePressIn = useCallback(() => {
+    if (isFutureDateRef.current) return;
+    // Reset the "held long enough to block tap" flag each press
+    hasJustSwept.current = false;
+    if (statusRef.current === 'pending') {
+      sweepTimeout.current = setTimeout(() => {
+        isSweeping.current = true;
+        hasJustSwept.current = true; // Any sweep action blocks tap-through
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        scale.value = withSpring(0.98);
+        progress.value = withTiming(1, { duration: 600, easing: Easing.linear }, (isFinished) => {
+          if (isFinished) runOnJS(triggerComplete)();
+        });
+        let ticks = 0;
+        intervalRef.current = setInterval(() => { ticks++; if (ticks < 3) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft); }, 200);
+      }, 200);
+    } else {
+      sweepTimeout.current = setTimeout(() => {
+        isSweeping.current = true;
+        hasJustSwept.current = true;
+        runOnJS(triggerUndo)();
+      }, 500);
+    }
+  }, [progress, scale, triggerComplete, triggerUndo]);
+
+  const handlePressOut = useCallback(() => {
+    if (sweepTimeout.current) clearTimeout(sweepTimeout.current);
+    scale.value = withSpring(1);
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    if (progress.value < 1 && statusRef.current === 'pending') {
+      cancelAnimation(progress);
+      progress.value = withTiming(0, { duration: 200 });
+    }
+    // Always release the sweep lock shortly after a gesture ends, for ANY
+    // status. Previously this only happened in the 'pending' branch, so a
+    // hold-to-undo on a completed/rest/skipped card left isSweeping stuck true
+    // and the NEXT tap couldn't open the detail view ("can't open a completed
+    // habit by tap"). The 50ms delay lets onPress still see the lock for the
+    // gesture that just ended (so an undo-hold doesn't also open the detail).
+    setTimeout(() => { isSweeping.current = false; }, 50);
+  }, [progress, scale]);
+
+  const handlePress = useCallback(() => {
+    if (hasJustSwept.current || isSweeping.current) return;
+    onOpen(habit);
+  }, [habit, onOpen]);
+
+  const isFutureDateRef = useRef(false);
+  useEffect(() => { isFutureDateRef.current = selectedDateStr > getFormatDateStr(); }, [selectedDateStr]);
+
+  const handleToggle = useCallback(() => {
+    if (isFutureDateRef.current) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+    // Tap the checkbox to toggle done↔pending. This MUST go through the 3-arg
+    // action handler: `onToggle` is wired to handleHabitAction(id, action, date),
+    // so the old onToggle(id, date) put the DATE into `action` — the tap did
+    // nothing AND linked challenges never advanced (the advance only fires on
+    // action === 'done'). Routing through onAction with the real action makes a
+    // checkbox completion advance its linked challenges, same as hold-to-sweep.
+    const nextStatus = statusRef.current === 'done' ? 'pending' : 'done';
+    if (nextStatus === 'done') playSfx('check');
+    else playSfx('undo');
+    onAction(habitIdRef.current, nextStatus, selectedDateRef.current);
+  }, [onAction]);
+
+  const handleArchive = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    onArchive(habit.id, 'archived');
+  }, [habit.id, onArchive]);
+
+  const sweepStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%`, backgroundColor: habit.color }));
+  const cardStyle = useAnimatedStyle(() => ({ 
+    transform: [{ scale: scale.value }], 
+    borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border 
+  }));
+
+  // Memoize the swipe renderers so Swipeable doesn't recreate them each render
+  const renderLeft = useMemo(() => makeLeftActions(theme), [theme]);
+  const isFuture = selectedDateStr > getFormatDateStr();
+  const renderRight = useMemo(() => makeRightActions(theme, habit.id, selectedDateStr, onAction, isFuture), [theme, habit.id, selectedDateStr, onAction, isFuture]);
+
+  return (
+    // No layout-spring here: this is a recycled FlashList row, and Reanimated
+    // layout animations re-fire on every recycle/reposition as you scroll —
+    // that's the "rows springing up and down" jank. FlashList owns positioning.
+    <Animated.View>
+      <Swipeable
+        renderLeftActions={renderLeft}
+        renderRightActions={renderRight}
+        onSwipeableOpen={(direction) => { if (direction === 'left') handleArchive(); }}
+        containerStyle={{ overflow: 'visible' }} childrenContainerStyle={{ overflow: 'visible' }}
+      >
+        <Animated.View style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 12, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle, currentStatus !== 'pending' && { opacity: 0.5 }]}>
+          {currentStatus === 'pending' && <Animated.View style={[{ position: 'absolute', bottom: 0, left: 0, height: 4 }, sweepStyle]} />}
+          
+          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 20, flex: 1 }}>
+            <TouchableOpacity 
+              hitSlop={15}
+              onPress={handleToggle}
+              style={{ marginRight: 16 }}
+            >
+              <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center', borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border, backgroundColor: currentStatus === 'done' ? habit.color : 'transparent' }}>
+                {currentStatus === 'rest' ? <Feather name="coffee" size={12} color={theme.freeze} /> :
+                 currentStatus === 'skipped' ? <Feather name="x" size={12} color={theme.danger} /> :
+                 <Feather name={currentStatus === 'done' ? "check" : habit.icon} size={12} color={currentStatus === 'done' ? theme.bg : theme.textSub} />}
+              </View>
+            </TouchableOpacity>
+
+            <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={handlePress} style={{ flex: 1 }}>
+              <Text style={[{ fontSize: 16, fontWeight: '800' }, currentStatus !== 'pending' ? { textDecorationLine: 'line-through', color: theme.textSub } : { color: theme.textMain }]}>{habit.title}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                {currentStatus === 'rest' && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: theme.freeze + '20' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.freeze }}>{tr('REST DAY')}</Text></View>}
+                {currentStatus === 'pending' && habit.targetCount > 1 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#222' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{ratio(todayCount, habit.targetCount, ' / ')} {habit.unit}</Text></View>}
+                {strengthScore > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(strengthColor(strengthScore, theme.isDark, habit.color), 0.15) }}><Text style={{ fontSize: 10, fontWeight: '900', color: strengthColor(strengthScore, theme.isDark, habit.color) }}>{percentText(strengthScore)}</Text></View>}
+                {habit.hasReminder && currentStatus === 'pending' && <Feather name="bell" size={10} color={theme.textSub} style={{ opacity: 0.4 }} />}
+                {currentStatus === 'done' && notesUnlocked && onNotePress && (
+                  <Pressable onPress={() => onNotePress(habit.id, selectedDateStr)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: habit.completionNotes?.[selectedDateStr] ? hexToRgba(habit.color, 0.15) : hexToRgba(theme.textSub, 0.15) }}>
+                    <Feather name={habit.completionNotes?.[selectedDateStr] ? 'file-text' : 'plus'} size={10} color={habit.completionNotes?.[selectedDateStr] ? habit.color : theme.textMain} />
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: habit.completionNotes?.[selectedDateStr] ? habit.color : theme.textMain }}>{tr('Note')}</Text>
+                  </Pressable>
+                )}
+              </View>
+              {/* 30-day dot strip */}
+              <View style={{ flexDirection: 'row', gap: 2, marginTop: 10, flexWrap: 'nowrap' }}>
+                {Array.from({ length: 30 }).map((_, i) => {
+                  const d = new Date(); d.setDate(d.getDate() - (29 - i));
+                  const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                  const count = habit.history.filter((h: string) => h === dStr).length;
+                  const isDone = count >= habit.targetCount;
+                  const isRest = habit.restDays?.includes(dStr);
+                  const isSkip = habit.skippedDays?.includes(dStr);
+                  const isFut = dStr > getFormatDateStr();
+                  const color = isFut ? theme.border + '30' : isDone ? habit.color : isRest ? theme.freeze + '60' : isSkip ? theme.danger + '60' : theme.border + '40';
+                  return <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: color }} />;
+                })}
+              </View>
+            </Pressable>
+          </View>
+        </Animated.View>
+      </Swipeable>
+    </Animated.View>
+  );
+}, (prev, next) => {
+  // Precise equality check — only re-render when data actually changes
+  return (
+    prev.habit.id === next.habit.id &&
+    prev.habit.color === next.habit.color &&
+    prev.habit.icon === next.habit.icon &&
+    prev.habit.title === next.habit.title &&
+    prev.habit.targetCount === next.habit.targetCount &&
+    prev.habit.unit === next.habit.unit &&
+    prev.habit.hasReminder === next.habit.hasReminder &&
+    prev.habit.reminderTime === next.habit.reminderTime &&
+    prev.habit.status === next.habit.status &&
+    // The 30-day dot strip reads these arrays directly (not via the derived
+    // todayCount/status/streak props, which can all stay equal when a PAST
+    // day is edited). Store updates are immutable — a change always swaps the
+    // array — so reference equality is an exact, O(1) check.
+    prev.habit.history === next.habit.history &&
+    prev.habit.restDays === next.habit.restDays &&
+    prev.habit.skippedDays === next.habit.skippedDays &&
+    prev.habit.completionNotes?.[prev.selectedDateStr] === next.habit.completionNotes?.[next.selectedDateStr] &&
+    prev.currentStatus === next.currentStatus &&
+    prev.todayCount === next.todayCount &&
+    prev.currentStreak === next.currentStreak &&
+    prev.strengthScore === next.strengthScore &&
+    prev.selectedDateStr === next.selectedDateStr &&
+    prev.notesUnlocked === next.notesUnlocked &&
+    prev.theme === next.theme
+  );
+});

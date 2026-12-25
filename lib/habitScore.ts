@@ -87,6 +87,9 @@ const utcToDateStr = (t: number) => {
 const isPausedOn = (habit: Habit, dateStr: string) =>
   !!habit.pausedRanges?.some(r => dateStr >= r.from && (!r.to || dateStr < r.to));
 
+/** The day a score is read on. Days ahead haven't been missed yet, so they show today's. */
+export const scoreDay = (day: string, today: string) => (day > today ? today : day);
+
 export function calculateStrengthScore(habit: Habit, referenceDate: string): number {
   // Retired habits freeze at retirement — no penalties (or anything) accrue
   // after retiredAt, so the trophy keeps the score it earned.

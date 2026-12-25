@@ -65,3 +65,13 @@ export function darken(hex: string, amount: number): string {
   const b = Math.max(0, Math.floor(parseInt(h.slice(4, 6), 16) * (1 - amount)));
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
+
+// Cool-ascent strength scale: indigo (early) → cyan (building) → the "strong" color at
+// 80+. The accents adapt per theme — brighter on dark backgrounds, deepened on light so
+// the small score text stays legible. `strong` is whatever the caller wants on top: the
+// habit's own color on per-habit views, the success green on aggregate scores.
+export function strengthColor(score: number, dark: boolean, strong: string): string {
+  if (score >= 80) return strong;
+  if (score >= 50) return dark ? '#22D3EE' : '#0E7490';
+  return dark ? '#818CF8' : '#4F46E5';
+}

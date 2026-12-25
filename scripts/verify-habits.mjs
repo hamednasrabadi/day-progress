@@ -1,0 +1,99 @@
+/**
+ * Checks for the Habits tab rules: days, the Pact, the day's intents. Runs the real
+ * store too, with its native modules replaced by small stand-ins. Runs itself in
+ * three time zones.
+ *
+ * Run: node scripts/verify-habits.mjs   (Node with native TS imports)
+ * Exits 0 on PASS, 1 on FAIL.
+ */
+import { spawnSync } from 'node:child_process';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ZONES = ['Asia/Tehran', 'America/Los_Angeles', 'Pacific/Auckland'];
+if (!process.env.VERIFY_HABITS_ZONE) {
+  const failed = ZONES.filter((zone) =>
+    spawnSync(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, TZ: zone, VERIFY_HABITS_ZONE: zone } }).status !== 0);
+  console.log(failed.length ? `FAIL — habits rules (${failed.join(', ')})` : `PASS — habits rules in ${ZONES.join(', ')}.`);
+  process.exit(failed.length ? 1 : 0);
+}
+
+const STAND_INS = {
+  'react-native-mmkv': 'export const createMMKV = () => { const m = new Map(); return { getAllKeys: () => [...m.keys()], getString: (k) => m.get(k), set: (k, v) => m.set(k, v), remove: (k) => m.delete(k), trim() {} }; };',
+  'react-native': 'export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false };',
+  '@expo/vector-icons': 'export const Feather = {};',
+  expo: 'export const reloadAppAsync = async () => {};',
+};
+registerHooks({
+  resolve(name, context, next) {
+    if (name in STAND_INS) return { url: `data:text/javascript,${encodeURIComponent(STAND_INS[name])}`, shortCircuit: true };
+    try { return next(name, context); } catch (error) {
+      // The app's own imports have no extension; Node wants one.
+      if (!name.startsWith('.')) throw error;
+      try { return next(`${name}.ts`, context); } catch { return next(`${name}/index.ts`, context); }
+    }
+  },
+});
+
+const load = (path) => import(new URL(`../${path}`, import.meta.url));
+const { addDays, dayToDate, diffInDays, getFormatDateStr, isEditableDay } = await load('lib/days.ts');
+const { calculateStrengthScore, scoreDay } = await load('lib/habitScore.ts');
+const { getPactStatus, pactDeadline, pactRequirement } = await load('lib/pactRules.ts');
+const { useAppStore } = await load('store/useAppStore.ts');
+
+const failures = [];
+const check = (label, got, expected) => {
+  if (JSON.stringify(got) === JSON.stringify(expected)) return;
+  failures.push(label);
+  console.log(`  ✗ ${process.env.TZ}: ${label}\n      expected ${JSON.stringify(expected)}\n      got      ${JSON.stringify(got)}`);
+};
+
+const TODAY = getFormatDateStr();
+const day = (n) => addDays(TODAY, n);
+const habit = (id, { done = [], ...extra } = {}) => ({
+  id, title: id, status: 'active', color: '#10B981', icon: 'sun', unit: '', timeBlock: 'morning', createdAt: dayToDate(day(-60)).getTime(),
+  targetCount: 1, scheduleType: 'days', frequency: [], history: done.map(day), restDays: [], skippedDays: [], ...extra,
+});
+const intent = (id, n, extra = {}) => ({ id, date: day(n), label: id, completed: false, pushCount: 0, createdAt: 1, ...extra });
+const store = () => useAppStore.getState();
+const intents = () => store().intents;
+
+// ─── Days ───
+check('days round trip', [-400, -30, -1, 0, 1, 365].map((n) => diffInDays(TODAY, getFormatDateStr(dayToDate(day(n))))), [-400, -30, -1, 0, 1, 365]);
+check('across a daylight-saving change', [addDays('2026-03-07', 2), addDays('2026-11-02', -2), diffInDays('2026-03-07', '2026-03-09')], ['2026-03-09', '2026-10-31', 2]);
+check('what can be changed', [-4, -3, 0, 1].map((n) => isEditableDay(day(n), TODAY)), [false, true, true, false]);
+
+// ─── Strength on days ahead ───
+const flawless = habit('a', { done: Array.from({ length: 61 }, (_, i) => i - 60) });
+check('a day ahead shows today\'s strength', [1, 3, 30, 365].map((n) => calculateStrengthScore(flawless, scoreDay(day(n), TODAY))), [100, 100, 100, 100]);
+check('a past day keeps its own', scoreDay(day(-5), TODAY), day(-5));
+
+// ─── The Pact ───
+check('requirement by tier, daily', [1, 2, 3].map((t) => pactRequirement(habit('a'), t)), [4, 6, 7]);
+check('requirement, 3 days a week', [1, 2, 3].map((t) => pactRequirement(habit('a', { frequency: ['Mon', 'Wed', 'Fri'] }), t)), [2, 3, 3]);
+check('requirement, every 2 days', [1, 2, 3].map((t) => pactRequirement(habit('a', { scheduleType: 'interval', intervalDays: 2 }), t)), [2, 3, 4]);
+check('deadline', [1, 2, 3].map((tier) => diffInDays(TODAY, pactDeadline([{ id: 'a', tier }], [habit('a')], TODAY))), [6, 8, 8]);
+const pact = (extra = {}) => ({ level: 1, habits: [{ id: 'a', tier: 1 }], startedAt: day(-6), deadline: day(-1), ...extra });
+const status = (done, extra) => { const s = getPactStatus(pact(extra), [habit('a', { done })], TODAY); return [s.habitProgress[0].completed, s.isExpired, s.allDone]; };
+check('finished by the deadline', status([-4, -3, -2, -1]), [4, true, true]);
+check('a completion after the deadline does not count', status([-4, -3, -2, 0]), [3, true, false]);
+check('the deadline day itself counts', status([-3, -2, -1, 0], { deadline: TODAY }), [4, false, true]);
+check('before the start does not count', status([-8, -7, -2, -1]), [2, true, false]);
+
+// ─── Intents and their linked habit ───
+const linked = { sourceType: 'habit', sourceId: 'water' };
+const reset = (n = 0) => useAppStore.setState({ habits: [habit('water', { targetCount: 3 })], intents: [intent('i', n, linked)] });
+reset();
+for (const expected of [false, false, true]) {
+  store().toggleHabitAction('water', 'done', TODAY);
+  store().autoCheckIntentsForHabit('water', TODAY);
+  check('three glasses finish the intent, not one', intents()[0].completed, expected);
+}
+reset(2);
+store().toggleIntent('i');
+check('an intent ahead can\'t be ticked, nor its habit', [intents()[0].completed, store().habits[0].history], [false, []]);
+reset(-1);
+store().toggleIntent('i');
+check('yesterday can', [intents()[0].completed, store().habits[0].history.length], [true, 3]);
+
+process.exit(failures.length ? 1 : 0);

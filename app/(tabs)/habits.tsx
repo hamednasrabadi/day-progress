@@ -1,19 +1,22 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, Modal, Animated as RNAnimated, BackHandler, AppState } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, Modal, BackHandler, AppState } from 'react-native';
 import { Text, TextInput } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IntentPanel } from '../../components/IntentPanel';
 import { DayRatingCheckIn } from '../../components/DayRatingCheckIn';
-import { getTheme } from '../../lib/timelineTheme';
+import { getTheme, hexToRgba, strengthColor } from '../../lib/timelineTheme';
+import { HabitCard } from '../../components/habits/HabitCard';
+import { diffInDays, getFormatDateStr } from '../../lib/days';
+import { getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
 import { getWeeklyReviewWindow } from '../../lib/weeklyReview';
-import { rtlInputStyle, PHYSICAL_LEFT, dirIcon, textAlignFor } from '../../lib/rtl';
+import { rtlInputStyle, dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
 import notifee, { TriggerType, RepeatFrequency, AlarmType } from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
 import { Feather } from '@expo/vector-icons';
-import { GestureHandlerRootView, Swipeable, ScrollView as GHScrollView } from 'react-native-gesture-handler';
-import Animated, { FadeInDown, FadeIn, FadeOut, Easing, useAnimatedStyle, withSpring, useSharedValue, withTiming, runOnJS, cancelAnimation, withSequence, withDelay, interpolate, Extrapolation } from 'react-native-reanimated';
+import { GestureHandlerRootView, ScrollView as GHScrollView } from 'react-native-gesture-handler';
+import Animated, { FadeInDown, FadeIn, FadeOut, Easing, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
 
 import { useFocusEffect } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
@@ -21,23 +24,12 @@ import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop, Bottom
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { PALETTE, DEFAULT_COLOR } from '../../lib/palette';
 import { ColorPicker } from '../../components/ColorPicker';
-import { playSfx } from '../../lib/sounds';
 import { useAppStore, Habit, HabitStatus, TimeBlock, Note } from '../../store/useAppStore';
-import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn } from '../../lib/habitScore';
+import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn, scoreDay } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
 import { LIST_SEPARATOR, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_SHORT, dayMonth, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
-
-// Cool-ascent strength scale: indigo (early) → cyan (building) → the "strong" color at
-// 80+. The accents adapt per theme — brighter on dark backgrounds, deepened on light so
-// the small score text stays legible. `strong` is whatever the caller wants on top: the
-// habit's own color on per-habit views, the success green on aggregate scores.
-function strengthColor(score: number, dark: boolean, strong: string): string {
-  if (score >= 80) return strong;
-  if (score >= 50) return dark ? '#22D3EE' : '#0E7490';
-  return dark ? '#818CF8' : '#4F46E5';
-}
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -106,15 +98,6 @@ const UI_DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 // Android-only: disable font padding so deep descenders (ر / ز / ژ) don't bump the TextInput's measured height.
 // Ignored on iOS. Apply to every TextInput that can receive Persian/Arabic input.
 const persianSafeInputStyle = { includeFontPadding: false as const };
-
-const getFormatDateStr = (date: Date = new Date()) => {
-  const d = new Date(date); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().split('T')[0];
-};
-
-const diffInDays = (startStr: string, endStr: string) => {
-  const [sy, sm, sd] = startStr.split('-').map(Number); const [ey, em, ed] = endStr.split('-').map(Number);
-  const d1 = Date.UTC(sy, sm - 1, sd); const d2 = Date.UTC(ey, em - 1, ed); return Math.floor((d2 - d1) / (86400000));
-};
 
 const getNextTriggerTimestamp = (h: number, m: number) => {
   const now = new Date(); const target = new Date(); target.setHours(h, m, 0, 0);
@@ -191,11 +174,6 @@ const calculateStreak = (habit: Habit) => {
 // Strength Score — implementation lives in `lib/habitScore.ts` so the
 // Challenges-tab unlock can read it without dragging this whole file in.
 
-function hexToRgba(hex: string, a: number) {
-  const h = hex.replace('#',''); const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
-  return `rgba(${r},${g},${b},${a})`;
-}
-
 // --- UI COMPONENTS ---
 const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('Delete'), onCancel, onConfirm, theme }: any) => (
   <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
@@ -219,19 +197,6 @@ const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('De
   </Modal>
 );
 
-// ─── SWIPE ACTION RENDERERS (stable — defined outside component, never recreated) ───
-// These receive theme/color via closure-safe props through the Swipeable API.
-// eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
-const makeLeftActions = (theme: any) => (p: any, d: RNAnimated.AnimatedInterpolation<any>) => {
-  const s = d.interpolate({ inputRange: [0, 100], outputRange: [0.5, 1], extrapolate: 'clamp' });
-  return (
-    <View style={{ justifyContent: 'center', width: '100%', borderRadius: 16, backgroundColor: theme.textMain, paddingHorizontal: 24, alignItems: PHYSICAL_LEFT, marginBottom: 12 }}>
-      <RNAnimated.View style={{ transform: [{ scale: s }] }}><Feather name="archive" size={20} color={theme.bg} /></RNAnimated.View>
-    </View>
-  );
-};
-
-// eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
 // Longest consecutive-day run in a habit's completion history — the "best streak"
 // stat shown on storage trophy medallions.
 function longestRun(dates: string[] = []): number {
@@ -245,222 +210,6 @@ function longestRun(dates: string[] = []): number {
   }
   return best;
 }
-
-// eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
-const makeRightActions = (theme: any, habitId: string, selectedDateStr: string, onAction: any, isFuture: boolean) => () => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 10, gap: 10, width: 140, marginBottom: 12, opacity: isFuture ? 0.3 : 1 }}>
-    <Pressable onPress={() => { if (isFuture) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAction(habitId, 'rest', selectedDateStr); }} style={{ backgroundColor: theme.freeze, padding: 12, borderRadius: 12 }}><Feather name="coffee" size={18} color="#FFF" /></Pressable>
-    <Pressable onPress={() => { if (isFuture) return; Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); onAction(habitId, 'skipped', selectedDateStr); }} style={{ backgroundColor: theme.danger, padding: 12, borderRadius: 12 }}><Feather name="x" size={18} color="#FFF" /></Pressable>
-  </View>
-);
-
-// ─── MEMOIZED HABIT CARD ───
-const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount, currentStatus, currentStreak, strengthScore, theme, onToggle, onAction, onOpen, onArchive, onNotePress, notesUnlocked }: any) {
-  const progress = useSharedValue(0);
-  const scale = useSharedValue(1);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const sweepTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isSweeping = useRef(false);
-  const hasJustSwept = useRef(false);
-
-  // Stable refs so inner callbacks don't need these in deps
-  const statusRef = useRef(currentStatus);
-  const habitIdRef = useRef(habit.id);
-  const selectedDateRef = useRef(selectedDateStr);
-  useEffect(() => { statusRef.current = currentStatus; }, [currentStatus]);
-  useEffect(() => { selectedDateRef.current = selectedDateStr; }, [selectedDateStr]);
-  useEffect(() => { habitIdRef.current = habit.id; }, [habit.id]);
-
-  const triggerComplete = useCallback(() => {
-    hasJustSwept.current = true;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    playSfx('check');
-    if (intervalRef.current) clearInterval(intervalRef.current);
-    scale.value = withSpring(1.03, {}, () => { scale.value = withSpring(1); });
-    onAction(habitIdRef.current, 'done', selectedDateRef.current);
-    progress.value = 0;
-    // Flag stays true until next handlePressIn resets it — blocks tap-through
-  }, [onAction, progress, scale]);
-
-  const triggerUndo = useCallback(() => {
-    hasJustSwept.current = true;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    scale.value = withSequence(withSpring(0.95), withSpring(1));
-    onAction(habitIdRef.current, 'pending', selectedDateRef.current);
-    // Flag stays true until next handlePressIn resets it
-  }, [onAction, scale]);
-
-  const handlePressIn = useCallback(() => {
-    if (isFutureDateRef.current) return;
-    // Reset the "held long enough to block tap" flag each press
-    hasJustSwept.current = false;
-    if (statusRef.current === 'pending') {
-      sweepTimeout.current = setTimeout(() => {
-        isSweeping.current = true;
-        hasJustSwept.current = true; // Any sweep action blocks tap-through
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        scale.value = withSpring(0.98);
-        progress.value = withTiming(1, { duration: 600, easing: Easing.linear }, (isFinished) => {
-          if (isFinished) runOnJS(triggerComplete)();
-        });
-        let ticks = 0;
-        intervalRef.current = setInterval(() => { ticks++; if (ticks < 3) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft); }, 200);
-      }, 200);
-    } else {
-      sweepTimeout.current = setTimeout(() => {
-        isSweeping.current = true;
-        hasJustSwept.current = true;
-        runOnJS(triggerUndo)();
-      }, 500);
-    }
-  }, [progress, scale, triggerComplete, triggerUndo]);
-
-  const handlePressOut = useCallback(() => {
-    if (sweepTimeout.current) clearTimeout(sweepTimeout.current);
-    scale.value = withSpring(1);
-    if (intervalRef.current) clearInterval(intervalRef.current);
-    if (progress.value < 1 && statusRef.current === 'pending') {
-      cancelAnimation(progress);
-      progress.value = withTiming(0, { duration: 200 });
-    }
-    // Always release the sweep lock shortly after a gesture ends, for ANY
-    // status. Previously this only happened in the 'pending' branch, so a
-    // hold-to-undo on a completed/rest/skipped card left isSweeping stuck true
-    // and the NEXT tap couldn't open the detail view ("can't open a completed
-    // habit by tap"). The 50ms delay lets onPress still see the lock for the
-    // gesture that just ended (so an undo-hold doesn't also open the detail).
-    setTimeout(() => { isSweeping.current = false; }, 50);
-  }, [progress, scale]);
-
-  const handlePress = useCallback(() => {
-    if (hasJustSwept.current || isSweeping.current) return;
-    onOpen(habit);
-  }, [habit, onOpen]);
-
-  const isFutureDateRef = useRef(false);
-  useEffect(() => { isFutureDateRef.current = selectedDateStr > getFormatDateStr(); }, [selectedDateStr]);
-
-  const handleToggle = useCallback(() => {
-    if (isFutureDateRef.current) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
-    // Tap the checkbox to toggle done↔pending. This MUST go through the 3-arg
-    // action handler: `onToggle` is wired to handleHabitAction(id, action, date),
-    // so the old onToggle(id, date) put the DATE into `action` — the tap did
-    // nothing AND linked challenges never advanced (the advance only fires on
-    // action === 'done'). Routing through onAction with the real action makes a
-    // checkbox completion advance its linked challenges, same as hold-to-sweep.
-    const nextStatus = statusRef.current === 'done' ? 'pending' : 'done';
-    if (nextStatus === 'done') playSfx('check');
-    else playSfx('undo');
-    onAction(habitIdRef.current, nextStatus, selectedDateRef.current);
-  }, [onAction]);
-
-  const handleArchive = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    onArchive(habit.id, 'archived');
-  }, [habit.id, onArchive]);
-
-  const sweepStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%`, backgroundColor: habit.color }));
-  const cardStyle = useAnimatedStyle(() => ({ 
-    transform: [{ scale: scale.value }], 
-    borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border 
-  }));
-
-  // Memoize the swipe renderers so Swipeable doesn't recreate them each render
-  const renderLeft = useMemo(() => makeLeftActions(theme), [theme]);
-  const isFuture = selectedDateStr > getFormatDateStr();
-  const renderRight = useMemo(() => makeRightActions(theme, habit.id, selectedDateStr, onAction, isFuture), [theme, habit.id, selectedDateStr, onAction, isFuture]);
-
-  return (
-    // No layout-spring here: this is a recycled FlashList row, and Reanimated
-    // layout animations re-fire on every recycle/reposition as you scroll —
-    // that's the "rows springing up and down" jank. FlashList owns positioning.
-    <Animated.View>
-      <Swipeable
-        renderLeftActions={renderLeft}
-        renderRightActions={renderRight}
-        onSwipeableOpen={(direction) => { if (direction === 'left') handleArchive(); }}
-        containerStyle={{ overflow: 'visible' }} childrenContainerStyle={{ overflow: 'visible' }}
-      >
-        <Animated.View style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 12, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle, currentStatus !== 'pending' && { opacity: 0.5 }]}>
-          {currentStatus === 'pending' && <Animated.View style={[{ position: 'absolute', bottom: 0, left: 0, height: 4 }, sweepStyle]} />}
-          
-          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 20, flex: 1 }}>
-            <TouchableOpacity 
-              hitSlop={15}
-              onPress={handleToggle}
-              style={{ marginRight: 16 }}
-            >
-              <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center', borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border, backgroundColor: currentStatus === 'done' ? habit.color : 'transparent' }}>
-                {currentStatus === 'rest' ? <Feather name="coffee" size={12} color={theme.freeze} /> :
-                 currentStatus === 'skipped' ? <Feather name="x" size={12} color={theme.danger} /> :
-                 <Feather name={currentStatus === 'done' ? "check" : habit.icon} size={12} color={currentStatus === 'done' ? theme.bg : theme.textSub} />}
-              </View>
-            </TouchableOpacity>
-
-            <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={handlePress} style={{ flex: 1 }}>
-              <Text style={[{ fontSize: 16, fontWeight: '800' }, currentStatus !== 'pending' ? { textDecorationLine: 'line-through', color: theme.textSub } : { color: theme.textMain }]}>{habit.title}</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {currentStatus === 'rest' && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: theme.freeze + '20' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.freeze }}>{tr('REST DAY')}</Text></View>}
-                {currentStatus === 'pending' && habit.targetCount > 1 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#222' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{ratio(todayCount, habit.targetCount, ' / ')} {habit.unit}</Text></View>}
-                {strengthScore > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(strengthColor(strengthScore, theme.isDark, habit.color), 0.15) }}><Text style={{ fontSize: 10, fontWeight: '900', color: strengthColor(strengthScore, theme.isDark, habit.color) }}>{percentText(strengthScore)}</Text></View>}
-                {habit.hasReminder && currentStatus === 'pending' && <Feather name="bell" size={10} color={theme.textSub} style={{ opacity: 0.4 }} />}
-                {currentStatus === 'done' && notesUnlocked && onNotePress && (
-                  <Pressable onPress={() => onNotePress(habit.id, selectedDateStr)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: habit.completionNotes?.[selectedDateStr] ? hexToRgba(habit.color, 0.15) : hexToRgba(theme.textSub, 0.15) }}>
-                    <Feather name={habit.completionNotes?.[selectedDateStr] ? 'file-text' : 'plus'} size={10} color={habit.completionNotes?.[selectedDateStr] ? habit.color : theme.textMain} />
-                    <Text style={{ fontSize: 10, fontWeight: '800', color: habit.completionNotes?.[selectedDateStr] ? habit.color : theme.textMain }}>{tr('Note')}</Text>
-                  </Pressable>
-                )}
-              </View>
-              {/* 30-day dot strip */}
-              <View style={{ flexDirection: 'row', gap: 2, marginTop: 10, flexWrap: 'nowrap' }}>
-                {Array.from({ length: 30 }).map((_, i) => {
-                  const d = new Date(); d.setDate(d.getDate() - (29 - i));
-                  const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  const count = habit.history.filter((h: string) => h === dStr).length;
-                  const isDone = count >= habit.targetCount;
-                  const isRest = habit.restDays?.includes(dStr);
-                  const isSkip = habit.skippedDays?.includes(dStr);
-                  const isFut = dStr > getFormatDateStr();
-                  const color = isFut ? theme.border + '30' : isDone ? habit.color : isRest ? theme.freeze + '60' : isSkip ? theme.danger + '60' : theme.border + '40';
-                  return <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: color }} />;
-                })}
-              </View>
-            </Pressable>
-          </View>
-        </Animated.View>
-      </Swipeable>
-    </Animated.View>
-  );
-}, (prev, next) => {
-  // Precise equality check — only re-render when data actually changes
-  return (
-    prev.habit.id === next.habit.id &&
-    prev.habit.color === next.habit.color &&
-    prev.habit.icon === next.habit.icon &&
-    prev.habit.title === next.habit.title &&
-    prev.habit.targetCount === next.habit.targetCount &&
-    prev.habit.unit === next.habit.unit &&
-    prev.habit.hasReminder === next.habit.hasReminder &&
-    prev.habit.reminderTime === next.habit.reminderTime &&
-    prev.habit.status === next.habit.status &&
-    // The 30-day dot strip reads these arrays directly (not via the derived
-    // todayCount/status/streak props, which can all stay equal when a PAST
-    // day is edited). Store updates are immutable — a change always swaps the
-    // array — so reference equality is an exact, O(1) check.
-    prev.habit.history === next.habit.history &&
-    prev.habit.restDays === next.habit.restDays &&
-    prev.habit.skippedDays === next.habit.skippedDays &&
-    prev.habit.completionNotes?.[prev.selectedDateStr] === next.habit.completionNotes?.[next.selectedDateStr] &&
-    prev.currentStatus === next.currentStatus &&
-    prev.todayCount === next.todayCount &&
-    prev.currentStreak === next.currentStreak &&
-    prev.strengthScore === next.strengthScore &&
-    prev.selectedDateStr === next.selectedDateStr &&
-    prev.notesUnlocked === next.notesUnlocked &&
-    prev.theme === next.theme
-  );
-});
 
 // ─── MAIN ENGINE ───
 export default function HabitsScreen() {
@@ -974,6 +723,7 @@ export default function HabitsScreen() {
   // Compute streak + status once here so renderFlashListItem doesn't recompute per render
   const flashListData = useMemo(() => {
     const data: any[] = [];
+    const strengthDay = scoreDay(selectedDateStr, getFormatDateStr());
     TIME_BLOCKS.forEach(block => {
       const blockHabits = scheduledHabits.filter((h: Habit) => h.timeBlock === block.id);
       if (blockHabits.length > 0) {
@@ -982,7 +732,7 @@ export default function HabitsScreen() {
           return h.skippedDays?.includes(selectedDateStr) || h.restDays?.includes(selectedDateStr) || todayCount >= h.targetCount;
         }).length;
         
-        const blockStrength = calculateGlobalStrength(blockHabits, selectedDateStr);
+        const blockStrength = calculateGlobalStrength(blockHabits, strengthDay);
         data.push({ type: 'header', id: `header-${block.id}`, block, total: blockHabits.length, completed, blockStrength });
 
         blockHabits.forEach((h: Habit) => {
@@ -993,7 +743,7 @@ export default function HabitsScreen() {
           else if (h.restDays?.includes(selectedDateStr)) currentStatus = 'rest';
           else if (todayCount >= h.targetCount) currentStatus = 'done';
           const currentStreak = calculateStreak(h);
-          const strengthScore = calculateStrengthScore(h, selectedDateStr);
+          const strengthScore = calculateStrengthScore(h, strengthDay);
 
           data.push({ type: 'habit', id: h.id, habit: h, todayCount, currentStatus, currentStreak, strengthScore });
         });
@@ -1205,57 +955,12 @@ export default function HabitsScreen() {
 
 
   // ── Pact logic ──
-  // Tier system: 1=easy (~50% of weekly schedule), 2=medium (~75%), 3=hard (100%)
-  const getHabitRequirement = useCallback((habitId: string, tier: number): number => {
-    const h = habits.find(hb => hb.id === habitId);
-    if (!h) return 3;
-    let daysPerWeek = 7;
-    if (h.scheduleType === 'days' && h.frequency.length > 0) daysPerWeek = h.frequency.length;
-    else if (h.scheduleType === 'interval') daysPerWeek = Math.min(7, 7 / (h.intervalDays || 1));
-    const multiplier = tier === 1 ? 0.5 : tier === 2 ? 0.75 : 1.0;
-    return Math.max(2, Math.ceil(daysPerWeek * multiplier));
-  }, [habits]);
-
-  const calculatePactDeadline = useCallback((pactHabits: { id: string; tier: number }[]): string => {
-    let maxCycleDays = 0;
-    for (const ph of pactHabits) {
-      const req = getHabitRequirement(ph.id, ph.tier);
-      const h = habits.find(hb => hb.id === ph.id);
-      if (!h) continue;
-      let daysPerWeek = 7;
-      if (h.scheduleType === 'days' && h.frequency.length > 0) daysPerWeek = h.frequency.length;
-      else if (h.scheduleType === 'interval') daysPerWeek = Math.min(7, 7 / (h.intervalDays || 1));
-      const cycleDays = Math.ceil(req / (daysPerWeek / 7));
-      if (cycleDays > maxCycleDays) maxCycleDays = cycleDays;
-    }
-    // Buffer shrinks with tier: 40% for tier 1, 20% for tier 2, 10% for tier 3
-    const maxTier = Math.max(...pactHabits.map(ph => ph.tier));
-    const buffer = maxTier === 1 ? 1.4 : maxTier === 2 ? 1.2 : 1.1;
-    const totalDays = Math.ceil(maxCycleDays * buffer);
-    const deadline = new Date();
-    deadline.setDate(deadline.getDate() + Math.max(totalDays, 3));
-    return getFormatDateStr(deadline);
-  }, [habits, getHabitRequirement]);
-
-  const pactStatus = useMemo(() => {
-    if (!pact || !pact.habits) return null;
-    const todayStr = getFormatDateStr();
-    const daysLeft = diffInDays(todayStr, pact.deadline);
-    const isExpired = daysLeft < 0;
-
-    const habitProgress = pact.habits.map(ph => {
-      const h = habits.find(hb => hb.id === ph.id);
-      if (!h) return { id: ph.id, title: '?', tier: ph.tier, completed: 0, required: getHabitRequirement(ph.id, ph.tier), color: '#666', icon: 'circle' as any };
-      const countPerDay: Record<string, number> = {};
-      h.history.filter(d => d >= pact.startedAt && d <= todayStr).forEach(d => { countPerDay[d] = (countPerDay[d] || 0) + 1; });
-      const daysCompleted = Object.values(countPerDay).filter(c => c >= h.targetCount).length;
-      const required = getHabitRequirement(ph.id, ph.tier);
-      return { id: ph.id, title: h.title, tier: ph.tier, completed: daysCompleted, required, color: h.color, icon: h.icon };
-    });
-
-    const allDone = habitProgress.every(hp => hp.completed >= hp.required);
-    return { daysLeft, isExpired, habitProgress, allDone, level: pact.level };
-  }, [pact, habits, getHabitRequirement]);
+  // The rules (requirements, deadline, progress) live in lib/pactRules.ts.
+  const todayStr = getFormatDateStr();
+  const pactStatus = useMemo(
+    () => (pact?.habits ? getPactStatus(pact, habits, todayStr) : null),
+    [pact, habits, todayStr],
+  );
 
   // Check if pact just completed or expired
   const pactDecisionShown = useRef(false);
@@ -1274,37 +979,27 @@ export default function HabitsScreen() {
 
   const snapshotPact = useCallback((outcome: 'completed' | 'failed') => {
     if (!pact || !pact.habits) return;
-    const todayStr = getFormatDateStr();
-    const snap = {
+    return [...(pact.history || []), {
       level: pact.level,
-      habits: pact.habits.map(ph => {
-        const h = habits.find(hb => hb.id === ph.id);
-        const countPerDay: Record<string, number> = {};
-        (h?.history || []).filter(d => d >= pact.startedAt && d <= todayStr).forEach(d => { countPerDay[d] = (countPerDay[d] || 0) + 1; });
-        const completed = Object.values(countPerDay).filter(c => c >= (h?.targetCount || 1)).length;
-        return { id: ph.id, title: h?.title || '?', tier: ph.tier, completed, required: getHabitRequirement(ph.id, ph.tier) };
-      }),
+      habits: pactProgress(pact, habits, todayStr).map(({ id, title, tier, completed, required }) => ({ id, title, tier, completed, required })),
       outcome,
       startedAt: pact.startedAt,
-      endedAt: todayStr,
-    };
-    return [...(pact.history || []), snap];
-  }, [pact, habits, getHabitRequirement]);
+      endedAt: pactLastDay(pact, todayStr),
+    }];
+  }, [pact, habits, todayStr]);
 
   const startPact = useCallback((habitId: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const todayStr = getFormatDateStr();
     const pactHabits = [{ id: habitId, tier: 1 }];
-    const deadline = calculatePactDeadline(pactHabits);
+    const deadline = pactDeadline(pactHabits, habits, todayStr);
     setPact({ habits: pactHabits, level: 1, startedAt: todayStr, deadline, history: [] });
     setShowPactSetup(false);
     showWhisper(tr('Pact initiated. The deadline is real.'));
-  }, [setPact, calculatePactDeadline, showWhisper]);
+  }, [habits, todayStr, setPact, showWhisper]);
 
   const handlePactDecision = useCallback((choice: 'add' | 'deeper' | 'hold' | 'retry' | 'scale_back') => {
     if (!pact) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    const todayStr = getFormatDateStr();
     const history = snapshotPact(pactStatus?.allDone ? 'completed' : 'failed') || pact.history || [];
     pactDecisionShown.current = false;
 
@@ -1314,12 +1009,12 @@ export default function HabitsScreen() {
     } else if (choice === 'deeper') {
       // Increase tier of all habits (max 3), tighter deadline
       const newHabits = pact.habits.map(ph => ({ ...ph, tier: Math.min(3, ph.tier + 1) }));
-      const deadline = calculatePactDeadline(newHabits);
+      const deadline = pactDeadline(newHabits, habits, todayStr);
       setPact({ ...pact, habits: newHabits, startedAt: todayStr, deadline, history });
       setShowPactDecision(false);
       showWhisper(tr('Requirements escalated. Deadline tightened.'));
     } else if (choice === 'hold') {
-      const deadline = calculatePactDeadline(pact.habits);
+      const deadline = pactDeadline(pact.habits, habits, todayStr);
       setPact({ ...pact, startedAt: todayStr, deadline, history });
       setShowPactDecision(false);
       showWhisper(tr('Same directive. New window.'));
@@ -1328,7 +1023,7 @@ export default function HabitsScreen() {
       // the canonical record; we used to also auto-create a Notes entry here
       // but it muddied the line between "user's private workspace" and "system
       // event log." History stays in the Pact card.
-      const deadline = calculatePactDeadline(pact.habits);
+      const deadline = pactDeadline(pact.habits, habits, todayStr);
       setPact({ ...pact, startedAt: todayStr, deadline, history });
       setShowPactDecision(false);
       pactDecisionShown.current = false;
@@ -1341,7 +1036,7 @@ export default function HabitsScreen() {
         // Check if we can just drop a tier
         if (pact.habits[0].tier > 1) {
           const newHabits = [{ ...pact.habits[0], tier: pact.habits[0].tier - 1 }];
-          const deadline = calculatePactDeadline(newHabits);
+          const deadline = pactDeadline(newHabits, habits, todayStr);
           setPact({ ...pact, habits: newHabits, startedAt: todayStr, deadline, history });
           setShowPactDecision(false);
           showWhisper(tr('Difficulty lowered. The system accepts this.'));
@@ -1352,28 +1047,26 @@ export default function HabitsScreen() {
         }
       } else {
         const newHabits = pact.habits.slice(0, -1);
-        const deadline = calculatePactDeadline(newHabits);
+        const deadline = pactDeadline(newHabits, habits, todayStr);
         setPact({ ...pact, habits: newHabits, level: pact.level - 1, startedAt: todayStr, deadline, history });
         setShowPactDecision(false);
         showWhisper(tr('Scope reduced. Focus narrowed.'));
       }
     }
-  }, [pact, pactStatus, setPact, calculatePactDeadline, snapshotPact, showWhisper]);
+  }, [pact, habits, todayStr, pactStatus, setPact, snapshotPact, showWhisper]);
 
   // Compute buffer usage: 0 = finished with lots of time left, 1 = used all the buffer
   const computeBufferUsage = useCallback((): number => {
     if (!pact) return 1;
-    const todayStr = getFormatDateStr();
     const totalWindow = diffInDays(pact.startedAt, pact.deadline);
     const daysUsed = diffInDays(pact.startedAt, todayStr);
     if (totalWindow <= 0) return 1;
     return Math.max(0, Math.min(1, daysUsed / totalWindow));
-  }, [pact]);
+  }, [pact, todayStr]);
 
   const addHabitToPact = useCallback((habitId: string) => {
     if (!pact) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const todayStr = getFormatDateStr();
     const history = snapshotPact('completed') || pact.history || [];
     // Buffer-aware: if finished with lots of time left, keep existing tiers. User proved they can handle it.
     const bufferUsage = computeBufferUsage();
@@ -1382,7 +1075,7 @@ export default function HabitsScreen() {
       ? pact.habits
       : pact.habits.map(ph => ({ ...ph, tier: ph.tier > 1 ? ph.tier - 1 : ph.tier }));
     const newHabits = [...adjustedHabits, { id: habitId, tier: 1 }];
-    const deadline = calculatePactDeadline(newHabits);
+    const deadline = pactDeadline(newHabits, habits, todayStr);
     setPact({ habits: newHabits, level: pact.level + 1, startedAt: todayStr, deadline, history });
     setShowPactSetup(false);
     pactDecisionShown.current = false;
@@ -1391,7 +1084,7 @@ export default function HabitsScreen() {
     } else {
       showWhisper(tr('Level {level}. New directive added.', { level: pact.level + 1 }));
     }
-  }, [pact, setPact, calculatePactDeadline, snapshotPact, showWhisper, computeBufferUsage]);
+  }, [pact, habits, todayStr, setPact, snapshotPact, showWhisper, computeBufferUsage]);
 
   const adjustPactHabit = useCallback((habitId: string) => {
     if (!pact) return;
@@ -1399,10 +1092,10 @@ export default function HabitsScreen() {
     const newHabits = pact.habits.map(ph =>
       ph.id === habitId && ph.tier > 1 ? { ...ph, tier: ph.tier - 1 } : ph
     );
-    const deadline = calculatePactDeadline(newHabits);
+    const deadline = pactDeadline(newHabits, habits, todayStr);
     setPact({ ...pact, habits: newHabits, deadline });
     showWhisper(tr('Recalibrated. No shame in knowing your limits.'));
-  }, [pact, setPact, calculatePactDeadline, showWhisper]);
+  }, [pact, habits, todayStr, setPact, showWhisper]);
 
 
   // Memoized date selection handler
