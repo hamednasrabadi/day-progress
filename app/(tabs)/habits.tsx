@@ -790,8 +790,9 @@ export default function HabitsScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft), 1000);
 
-      // Every scheduled habit is done — let the sun set on the day.
-      setActiveEclipse(true);
+      // Every scheduled habit is done — let the sun set on the day, once the last
+      // habit's own spark has been seen.
+      setTimeout(() => setActiveEclipse(true), 600);
     }
     prevIsAllDone.current = isAllDone;
   }, [isAllDone, habits, pact, selectedDateStr, lastDayConqueredCelebrated, setLastDayConqueredCelebrated]);
@@ -924,7 +925,6 @@ export default function HabitsScreen() {
         // already hides the chip at 0, so no extra prop needed.
         strengthScore={strengthScoreUnlocked ? item.strengthScore : 0}
         theme={theme}
-        onToggle={handleHabitAction}
         onAction={handleHabitAction}
         onOpen={handleOpenDetail}
         onArchive={updateHabitStatus}

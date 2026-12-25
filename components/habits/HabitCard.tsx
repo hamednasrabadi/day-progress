@@ -7,13 +7,14 @@ import { Animated as RNAnimated, Pressable, TouchableOpacity, View } from 'react
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import { Swipeable } from 'react-native-gesture-handler';
-import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, useReducedMotion, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Text } from '../../lib/typography';
 import { getFormatDateStr } from '../../lib/days';
 import { percentText, ratio, tr } from '../../lib/i18n';
 import { PHYSICAL_LEFT } from '../../lib/rtl';
 import { playSfx } from '../../lib/sounds';
 import { hexToRgba, strengthColor } from '../../lib/timelineTheme';
+import { CompletionSpark } from './CompletionSpark';
 
 // ─── SWIPE ACTION RENDERERS (stable — defined outside component, never recreated) ───
 // These receive theme/color via closure-safe props through the Swipeable API.
@@ -36,9 +37,13 @@ const makeRightActions = (theme: any, habitId: string, selectedDateStr: string, 
 );
 
 // ─── MEMOIZED HABIT CARD ───
-export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount, currentStatus, currentStreak, strengthScore, theme, onToggle, onAction, onOpen, onArchive, onNotePress, notesUnlocked }: any) {
+export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount, currentStatus, currentStreak, strengthScore, theme, onAction, onOpen, onArchive, onNotePress, notesUnlocked }: any) {
   const progress = useSharedValue(0);
   const scale = useSharedValue(1);
+  const shake = useSharedValue(0);
+  const pop = useSharedValue(1);
+  const spark = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sweepTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSweeping = useRef(false);
@@ -55,17 +60,37 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   const finishesRef = useRef(false);
   useEffect(() => { finishesRef.current = todayCount + 1 >= habit.targetCount; }, [todayCount, habit.targetCount]);
 
+  // Rows are recycled while scrolling: an effect still running must not carry over
+  // to the next habit or day shown in this one.
+  useEffect(() => {
+    for (const v of [shake, spark]) { cancelAnimation(v); v.value = 0; }
+    cancelAnimation(pop); pop.value = 1;
+  }, [habit.id, selectedDateStr, shake, pop, spark]);
+
+  // Both ways of completing (hold the card, tap the circle) end here. It runs from
+  // the touch, never from a status change, so scrolling or changing day can't set it off.
+  const complete = useCallback(() => {
+    const finishesDay = finishesRef.current;
+    onAction(habitIdRef.current, 'done', selectedDateRef.current);
+    playSfx('check');
+    if (!finishesDay) { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); return; }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (reducedMotion) return;
+    const step = { duration: 45, easing: Easing.inOut(Easing.quad) };
+    shake.value = withSequence(withTiming(-3, step), withTiming(3, step), withTiming(-2.5, step), withTiming(1.5, step), withTiming(0, step));
+    pop.value = withSequence(withTiming(1.22, { duration: 110, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 190, easing: Easing.out(Easing.quad) }));
+    spark.value = 0;
+    spark.value = withDelay(70, withTiming(1, { duration: 440, easing: Easing.out(Easing.quad) }));
+  }, [onAction, reducedMotion, shake, pop, spark]);
+
   const triggerComplete = useCallback(() => {
     hasJustSwept.current = true;
-    if (finishesRef.current) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    playSfx('check');
     if (intervalRef.current) clearInterval(intervalRef.current);
-    scale.value = withSpring(1.03, {}, () => { scale.value = withSpring(1); });
-    onAction(habitIdRef.current, 'done', selectedDateRef.current);
+    scale.value = withSpring(1);
+    complete();
     progress.value = 0;
     // Flag stays true until next handlePressIn resets it — blocks tap-through
-  }, [onAction, progress, scale]);
+  }, [complete, progress, scale]);
 
   const triggerUndo = useCallback(() => {
     hasJustSwept.current = true;
@@ -127,18 +152,11 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
 
   const handleToggle = useCallback(() => {
     if (isFutureDateRef.current) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
+    if (statusRef.current !== 'done') { complete(); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
-    // Tap the checkbox to toggle done↔pending. This MUST go through the 3-arg
-    // action handler: `onToggle` is wired to handleHabitAction(id, action, date),
-    // so the old onToggle(id, date) put the DATE into `action` — the tap did
-    // nothing AND linked challenges never advanced (the advance only fires on
-    // action === 'done'). Routing through onAction with the real action makes a
-    // checkbox completion advance its linked challenges, same as hold-to-sweep.
-    const nextStatus = statusRef.current === 'done' ? 'pending' : 'done';
-    if (nextStatus === 'done') playSfx('check');
-    else playSfx('undo');
-    onAction(habitIdRef.current, nextStatus, selectedDateRef.current);
-  }, [onAction]);
+    playSfx('undo');
+    onAction(habitIdRef.current, 'pending', selectedDateRef.current);
+  }, [complete, onAction]);
 
   const handleArchive = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -147,9 +165,11 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
 
   const sweepStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%`, backgroundColor: habit.color }));
   const cardStyle = useAnimatedStyle(() => ({ 
-    transform: [{ scale: scale.value }], 
+    transform: [{ translateX: shake.value }, { scale: scale.value }],
     borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border 
   }));
+
+  const circleStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
 
   // Memoize the swipe renderers so Swipeable doesn't recreate them each render
   const renderLeft = useMemo(() => makeLeftActions(theme), [theme]);
@@ -176,11 +196,11 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
               onPress={handleToggle}
               style={{ marginRight: 16 }}
             >
-              <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center', borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border, backgroundColor: currentStatus === 'done' ? habit.color : 'transparent' }}>
+              <Animated.View style={[{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center', borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border, backgroundColor: currentStatus === 'done' ? habit.color : 'transparent' }, circleStyle]}>
                 {currentStatus === 'rest' ? <Feather name="coffee" size={12} color={theme.freeze} /> :
                  currentStatus === 'skipped' ? <Feather name="x" size={12} color={theme.danger} /> :
                  <Feather name={currentStatus === 'done' ? "check" : habit.icon} size={12} color={currentStatus === 'done' ? theme.bg : theme.textSub} />}
-              </View>
+              </Animated.View>
             </TouchableOpacity>
 
             <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={handlePress} style={{ flex: 1 }}>
@@ -214,6 +234,10 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
             </Pressable>
           </View>
         </Animated.View>
+        {/* Above the card, which clips its content and fades once done. 38 = border 4 + padding 20 + half the circle. */}
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 12, left: 38, justifyContent: 'center' }}>
+          <CompletionSpark color={habit.color} progress={spark} />
+        </View>
       </Swipeable>
     </Animated.View>
   );
