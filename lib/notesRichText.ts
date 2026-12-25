@@ -161,6 +161,26 @@ export type DrawnRow = { text: string; x: number; y: number; width: number; heig
 
 const CHECK = /^\[[ xX]\] /;
 
+// How wide letters are against a middling one, read from Dawn Sans; the system fonts are close
+// enough. A Persian letter that goes on into the next is often much narrower than the last
+// one of a word: [letters, going on or always, last].
+const WIDTHS: [string, number, number?][] = [
+  ['\u200c\u200d', 0], [' .,:;!\'|،؛', 0.45], ['iIjl', 0.47], ['rft1۱', 0.7], ['mwMW', 1.47],
+  ['اآأإ', 0.52], ['رزژ', 0.65], ['و', 0.9], ['بپتث', 0.52, 1.62], ['ن', 0.52, 1.22], ['یيئ', 0.54, 1.25], ['ل', 0.54, 1.28],
+  ['فقکكگ', 0.9, 1.6], ['جچحخ', 1.25], ['طظ', 1.3], ['سش', 1.47, 2.2], ['صض', 1.53, 2.24],
+];
+const WIDTH = new Map(WIDTHS.flatMap(([letters, on, last = on]) => [...letters].map((letter) => [letter, { on, last }] as const)));
+
+/** The width before each letter of `text`, and the whole of it at the end. */
+function widthsBefore(text: string): number[] {
+  const sums = [0];
+  for (let i = 0; i < text.length; i++) {
+    const { on, last } = WIDTH.get(text[i]) ?? { on: 1, last: 1 };
+    sums.push(sums[i] + (/[\u0621-\u06d3]/.test(text[i + 1] ?? '') ? on : last));
+  }
+  return sums;
+}
+
 /** How many drawn letters come before the point (x, y) inside the text. */
 function lettersBefore(rows: DrawnRow[], x: number, y: number, rtl: boolean): number {
   let before = 0;
@@ -172,9 +192,10 @@ function lettersBefore(rows: DrawnRow[], x: number, y: number, rtl: boolean): nu
   }
   const words = row.text.trimEnd();
   const along = row.width > 0 ? Math.min(1, Math.max(0, (x - row.x) / row.width)) : 1;
-  const guess = (rtl ? 1 - along : along) * words.length;
+  const widths = widthsBefore(words);
+  const guess = (rtl ? 1 - along : along) * widths[words.length];
   const edges = [0, words.length, ...[...words.matchAll(/\s+/g)].flatMap((gap) => [gap.index, gap.index + gap[0].length])];
-  return before + edges.reduce((best, edge) => (Math.abs(edge - guess) < Math.abs(best - guess) ? edge : best));
+  return before + edges.reduce((best, edge) => (Math.abs(widths[edge] - guess) < Math.abs(widths[best] - guess) ? edge : best));
 }
 
 /** The same place in the raw line, whose signs the read page does not show. */

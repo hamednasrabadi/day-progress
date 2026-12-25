@@ -328,6 +328,18 @@ check('from the right in Persian', [tapped('سلام به همه', 0, 108, 5, [r
 check('the second row of a long line', tapped('aaa bbb ccc ddd', 0, 0, 40, [row('aaa bbb '), row('ccc ddd', 30)]), 'aaa bbb ¦ccc ddd');
 check('under the last row', tapped('aaa bbb ccc ddd', 0, 999, 900, [row('aaa bbb '), row('ccc ddd', 30)]), 'aaa bbb ccc ddd¦');
 check('signs that are not shown', [tapped('x\n- go **now** ok', 1, 60, 5, [row('go now ok')]), tapped('=={pink}hi== you', 0, 0, 5, [row('hi you')])], ['x\n- go **now¦** ok', '=={pink}¦hi== you']);
+// Lines as Chrome drew them in the app's own fonts: [word, left, right]. A tap in the middle of a word lands on that word.
+const drawnLines = [
+  [true, 'جمعه صبح زود راه می\u200cافتیم؛ هوا ابریه.', 81, 283, [['جمعه', 319, 364], ['صبح', 281, 315], ['زود', 249, 277], ['راه', 224, 245], ['هوا', 122, 150], ['ابریه', 86, 118]]],
+  [false, 'We leave early on Friday; it will be cloudy.', 0, 332, [['We', 0, 25], ['leave', 30, 72], ['early', 77, 117], ['on', 121, 142], ['Friday;', 146, 200], ['it', 204, 215], ['will', 219, 246], ['be', 251, 271], ['cloudy', 275, 327]]],
+];
+for (const [rtl, line, x, width, words] of drawnLines) {
+  const missed = words.filter(([word, left, right]) => {
+    const o = tapOffset(line, 0, { x: (left + right) / 2, y: 5, rtl, rows: [row(line, 0, width, x)] });
+    return o !== line.indexOf(word) && o !== line.indexOf(word) + word.length;
+  });
+  check(`taps on the words of "${line.slice(0, 12)}"`, missed.map(([word]) => word), []);
+}
 check('a checklist item', tapped('[x] buy milk\nb', 0, 0, 5, [row('buy milk')]), '[x] ¦buy milk\nb');
 check('an empty line', tapped('a\n\nb', 1, 5, 5, [row('')]), 'a\n¦\nb');
 check('a line that was not measured', tapped('ab\n# cd\ne', 1, 5, 5, undefined), 'ab\n# cd¦\ne');
