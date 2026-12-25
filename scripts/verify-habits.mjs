@@ -38,7 +38,11 @@ registerHooks({
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, diffInDays, getFormatDateStr, isEditableDay } = await load('lib/days.ts');
 const { calculateStrengthScore, scoreDay } = await load('lib/habitScore.ts');
-const { getPactQuestion, getPactStatus, pactDeadline, pactRequirement } = await load('lib/pactRules.ts');
+const { easeHabit, getPactQuestion, getPactStatus, nextPact, pactChoices, pactDays, pactDeadline, pactRequirement, withHabit } = await load('lib/pactRules.ts');
+const { chainPlaces, keepChains, linkHabits } = await load('lib/habitChains.ts');
+const { HABIT_TEMPLATES, TEMPLATE_CATEGORIES, habitFromTemplate } = await load('lib/habitTemplates.ts');
+const { countRatings, draftOf, getWeeklyReviewWindow, reviewDays, reviewText } = await load('lib/weeklyReview.ts');
+const { isHabitScheduledOn } = await load('lib/habitScore.ts');
 const { canCarryIntent } = await load('lib/intentRules.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
 const { flushStore, storage, useAppStore } = await load('store/useAppStore.ts');
@@ -188,6 +192,91 @@ check('one planned for today by hand is not taken away', intents().map((i) => [i
 useAppStore.setState({ habits: [habit('a', { done: [-4, -3] })], intents: [], pact: pact() });
 for (const { habit: h, days } of getPactQuestion(pact(), store().habits, TODAY)) for (const d of days) store().tickHabit(h.id, d, true);
 check('keeps the Pact', getPactStatus(pact(), store().habits, TODAY).allDone, true);
+
+// ─── What follows a Pact ───
+{
+  const all = [habit('a', { done: [-4, -3, -2, -1] }), habit('b', { done: [-4] }), habit('c')];
+  const look = (p) => p && [p.level, p.habits.map((h) => h.id + h.tier).join(' '), diffInDays(TODAY, p.startedAt), p.history.map((h) => `${h.level}${h.outcome}`).join(' ')];
+  const first = withHabit(undefined, 'a', all, TODAY, [{ level: 3, outcome: 'failed', habits: [], startedAt: day(-40), endedAt: day(-30) }]);
+  check('a first Pact goes on with the old history', look(first), [1, 'a1', 0, '3failed']);
+  const kept = pact({ habits: [{ id: 'a', tier: 2 }] });
+  const late = pact({ habits: [{ id: 'a', tier: 2 }], startedAt: day(-6), deadline: TODAY });
+  const early = pact({ habits: [{ id: 'a', tier: 2 }], startedAt: day(-1), deadline: day(9) });
+  check('one habit more: eased when it took the whole time', look(withHabit(late, 'c', all, TODAY))[1], 'a1 c1');
+  check('one habit more: held when there was time to spare', look(withHabit(early, 'c', all, TODAY)).slice(0, 2), [2, 'a2 c1']);
+  check('deeper, with the outcome written down', look(nextPact(pact(), 'deeper', all, TODAY)), [1, 'a2', 0, '1completed']);
+  check('the same again after a miss', look(nextPact(pact({ habits: [{ id: 'b', tier: 1 }] }), 'again', all, TODAY)), [1, 'b1', 0, '1failed']);
+  check('lighter: drops the last habit', look(nextPact(pact({ level: 2, habits: [{ id: 'a', tier: 1 }, { id: 'b', tier: 1 }] }), 'lighter', all, TODAY)), [1, 'a1', 0, '2failed']);
+  check('lighter: a step down when it is the only one', look(nextPact(pact({ habits: [{ id: 'b', tier: 3 }] }), 'lighter', all, TODAY))[1], 'b2');
+  check('choices', [pactChoices(kept, true), pactChoices(pact({ habits: [{ id: 'a', tier: 3 }] }), true), pactChoices(pact(), false), pactChoices(kept, false)], [['deeper', 'again'], ['again'], ['again'], ['again', 'lighter']]);
+  check('easier while it runs keeps the start', [easeHabit(early, 'a', all, TODAY).habits[0].tier, easeHabit(early, 'a', all, TODAY).startedAt], [1, day(-1)]);
+  check('nothing changes the old one', [kept.habits[0].tier, kept.history], [2, undefined]);
+  const days = (h, p) => pactDays(p, h, TODAY).map((d) => d.state[0]).join('');
+  check('its days: done, gone by, still open', days(habit('a', { done: [-2, 0], restDays: [day(1)] }), pact({ startedAt: day(-3), deadline: day(2) })), 'mdmdmo');
+  check('only the days it is due', days(habit('a', { scheduleType: 'interval', intervalDays: 2, startDate: day(-3) }), pact({ startedAt: day(-3), deadline: day(2) })), 'mmo');
+
+  useAppStore.setState({ habits: all, pact: nextPact(pact(), 'again', all, TODAY), pactHistory: undefined });
+  store().setPact(undefined);
+  check('ending a Pact keeps its history', [store().pact, store().pactHistory.length], [undefined, 1]);
+  store().setPact(withHabit(undefined, 'b', all, TODAY, store().pactHistory));
+  check('and the next one takes it over', [store().pact.history.length, store().pactHistory], [1, undefined]);
+  store().deleteHabit('b');
+  check('also when its last habit is deleted', [store().pact, store().pactHistory.length], [undefined, 1]);
+}
+
+// ─── Chains ───
+{
+  const chained = (id, chainPos, extra = {}) => habit(id, { chainId: 'k', chainPos, ...extra });
+  const places = (...list) => Object.fromEntries([...chainPlaces(list, TODAY)].map(([id, p]) => [id, `${p.pos}/${p.total}${p.isNext ? ' next' : ''}`]));
+  check('nothing done yet: nobody is pointed at', places(chained('b', 1), chained('a', 0), habit('x')), { a: '1/2', b: '2/2' });
+  check('one done: the next lights up', places(chained('a', 0, { done: [0] }), chained('b', 1), chained('c', 2)), { a: '1/3', b: '2/3 next', c: '3/3' });
+  check('rest and skip hand over too', places(chained('a', 0, { restDays: [TODAY] }), chained('b', 1, { skippedDays: [TODAY] }), chained('c', 2)), { a: '1/3', b: '2/3', c: '3/3 next' });
+  check('done out of turn: the first open one is still first', places(chained('a', 0), chained('b', 1, { done: [0] }), chained('c', 2)), { a: '1/3', b: '2/3', c: '3/3' });
+  check('all done: nothing left to point at', places(chained('a', 0, { done: [0] }), chained('b', 1, { done: [0] })), { a: '1/2', b: '2/2' });
+  check('2 of 3 glasses is not done', places(chained('a', 0, { targetCount: 3, done: [0, 0] }), chained('b', 1)), { a: '1/2', b: '2/2' });
+  check('a habit alone, or with a paused one, is no chain', places(chained('a', 0), chained('b', 1, { status: 'archived' })), {});
+  const names = (list) => list.map((h) => h.id).join('');
+  const mixed = [habit('x'), chained('b', 1), habit('y'), chained('a', 0)];
+  check('kept together where the first stands', names(keepChains(mixed)), 'xaby');
+  check('or where the dragged one was dropped', names(keepChains(mixed, 'a')), 'xyab');
+  check('nothing chained, nothing moves', names(keepChains([habit('x'), habit('y')])), 'xy');
+
+  useAppStore.setState({ habits: ['a', 'b', 'c', 'd'].map((id) => habit(id)), pact: undefined });
+  const chainOf = () => store().habits.map((h) => `${h.id}${h.chainPos ?? '-'}`).join(' ');
+  store().linkHabits(['c', 'a'], 'k');
+  check('linked in the order of the taps', chainOf(), 'a1 b- c0 d-');
+  store().linkHabits(['c', 'b', 'a'], 'k');
+  check('one put in between', chainOf(), 'a2 b1 c0 d-');
+  store().updateHabitStatus('b', 'archived');
+  store().linkHabits(['a', 'c'], 'k');
+  check('a paused member stays in the chain', chainOf(), 'a0 b2 c1 d-');
+  store().linkHabits(['a'], 'k');
+  check('one left: no chain', chainOf(), 'a- b- c- d-');
+  const list = [habit('a'), habit('b')];
+  check('linking changes only what it links', linkHabits([...list, habit('z')], ['a', 'b'], 'k')[2].chainId, undefined);
+}
+
+// ─── Ready-made habits ───
+{
+  check('ids and titles are unique', [new Set(HABIT_TEMPLATES.map((t) => t.id)).size, new Set(HABIT_TEMPLATES.map((t) => t.title)).size], [HABIT_TEMPLATES.length, HABIT_TEMPLATES.length]);
+  check('every category has some', TEMPLATE_CATEGORIES.map((c) => HABIT_TEMPLATES.filter((t) => t.category === c.id).length >= 5), [true, true, true, true]);
+  const made = HABIT_TEMPLATES.map((t, i) => habitFromTemplate(t, `t${i}`, TODAY, Date.now()));
+  check('each comes due within a week', made.filter((h) => !Array.from({ length: 7 }, (_, i) => day(i)).some((d) => isHabitScheduledOn(h, d))).map((h) => h.title), []);
+  check('and scores like any habit', made.every((h) => calculateStrengthScore(h, TODAY) === 0 && calculateStrengthScore({ ...h, history: Array(h.targetCount).fill(TODAY), frequency: [] }, TODAY) >= 0), true);
+}
+
+// ─── The weekly review ───
+{
+  check('seven days up to the last one', [reviewDays('2026-12-25')[0], reviewDays('2026-12-25').at(-1)], ['2026-12-19', '2026-12-25']);
+  const log = { '2026-12-19': 'strong', '2026-12-20': 'strong', '2026-12-24': 'rough', '2026-12-18': 'ok', '2026-12-26': 'ok' };
+  check('only this week\'s ratings', countRatings('2026-12-25', log), { strong: 2, ok: 0, rough: 1 });
+  const draft = { ...draftOf(), text: ' It rained. ', labels: ['work', 'tired', 'gone'], ratings: { energy: 2 } };
+  check('as a note', reviewText(draft, '2026-12-25', log, 'Rough'), 'It rained.\n\n2 Strong · 0 Steady · 1 Off\nIt felt: Rough, Tired\nIt was about: Work\nEnergy 2/5');
+  check('only words', reviewText({ ...draftOf(), text: 'Fine.' }, '2026-12-25', {}), 'Fine.');
+  check('open from six on its day', ['2026-12-25T17:59', '2026-12-25T18:01', '2026-12-26T23:59', '2026-12-27T00:01'].map((t) => getWeeklyReviewWindow('friday', new Date(t)).open), [false, true, true, false]);
+  const old = sanitizeStateSlice({ weeklyReflections: { x: { weekKey: 'x', text: 'steady' }, y: 'broken', z: { text: null, labels: 'a', ratings: [] } }, pactHistory: 3 });
+  check('old and broken reviews', old, { weeklyReflections: { x: { weekKey: 'x', text: 'steady' }, z: { text: '', labels: [], ratings: {} } } });
+}
 
 // ─── Saving: many changes, one write, and nothing lost on the way out ───
 const onDisk = () => JSON.parse(storage.getString('titan-app-storage-v28') ?? 'null')?.state.habits?.[0]?.history.length;

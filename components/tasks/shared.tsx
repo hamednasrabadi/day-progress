@@ -63,7 +63,7 @@ export const ConfirmModal = ({ title, message, label, onConfirm, onCancel, theme
 
 /** The dim background and rounded sheet every bottom sheet here uses. */
 export const SheetModal = ({ visible, onClose, theme, children, maxHeight = '80%', bottom }: {
-  visible: boolean; onClose: () => void; theme: Theme; children: React.ReactNode; maxHeight?: `${number}%`; bottom: number;
+  visible: boolean; onClose: () => void; theme: BaseTheme; children: React.ReactNode; maxHeight?: `${number}%`; bottom: number;
 }) => (
   <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
     <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' }}>

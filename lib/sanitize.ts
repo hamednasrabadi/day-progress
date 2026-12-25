@@ -62,6 +62,15 @@ export const sanitizeProject = (p: any): any => ({
   ...('icon' in p && typeof p.icon !== 'string' ? { icon: undefined } : {}),
 });
 
+// One weekly review. The lists and ratings came later; a page reads them directly.
+export const sanitizeReflection = (r: any): any => ({
+  ...r,
+  text: typeof r.text === 'string' ? r.text : '',
+  ...('labels' in r ? { labels: strArray(r.labels) } : {}),
+  ...('stickers' in r ? { stickers: strArray(r.stickers) } : {}),
+  ...('ratings' in r ? { ratings: isObject(r.ratings) ? r.ratings : {} } : {}),
+});
+
 const SANITIZERS: Record<string, (item: any) => any> = { habits: sanitizeHabit, notes: sanitizeNote, tasks: sanitizeTask, projects: sanitizeProject };
 
 // Slices that MUST be arrays of plain objects in the live store. The root app
@@ -90,5 +99,9 @@ export function sanitizeStateSlice(partial: any): any {
     if (!(key in out)) continue;
     if (!isObject(out[key])) out[key] = {};
   }
+  if ('weeklyReflections' in out) {
+    out.weeklyReflections = Object.fromEntries(Object.entries(out.weeklyReflections).filter(([, r]) => isObject(r)).map(([k, r]) => [k, sanitizeReflection(r)]));
+  }
+  if ('pactHistory' in out && !Array.isArray(out.pactHistory)) delete out.pactHistory;
   return out;
 }

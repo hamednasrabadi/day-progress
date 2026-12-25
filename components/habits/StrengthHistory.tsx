@@ -3,21 +3,24 @@
  * own so that it is worked out only while the sheet is open: 30 days of every habit's score is
  * by far the heaviest thing on the Habits tab.
  */
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import { addDays, getFormatDateStr } from '../../lib/days';
-import { calculateGlobalStrength, calculateStrengthScore } from '../../lib/habitScore';
-import { percentText, signed, tr } from '../../lib/i18n';
+import { calculateGlobalStrength, MAX_EXTRA, calculateStrengthScore, strengthLines } from '../../lib/habitScore';
+import { decimal, percentText, signed, tr } from '../../lib/i18n';
+import { dirIcon } from '../../lib/rtl';
 import { strengthColor, type Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import type { Habit } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
+import { StrengthGuide } from './StrengthGuide';
 
 export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
   habits: Habit[]; theme: Theme; ascending: boolean; onSort: () => void; onClose: () => void;
 }) {
+  const [guide, setGuide] = useState(false);
   // Global strength as of each day.
   const points = useMemo(() => {
     const today = getFormatDateStr();
@@ -39,6 +42,8 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
   const diffColor = diff > 0 ? theme.success : diff < 0 ? theme.danger : theme.textSub;
 
   const max = Math.max(100, ...points.map(p => p.score));
+
+  if (guide) return <StrengthGuide habits={habits} total={current} theme={theme} onBack={() => setGuide(false)} />;
 
   return (
     <>
@@ -67,11 +72,17 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
         <Text style={{ fontSize: 10, color: theme.textSub, opacity: 0.5, fontWeight: '700' }}>{tr('today')}</Text>
       </View>
 
+      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setGuide(true); }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 20, borderRadius: 12, borderWidth: 1, borderColor: theme.border }}>
+        <Feather name="help-circle" size={15} color={theme.textSub} />
+        <Text style={{ flex: 1, color: theme.textMain, fontSize: 13, fontWeight: '700' }}>{tr('How it is counted')}</Text>
+        <Feather name={dirIcon('chevron-right')} size={15} color={theme.textSub} />
+      </TouchableOpacity>
+
       {/* Per-habit breakdown — sortable, so weak habits surface
           on their own (this replaced the nagging weekly review). */}
       {(() => {
-        const scoredHabits = active
-          .map(h => ({ h, s: calculateStrengthScore(h, getFormatDateStr()) }))
+        const scoredHabits = strengthLines(active, getFormatDateStr())
+          .map(({ habit: h, score: s, extra, share }) => ({ h, s, extra, share }))
           .sort((a, b) => ascending ? a.s - b.s : b.s - a.s);
         return (
           <>
@@ -87,12 +98,20 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
                 bounded (maxHeight) height, giving it a definite frame to
                 scroll within instead of overflowing off-screen. */}
             <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator nestedScrollEnabled contentContainerStyle={{ gap: 10 }}>
-              {scoredHabits.map(({ h, s }) => {
+              {scoredHabits.map(({ h, s, extra, share }) => {
                 const c = strengthColor(s, theme.isDark, h.color);
                 return (
                   <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <Feather name={h.icon} size={14} color={h.color} />
-                    <Text style={{ flex: 1, color: theme.textMain, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>{h.title}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>{h.title}</Text>
+                      {/* Only where its part in the total isn't the usual one. */}
+                      {extra > 0 || share < 0.95 ? (
+                        <Text style={{ color: theme.textSub, fontSize: 10.5, fontWeight: '600', marginTop: 1 }}>
+                          {extra > 0 ? tr('Counts {share} times', { share: decimal(1 + extra / MAX_EXTRA) }) : tr('New: {percent} for now', { percent: percentText(Math.round(share * 100)) })}
+                        </Text>
+                      ) : null}
+                    </View>
                     <View style={{ width: 80, height: 4, borderRadius: 2, backgroundColor: theme.border, overflow: 'hidden' }}>
                       <View style={{ width: `${s}%`, height: '100%', backgroundColor: c }} />
                     </View>

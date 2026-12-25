@@ -12,6 +12,7 @@ import { ALL_FEATURE_IDS } from '../lib/unlocks';
 import { isDayConquered } from '../lib/habitScore';
 import { addDays, getFormatDateStr } from '../lib/days';
 import { canTickIntent, carriedCopy, carryIntent, finishIntent, rollIntents } from '../lib/intentRules';
+import { linkHabits } from '../lib/habitChains';
 import { completionsOn } from '../lib/pactRules';
 import { reorderWithin } from '../lib/reorder';
 import { addToLedger, logProgress } from '../lib/challengeLog';
@@ -116,7 +117,10 @@ export type Habit = {
   // changes: { date, value } = the strength score the instant before the edit.
   // calculateStrengthScore resumes its walk from this frozen value forward instead
   // of re-judging the whole past under the new rules. Absent on un-edited habits.
-  scoreBaseline?: { date: string; value: number };
+  // `extra` is what it had earned beyond 100 by then (lib/habitScore).
+  scoreBaseline?: { date: string; value: number; extra?: number };
+  // Habits done one after another share a chainId (lib/habitChains).
+  chainId?: string; chainPos?: number;
 };
 
 // ─── TASK TYPES ───
@@ -495,6 +499,11 @@ export type WeeklyReflection = {
   endedOn: string;        // YYYY-MM-DD of the day the reflection was logged
   text: string;           // free-form
   createdAt: number;
+  // All optional: how the week felt, in the ids of lib/weeklyReview and the diary's moods.
+  mood?: string;
+  ratings?: Record<string, number>; // 1-5
+  labels?: string[];
+  stickers?: string[];
 };
 
 // ─── DEFAULT DATA ───
@@ -609,6 +618,8 @@ export interface AppState {
   addOrUpdateHabit: (habit: Habit) => void;
   deleteHabit: (id: string) => void;
   reorderHabits: (ids: string[]) => void;
+  // Links habits in this order; fewer than two unlink the chain.
+  linkHabits: (ids: string[], chainId?: string) => void;
   // Retire a habit: it leaves the active list but its earned score stays in the
   // grade, frozen at retiredAt. keep=false ("vanish") hides it from the Retired
   // screen AND removes it from the grade (delete-from-record). retiredAt is a
@@ -817,7 +828,9 @@ export interface AppState {
       endedAt: string;
     }[];
   };
+  // Without a Pact, its history waits in pactHistory for the next one.
   setPact: (pact: AppState['pact']) => void;
+  pactHistory?: NonNullable<AppState['pact']>['history'];
 
   // ── Challenges & Achievements ──
   challenges: Challenge[];
@@ -974,6 +987,7 @@ export const useAppStore = create<AppState>()(
         };
       }),
       reorderHabits: (ids) => set((s) => ({ habits: reorderWithin(s.habits, ids) })),
+      linkHabits: (ids, chainId = `hc_${Date.now()}`) => set((s) => ({ habits: linkHabits(s.habits, ids, chainId) })),
       deleteHabit: (id) => set((s) => {
         const habits = s.habits.filter(h => h.id !== id);
         // Keep the Pact consistent when one of its habits is deleted: drop that
@@ -985,7 +999,7 @@ export const useAppStore = create<AppState>()(
           const remaining = pact.habits.filter(ph => ph.id !== id);
           pact = remaining.length === 0 ? undefined : { ...pact, habits: remaining, level: Math.max(1, pact.level - 1) };
         }
-        return { habits, pact };
+        return { habits, pact, ...(s.pact && !pact ? { pactHistory: s.pact.history } : {}) };
       }),
       retireHabit: (id, keep, retiredAt) => set((s) => ({
         habits: s.habits.map(h => h.id === id ? { ...h, status: 'retired' as HabitStatus, retiredAt, vanished: !keep } : h),
@@ -1349,7 +1363,7 @@ export const useAppStore = create<AppState>()(
         return { whispersSeen: { ...seen, [key]: true } };
       }),
       setLastDayConqueredCelebrated: (dateStr) => set({ lastDayConqueredCelebrated: dateStr }),
-      setPact: (pact) => set({ pact }),
+      setPact: (pact) => set((s) => (pact ? { pact, pactHistory: undefined } : { pact, pactHistory: s.pact?.history ?? s.pactHistory })),
       setHabitCompletionNote: (habitId, dateStr, note) => set((s) => ({
         habits: s.habits.map(h => {
           if (h.id !== habitId) return h;
@@ -1661,6 +1675,7 @@ export const useAppStore = create<AppState>()(
           whispersSeen: {},
           lastDayConqueredCelebrated: undefined,
           pact: undefined,
+          pactHistory: undefined,
         });
       },
     }),

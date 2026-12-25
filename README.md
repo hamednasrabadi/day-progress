@@ -35,7 +35,7 @@ The anchor of the app, built around a **Strength Score** - a single 0-100 number
 | Miss or deliberate skip | **−6**, but the first one each week is free (one shared allowance) |
 | Rest days in a row | 0 → −2 → −4 → **−6** (caps at a miss's cost; the rest-streak resets weekly, so the first rest of every week is free) |
 
-The overall score is an average weighted by maturity: a new habit joins gradually, a kept retired habit can raise the total but never lower it, and archived habits are left out.
+The overall score is an average weighted by maturity: a new habit joins gradually, a kept retired habit can raise the total but never lower it, and archived habits are left out. A habit kept up **at 100** still counts: each completion gives a quarter of its usual points to an extra (0-25) that makes the habit weigh up to twice as much in the overall score. Its own score stays at 100, and misses take the extra back at the same quarter rate. The strength sheet explains all of it and names what helps right now.
 
 Plus:
 - **Daily target** - quantitative or duration-based completion threshold per habit.
@@ -47,10 +47,12 @@ Plus:
 - **A completion you can feel** - vibration, a small shake and a spark in the habit's color when the day's target is reached; "reduce motion" keeps the vibration alone.
 - **Day strip** - scrolls from 30 days back to 365 ahead, with a calendar jump and "Back to today". The day you chose stays when you visit another tab. Habits can be changed today and up to 3 days back; other days are look-only.
 - **Your own order** - drag habits within a time block, and the day's intents, in a sheet opened from the section header.
-- **The Pact** - a commitment ritual for habits, analogous to the Promise system in Tasks but less punishing. When it could still have been kept after the deadline (every missing day is blank and within its last three), it asks before calling it expired.
+- **Chains** - link habits that go one after another. Finishing one lights up the next one due that day; nothing is locked, and a chain can run across time blocks.
+- **Ready-made habits** - 24 of them in four groups (morning, focus, health, evening), added with one tap or opened in the editor first.
+- **The Pact** - a commitment ritual for habits, analogous to the Promise system in Tasks but less punishing. When it could still have been kept after the deadline (every missing day is blank and within its last three), it asks before calling it expired. One sheet holds all of it: progress day by day, the choices when it is over, picking a habit, and the history, which now outlives a dissolved Pact.
 - **Intent** - a "what is today for?" prompt above the day, so it starts with a direction. What is left open comes to today as a copy when the day changes, and its own day keeps the record; ticking yesterday's takes the copy back.
 - **Day rating** - an end-of-day "how did today go?" check-in that closes the day out.
-- **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab.
+- **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab. It opens on how the week felt, then labels, small ratings, stickers and a question that follows the mood, all optional. Past weeks can be read from the same page.
 - **Global settings live here** (the app's only settings surface): the **Light / Dark / Navy** theme picker, end-of-week day, and one-tap full backup / restore.
 - **Reminders** via `@notifee/react-native`.
 

@@ -57,6 +57,7 @@ export type BackupPayload = {
   // Habits + pact (Habits tab owns the pact mechanic)
   habits?: any[];
   pact?: any;
+  pactHistory?: any[]; // rides along with the Pact
   // Goals (challenges) + their adjacent history
   challenges?: any[];
   achievements?: any[];
@@ -363,6 +364,7 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
       if (state[mk] !== undefined) (payload as any)[mk] = state[mk];
     }
     if (payload.intents) payload.intentsRolledOn = state.intentsRolledOn;
+    if (keys.includes('pact') && state.pactHistory?.length) payload.pactHistory = state.pactHistory;
     const envelope: BackupEnvelope = {
       version: CURRENT_VERSION,
       exportedAt: new Date().toISOString(),
@@ -538,6 +540,8 @@ export function applyBackup(payload: BackupPayload, selectedKeys: BackupKey[]): 
   // The day these intents were last brought forward goes with them. Older files don't have it:
   // then yesterday's open ones still come to today.
   if ('intents' in slice) slice.intentsRolledOn = payload.intentsRolledOn;
+
+  if (selectedKeys.includes('pact') && payload.pactHistory) slice.pactHistory = payload.pactHistory;
 
   if (Object.keys(slice).length === 0) return;
   // Normalize every imported slice to a safe shape before it reaches the live

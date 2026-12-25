@@ -9,13 +9,22 @@ import { DateStrip, type DateStripHandle } from '../../components/habits/DateStr
 import { HabitCard } from '../../components/habits/HabitCard';
 import { JumpToDay } from '../../components/habits/JumpToDay';
 import { StrengthHistory } from '../../components/habits/StrengthHistory';
+import { PactCard } from '../../components/habits/PactCard';
+import { PactSheet } from '../../components/habits/PactSheet';
+import { ChainSection, HabitChainSheet } from '../../components/habits/HabitChainSheet';
+import { HabitTemplates } from '../../components/habits/HabitTemplates';
+import { StickerRow } from '../../components/habits/ReviewHeader';
+import { WeeklyReview } from '../../components/habits/WeeklyReview';
 import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
-import { getPactQuestion, getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
+import { getPactQuestion, getPactStatus } from '../../lib/pactRules';
+import { chainPlaces, keepChains } from '../../lib/habitChains';
+import { habitFromTemplate, type HabitTemplate } from '../../lib/habitTemplates';
+import { scheduleText } from '../../lib/habitText';
 import { playSfx } from '../../lib/sounds';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
-import { getWeeklyReviewWindow } from '../../lib/weeklyReview';
-import { rtlInputStyle, dirIcon, textAlignFor } from '../../lib/rtl';
+import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib/weeklyReview';
+import { dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
 import notifee from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
@@ -34,8 +43,8 @@ import { readTime } from '../../lib/clockTime';
 import { habitRemindersBroken, notificationsAllowed } from '../../lib/reminders';
 import { EmptyState } from '../../components/EmptyState';
 import { ColorPicker } from '../../components/ColorPicker';
-import { useAppStore, Habit, HabitStatus, TimeBlock, Note } from '../../store/useAppStore';
-import { calculateGlobalStrength, calculateStreak, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
+import { useAppStore, Habit, HabitStatus, TimeBlock } from '../../store/useAppStore';
+import { MAX_EXTRA, calculateGlobalStrength, calculateStreak, calculateStrength, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
 import { LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
@@ -183,7 +192,7 @@ export default function HabitsScreen() {
     addOrUpdateHabit, deleteHabit, reorderHabits, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction, tickHabit,
     setHabitCompletionNote, markWhisperSeen,
     lastDayConqueredCelebrated, setLastDayConqueredCelebrated,
-    weeklyReflections, addWeeklyReflection, addOrUpdateNote, incrementTotalNotesCreated, pact, setPact,
+    weeklyReflections, pact, setPact,
   } = useAppStore(useShallow(s => ({
     // Named one by one: the whole store would draw this screen again for every change in any tab.
     habits: s.habits, isDarkMode: s.isDarkMode, themeMode: s.themeMode, calendarType: s.calendarType, toggleCalendar: s.toggleCalendar,
@@ -191,8 +200,7 @@ export default function HabitsScreen() {
     unretireHabit: s.unretireHabit, updateHabitStatus: s.updateHabitStatus, toggleHabitAction: s.toggleHabitAction, tickHabit: s.tickHabit,
     setHabitCompletionNote: s.setHabitCompletionNote, markWhisperSeen: s.markWhisperSeen,
     lastDayConqueredCelebrated: s.lastDayConqueredCelebrated, setLastDayConqueredCelebrated: s.setLastDayConqueredCelebrated,
-    weeklyReflections: s.weeklyReflections, addWeeklyReflection: s.addWeeklyReflection,
-    addOrUpdateNote: s.addOrUpdateNote, incrementTotalNotesCreated: s.incrementTotalNotesCreated, pact: s.pact, setPact: s.setPact,
+    weeklyReflections: s.weeklyReflections, pact: s.pact, setPact: s.setPact,
   })));
 
   // ── Progressive unlock gates ──
@@ -219,11 +227,12 @@ export default function HabitsScreen() {
   // so underperforming habits surface on their own (no nagging review needed).
   const [strengthSortAsc, setStrengthSortAsc] = useState(true);
 
-  // Pact history modal
-  const [showPactHistory, setShowPactHistory] = useState(false);
+  // Everything about the Pact is in one sheet.
+  const [pactOpen, setPactOpen] = useState(false);
 
   // Time block whose habits are being put in order.
   const [reorderBlock, setReorderBlock] = useState<TimeBlock | null>(null);
+  const [linkingHabits, setLinkingHabits] = useState(false);
   const [todayStr, setTodayStr] = useState(() => getFormatDateStr());
   const [selectedDateStr, setSelectedDateStr] = useState(todayStr);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -231,7 +240,6 @@ export default function HabitsScreen() {
   const [retireTarget, setRetireTarget] = useState<Habit | null>(null);
   const [noteModal, setNoteModal] = useState<{ habitId: string; dateStr: string; text: string } | null>(null);
   const [noteDeleteTarget, setNoteDeleteTarget] = useState<{ habitId: string; dateStr: string } | null>(null);
-  const [showPactSetup, setShowPactSetup] = useState(false);
 
   // Clean up old pact schema + self-heal orphaned habit refs. A habit deleted
   // before the deleteHabit-prune landed leaves a dead id in pact.habits that
@@ -245,20 +253,17 @@ export default function HabitsScreen() {
       setPact(live.length === 0 ? undefined : { ...pact, habits: live, level: Math.max(1, live.length) });
     }
   }, []);
-  const [showPactDecision, setShowPactDecision] = useState(false);
-  const [pactOutcomeOverride, setPactOutcomeOverride] = useState<'won' | 'lost' | null>(null);
   const [detailHabit, setDetailHabit] = useState<Habit | null>(null);
   // Global settings sheet (rehomed from the Timeline — the surface that
   // survives the cut; holds end-of-week, weekly reflection, and backup).
   const [showSettings, setShowSettings] = useState(false);
-  // Weekly Review prompt (in-content "close the week") + its writing sheet.
+  // The weekly review page, and what was left in it unsaved.
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
-  const [weeklyReviewDraft, setWeeklyReviewDraft] = useState('');
+  const [reviewDraft, setReviewDraft] = useState<{ anchor: string; draft: ReviewDraft } | null>(null);
   // Which retired card has revealed its hidden "bring back" button (via a long
   // ~2s hold — deliberately not discoverable by accident).
   const [bringBackId, setBringBackId] = useState<string | null>(null);
   const [returnToDetail, setReturnToDetail] = useState<string | null>(null);
-  const [pactPickHabitId, setPactPickHabitId] = useState<string | null>(null);
 
   // ── Whisper system (must be declared early — used by effects below) ──
   const [whisperText, setWhisperText] = useState<string | null>(null);
@@ -273,6 +278,8 @@ export default function HabitsScreen() {
   const [storageTab, setStorageTab] = useState<'trophies' | 'active' | 'paused'>('trophies');
 
   const [habitModalVisible, setHabitModalVisible] = useState(false);
+  // A new habit: a ready-made one, or written by hand.
+  const [showTemplates, setShowTemplates] = useState(false);
   const storageSheetRef = useRef<BottomSheetModal>(null);
   // Close the storage when leaving this tab — a sheet shouldn't linger open across
   // a tab switch. useFocusEffect's cleanup runs on blur.
@@ -325,25 +332,13 @@ export default function HabitsScreen() {
   // only due during its 30h window (6pm on the end-of-week day → end of the next
   // day). Recomputed each render so it flips as the window opens/closes; the
   // submitted review saves into the Notes tab. weeklyReflections[anchor] records
-  // the close, so the prompt hides once done.
+  // the close; until the window ends it can still be opened and changed.
   const reviewWindow = getWeeklyReviewWindow(endOfWeekDay);
   // Locked by default — the end-of-week prompt only appears once WEEKLY_REVIEW
   // is unlocked (3 "how did it go?" day ratings logged in this tab).
-  const weeklyReviewDue = weeklyReviewUnlocked && reviewWindow.open && !weeklyReflections[reviewWindow.anchor];
-  const reviewBreakdown = useMemo(() => {
-    let strong = 0, ok = 0, rough = 0;
-    const [yy, mm, dd] = reviewWindow.anchor.split('-').map(Number);
-    const end = new Date(yy, (mm || 1) - 1, dd || 1);
-    for (let i = 0; i < 7; i++) {
-      const day = new Date(end); day.setDate(end.getDate() - i);
-      const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-      const r = dayLog[key];
-      if (r === 'strong') strong++;
-      else if (r === 'ok') ok++;
-      else if (r === 'rough') rough++;
-    }
-    return { strong, ok, rough };
-  }, [reviewWindow.anchor, dayLog]);
+  const reviewShown = weeklyReviewUnlocked && reviewWindow.open;
+  const closedWeek = weeklyReflections[reviewWindow.anchor];
+  const reviewCounts = useMemo(() => countRatings(reviewWindow.anchor, dayLog), [reviewWindow.anchor, dayLog]);
 
   // Notification permission verification on tab focus
   const [notifCompromised, setNotifCompromised] = useState(false);
@@ -418,10 +413,11 @@ export default function HabitsScreen() {
     setNewReminderTime(cleaned);
   }, []);
 
-  const openSheet = useCallback((habit?: Habit) => {
+  const openSheet = useCallback((habit?: Habit, { templates = false, isNew = false } = {}) => {
     Keyboard.dismiss();
+    setShowTemplates(templates);
     if (habit) {
-      setEditingId(habit.id); setNewTitle(habit.title); setNewDescription(habit.description || ''); setNewColor(habit.color); setNewIcon(habit.icon);
+      setEditingId(isNew ? null : habit.id); setNewTitle(habit.title); setNewDescription(habit.description || ''); setNewColor(habit.color); setNewIcon(habit.icon);
       setNewTargetCount(habit.targetCount.toString()); setNewUnit(habit.unit || ''); setNewTimeBlock(habit.timeBlock);
       setNewScheduleType(habit.scheduleType || 'days'); setNewFrequency(habit.frequency || []);
       setNewIntervalDays(habit.intervalDays?.toString() || '2'); setNewStartDate(habit.startDate || getFormatDateStr());
@@ -448,12 +444,33 @@ export default function HabitsScreen() {
     storageSheetRef.current?.dismiss();
   }, []);
 
+  /** What follows a habit that was just made, by hand or from a template. */
+  const welcomeHabit = useCallback(() => {
+    const store = useAppStore.getState();
+    // Monotonic unlock counter (PACT + STORAGE at >=3).
+    store.incrementTotalHabitsCreated();
+    // First-habit whisper, once ever.
+    if (store.habits.length <= 1 && !store.whispersSeen?.first_habit) {
+      markWhisperSeen('first_habit');
+      setTimeout(() => showWhisper(tr("One habit. That's how everything starts.")), 800);
+    }
+  }, [markWhisperSeen, showWhisper]);
+
+  const addTemplate = useCallback((template: HabitTemplate) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    addOrUpdateHabit(habitFromTemplate(template, `${Date.now()}_${template.id}`, getFormatDateStr(), Date.now()));
+    welcomeHabit();
+  }, [addOrUpdateHabit, welcomeHabit]);
+
   const saveHabit = useCallback(() => {
     if (!newTitle.trim()) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // Always read the current snapshot from the store — avoids stale closure bug
     const existing = editingId ? useAppStore.getState().habits.find((h: Habit) => h.id === editingId) : null;
     const newHabit: Habit = {
+      // addOrUpdateHabit replaces the whole record: whatever the editor doesn't show
+      // (completion notes, pauses, its chain, the score before an edit) stays as it was.
+      ...existing,
       id: editingId || Date.now().toString(),
       title: newTitle.trim(), color: newColor, icon: newIcon, timeBlock: newTimeBlock,
       description: newDescription.trim() || undefined,
@@ -469,16 +486,11 @@ export default function HabitsScreen() {
       restDays: existing?.restDays || [],
       skippedDays: existing?.skippedDays || [],
       createdAt: existing?.createdAt || Date.now(),
-      // addOrUpdateHabit fully replaces the record, so carry forward fields the
-      // editor doesn't manage — without this, editing a habit wiped its
-      // per-completion notes.
-      completionNotes: existing?.completionNotes,
       status: 'active',
     };
     // Forward-freeze: if the schedule or target changed on an existing habit, the live
     // score would re-grade the whole past under the new rules. Snapshot the pre-edit
-    // score as a baseline so the walk resumes from today's value forward. Unchanged
-    // schedule/target → carry any existing baseline untouched.
+    // score as a baseline so the walk resumes from today's value forward.
     if (existing) {
       const freqKey = (f?: string[]) => [...(f ?? [])].sort().join(',');
       const scheduleOrTargetChanged =
@@ -489,29 +501,17 @@ export default function HabitsScreen() {
         freqKey(existing.frequency) !== freqKey(newHabit.frequency);
       if (scheduleOrTargetChanged) {
         const today = getFormatDateStr();
-        newHabit.scoreBaseline = { date: today, value: calculateStrengthScore(existing, today) };
-      } else if (existing.scoreBaseline) {
-        newHabit.scoreBaseline = existing.scoreBaseline;
+        const { score, extra } = calculateStrength(existing, today);
+        newHabit.scoreBaseline = { date: today, value: score, extra };
       }
     }
     addOrUpdateHabit(newHabit);
-    // Monotonic unlock counter — only fresh habits tick it (PACT + STORAGE at >=3).
-    if (!editingId) useAppStore.getState().incrementTotalHabitsCreated();
+    if (!editingId) welcomeHabit();
     closeSheet();
-    // First-habit onboarding whisper — fires exactly once ever when user creates their first habit
-    if (!editingId) {
-      const allHabits = useAppStore.getState().habits;
-      const seen = useAppStore.getState().whispersSeen || {};
-      if (allHabits.length <= 1 && !seen['first_habit']) {
-        markWhisperSeen('first_habit');
-        setTimeout(() => showWhisper(tr("One habit. That's how everything starts.")), 800);
-      }
-    }
   }, [
     newTitle, newDescription, newColor, newIcon, newTimeBlock, newTargetCount, newUnit,
     newScheduleType, newFrequency, newIntervalDays, newStartDate,
-    newHasReminder, newReminderTime, editingId, addOrUpdateHabit, closeSheet,
-    markWhisperSeen, showWhisper,
+    newHasReminder, newReminderTime, editingId, addOrUpdateHabit, closeSheet, welcomeHabit,
   ]);
 
   // --- DATA PREP ---
@@ -576,8 +576,9 @@ export default function HabitsScreen() {
   const flashListData = useMemo(() => {
     const data: any[] = [];
     const strengthDay = scoreDay(selectedDateStr, todayStr);
+    const chains = chainPlaces(scheduledHabits, selectedDateStr);
     TIME_BLOCKS.forEach(block => {
-      const blockHabits = scheduledHabits.filter((h: Habit) => h.timeBlock === block.id);
+      const blockHabits = keepChains(scheduledHabits.filter((h: Habit) => h.timeBlock === block.id));
       if (blockHabits.length > 0) {
         const completed = blockHabits.filter((h: Habit) => {
           const todayCount = h.history.filter((d: string) => d === selectedDateStr).length;
@@ -587,7 +588,7 @@ export default function HabitsScreen() {
         const blockStrength = calculateGlobalStrength(blockHabits, strengthDay);
         data.push({ type: 'header', id: `header-${block.id}`, block, total: blockHabits.length, completed, blockStrength, canReorder: habitsIn(habits, block.id).length > 1 });
 
-        blockHabits.forEach((h: Habit) => {
+        blockHabits.forEach((h: Habit, i) => {
           // Pre-compute all derived values here — renderFlashListItem just reads them
           const todayCount = h.history.filter((d: string) => d === selectedDateStr).length;
           let currentStatus = 'pending';
@@ -597,7 +598,13 @@ export default function HabitsScreen() {
           const currentStreak = calculateStreak(h, todayStr);
           const strengthScore = calculateStrengthScore(h, strengthDay);
 
-          data.push({ type: 'habit', id: h.id, habit: h, todayCount, currentStatus, currentStreak, strengthScore });
+          const place = chains.get(h.id);
+          data.push({
+            type: 'habit', id: h.id, habit: h, todayCount, currentStatus, currentStreak, strengthScore,
+            chain: place && ratio(place.pos, place.total),
+            isNext: !!place?.isNext && selectedDateStr === todayStr,
+            joinsNext: !!place && blockHabits[i + 1]?.chainId === h.chainId,
+          });
         });
       }
     });
@@ -730,7 +737,7 @@ export default function HabitsScreen() {
 
   const renderFlashListItem = useCallback(({ item }: any) => {
     if (item.type === 'empty') {
-      if (item.noHabits) return <EmptyState scene="sprout" title={tr('No habits yet.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} />;
+      if (item.noHabits) return <EmptyState scene="sprout" title={tr('No habits yet.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} action={{ label: tr('Pick a ready-made one'), onPress: () => openSheet(undefined, { templates: true }) }} />;
       const emptyLines = [
         tr('Nothing scheduled. The day is an open field.'),
         tr('No habits today. Rest is part of the system.'),
@@ -772,6 +779,9 @@ export default function HabitsScreen() {
         // Strength % chip is gated by passing 0 when locked — the card
         // already hides the chip at 0, so no extra prop needed.
         strengthScore={strengthScoreUnlocked ? item.strengthScore : 0}
+        chain={item.chain}
+        isNext={item.isNext}
+        joinsNext={item.joinsNext}
         theme={theme}
         onAction={handleHabitAction}
         onOpen={handleOpenDetail}
@@ -783,7 +793,7 @@ export default function HabitsScreen() {
         notesUnlocked={completionNotesUnlocked}
       />
     );
-  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, updateHabitStatus, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked]);
+  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, updateHabitStatus, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked, openSheet]);
 
   const globalStrength = useMemo(() => {
     // The ONE grade number, shared with the chart modal and the Challenges gate so
@@ -829,146 +839,12 @@ export default function HabitsScreen() {
     for (const { habit, days } of pactQuestion) for (const day of days) tickHabit(habit.id, day, true);
   }, [pact, pactQuestion, setPact, tickHabit]);
 
-  // Check if pact just completed or expired
-  const pactDecisionShown = useRef(false);
+  // When a Pact is over the card says so and leads to the choices: nothing opens by itself.
   useFocusEffect(useCallback(() => {
-    if (!pactStatus) return;
-    if (pactQuestion) {
-      if (pactQuestionPutOff.current) return;
-      const t = setTimeout(() => setPactQuestionOpen(true), 600);
-      return () => clearTimeout(t);
-    }
-    if (pactDecisionShown.current) return;
-    if (pactStatus.allDone) {
-      pactDecisionShown.current = true;
-      setPactOutcomeOverride('won');
-      setTimeout(() => setShowPactDecision(true), 600);
-    } else if (pactStatus.isExpired) {
-      pactDecisionShown.current = true;
-      setPactOutcomeOverride('lost');
-      setTimeout(() => setShowPactDecision(true), 600);
-    }
-  }, [pactStatus, pactQuestion]));
-
-  const snapshotPact = useCallback((outcome: 'completed' | 'failed') => {
-    if (!pact || !pact.habits) return;
-    return [...(pact.history || []), {
-      level: pact.level,
-      habits: pactProgress(pact, habits, todayStr).map(({ id, title, tier, completed, required }) => ({ id, title, tier, completed, required })),
-      outcome,
-      startedAt: pact.startedAt,
-      endedAt: pactLastDay(pact, todayStr),
-    }];
-  }, [pact, habits, todayStr]);
-
-  const startPact = useCallback((habitId: string) => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const pactHabits = [{ id: habitId, tier: 1 }];
-    const deadline = pactDeadline(pactHabits, habits, todayStr);
-    setPact({ habits: pactHabits, level: 1, startedAt: todayStr, deadline, history: [] });
-    setShowPactSetup(false);
-    showWhisper(tr('Pact initiated. The deadline is real.'));
-  }, [habits, todayStr, setPact, showWhisper]);
-
-  const handlePactDecision = useCallback((choice: 'add' | 'deeper' | 'hold' | 'retry' | 'scale_back') => {
-    if (!pact) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    const history = snapshotPact(pactStatus?.allDone ? 'completed' : 'failed') || pact.history || [];
-    pactDecisionShown.current = false;
-
-    if (choice === 'add') {
-      setShowPactDecision(false);
-      setShowPactSetup(true);
-    } else if (choice === 'deeper') {
-      // Increase tier of all habits (max 3), tighter deadline
-      const newHabits = pact.habits.map(ph => ({ ...ph, tier: Math.min(3, ph.tier + 1) }));
-      const deadline = pactDeadline(newHabits, habits, todayStr);
-      setPact({ ...pact, habits: newHabits, startedAt: todayStr, deadline, history });
-      setShowPactDecision(false);
-      showWhisper(tr('Requirements escalated. Deadline tightened.'));
-    } else if (choice === 'hold') {
-      const deadline = pactDeadline(pact.habits, habits, todayStr);
-      setPact({ ...pact, startedAt: todayStr, deadline, history });
-      setShowPactDecision(false);
-      showWhisper(tr('Same directive. New window.'));
-    } else if (choice === 'retry') {
-      // The failed-pact history entry (snapshotPact + pact.history above) is
-      // the canonical record; we used to also auto-create a Notes entry here
-      // but it muddied the line between "user's private workspace" and "system
-      // event log." History stays in the Pact card.
-      const deadline = pactDeadline(pact.habits, habits, todayStr);
-      setPact({ ...pact, startedAt: todayStr, deadline, history });
-      setShowPactDecision(false);
-      pactDecisionShown.current = false;
-      showWhisper(tr('Same target. Deadline reset.'));
-    } else if (choice === 'scale_back') {
-      // Same as the retry branch above: the Pact history entry IS the record;
-      // we no longer mirror it into Notes (Notes is for the user's words, not
-      // the system's log of them).
-      if (pact.habits.length <= 1) {
-        // Check if we can just drop a tier
-        if (pact.habits[0].tier > 1) {
-          const newHabits = [{ ...pact.habits[0], tier: pact.habits[0].tier - 1 }];
-          const deadline = pactDeadline(newHabits, habits, todayStr);
-          setPact({ ...pact, habits: newHabits, startedAt: todayStr, deadline, history });
-          setShowPactDecision(false);
-          showWhisper(tr('Difficulty lowered. The system accepts this.'));
-        } else {
-          setPact(undefined);
-          setShowPactDecision(false);
-          showWhisper(tr('Pact dissolved. The record remains.'));
-        }
-      } else {
-        const newHabits = pact.habits.slice(0, -1);
-        const deadline = pactDeadline(newHabits, habits, todayStr);
-        setPact({ ...pact, habits: newHabits, level: pact.level - 1, startedAt: todayStr, deadline, history });
-        setShowPactDecision(false);
-        showWhisper(tr('Scope reduced. Focus narrowed.'));
-      }
-    }
-  }, [pact, habits, todayStr, pactStatus, setPact, snapshotPact, showWhisper]);
-
-  // Compute buffer usage: 0 = finished with lots of time left, 1 = used all the buffer
-  const computeBufferUsage = useCallback((): number => {
-    if (!pact) return 1;
-    const totalWindow = diffInDays(pact.startedAt, pact.deadline);
-    const daysUsed = diffInDays(pact.startedAt, todayStr);
-    if (totalWindow <= 0) return 1;
-    return Math.max(0, Math.min(1, daysUsed / totalWindow));
-  }, [pact, todayStr]);
-
-  const addHabitToPact = useCallback((habitId: string) => {
-    if (!pact) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const history = snapshotPact('completed') || pact.history || [];
-    // Buffer-aware: if finished with lots of time left, keep existing tiers. User proved they can handle it.
-    const bufferUsage = computeBufferUsage();
-    const strongCompletion = bufferUsage < 0.6;
-    const adjustedHabits = strongCompletion
-      ? pact.habits
-      : pact.habits.map(ph => ({ ...ph, tier: ph.tier > 1 ? ph.tier - 1 : ph.tier }));
-    const newHabits = [...adjustedHabits, { id: habitId, tier: 1 }];
-    const deadline = pactDeadline(newHabits, habits, todayStr);
-    setPact({ habits: newHabits, level: pact.level + 1, startedAt: todayStr, deadline, history });
-    setShowPactSetup(false);
-    pactDecisionShown.current = false;
-    if (strongCompletion) {
-      showWhisper(tr('Level {level}. Tiers held. You earned that.', { level: pact.level + 1 }));
-    } else {
-      showWhisper(tr('Level {level}. New directive added.', { level: pact.level + 1 }));
-    }
-  }, [pact, habits, todayStr, setPact, snapshotPact, showWhisper, computeBufferUsage]);
-
-  const adjustPactHabit = useCallback((habitId: string) => {
-    if (!pact) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const newHabits = pact.habits.map(ph =>
-      ph.id === habitId && ph.tier > 1 ? { ...ph, tier: ph.tier - 1 } : ph
-    );
-    const deadline = pactDeadline(newHabits, habits, todayStr);
-    setPact({ ...pact, habits: newHabits, deadline });
-    showWhisper(tr('Recalibrated. No shame in knowing your limits.'));
-  }, [pact, habits, todayStr, setPact, showWhisper]);
+    if (!pactQuestion || pactQuestionPutOff.current) return;
+    const t = setTimeout(() => setPactQuestionOpen(true), 600);
+    return () => clearTimeout(t);
+  }, [pactQuestion]));
 
 
   // ── The day strip ── from a month back to a year ahead (components/habits/DateStrip.tsx).
@@ -1111,21 +987,22 @@ export default function HabitsScreen() {
 
                     {/* WEEKLY REVIEW — "close the week", in-content during its 30h
                         window (6pm end-of-week day → end of next day). Tapping
-                        opens the writing sheet; the saved review lands in Notes.
-                        (Replaced the old "This Week" progress bar.) */}
-                    {weeklyReviewDue && (
+                        opens the review page; the saved review lands in Notes. */}
+                    {reviewShown && (
                       <TouchableOpacity
-                        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setWeeklyReviewDraft(weeklyReflections[reviewWindow.anchor]?.text ?? ''); setWeeklyReviewOpen(true); }}
+                        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setWeeklyReviewOpen(true); }}
                         activeOpacity={0.85}
-                        style={{ marginBottom: 16, borderRadius: 16, padding: 16, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.freeze + '55' }}
+                        accessibilityRole="button"
+                        style={{ marginBottom: 16, borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: closedWeek ? theme.border : hexToRgba(theme.freeze, 0.35) }}
                       >
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: -0.2 }}>{tr('Close the week')}</Text>
-                          <Feather name="feather" size={16} color={theme.freeze} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: -0.2 }}>{closedWeek ? tr('This week is closed') : tr('Close the week')}</Text>
+                          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', lineHeight: 18, marginTop: 3 }}>
+                            {closedWeek ? tr('It is in your Notes. Tap to change it.')
+                              : reviewCounts.strong + reviewCounts.ok + reviewCounts.rough ? tr('{strong} Strong · {ok} Steady · {rough} Off', reviewCounts) : tr('How was this week?')}
+                          </Text>
                         </View>
-                        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', lineHeight: 17 }}>
-                          {tr('{strong} Strong · {ok} Steady · {rough} Off. A few sentences — it saves to your Notes.', { strong: reviewBreakdown.strong, ok: reviewBreakdown.ok, rough: reviewBreakdown.rough })}
-                        </Text>
+                        {closedWeek?.stickers?.length ? <StickerRow ids={closedWeek.stickers.slice(0, 3)} size={38} /> : <Feather name={closedWeek ? 'check' : 'feather'} size={16} color={closedWeek ? theme.textSub : theme.freeze} />}
                       </TouchableOpacity>
                     )}
 
@@ -1141,44 +1018,17 @@ export default function HabitsScreen() {
                       onComposerMoved={followComposer}
                     />
 
-                    {pactStatus ? (
-                      <View style={{ marginBottom: 16, borderRadius: 16, backgroundColor: theme.surface, borderWidth: 1, borderColor: pactStatus.allDone ? theme.success + '40' : pactStatus.isExpired ? theme.danger + '40' : theme.border, overflow: 'hidden' }}>
-                        <TouchableOpacity onPress={() => { if (pactQuestion) { setPactQuestionOpen(true); return; } pactDecisionShown.current = false; setPactOutcomeOverride(pactStatus.allDone ? 'won' : pactStatus.isExpired ? 'lost' : null); setShowPactDecision(true); }} activeOpacity={0.8} style={{ padding: 16 }}>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                              <Text style={{ fontSize: 11, fontWeight: '900', color: theme.textSub, letterSpacing: 1.5, textTransform: 'uppercase' }}>{tr('The Pact')}</Text>
-                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{tr('Lv.{level}', { level: pactStatus.level })}</Text></View>
-                            </View>
-                            <Text style={{ fontSize: 11, fontWeight: '800', color: pactStatus.isExpired ? theme.danger : pactStatus.daysLeft <= 1 ? theme.freeze : theme.textSub }}>
-                              {pactStatus.allDone ? tr('COMPLETE') : pactStatus.isExpired ? tr('EXPIRED') : tr('{daysLeft}d left', { daysLeft: pactStatus.daysLeft })}
-                            </Text>
-                          </View>
-                          {pactStatus.habitProgress.map(hp => {
-                            const tierLabel = hp.tier === 1 ? '' : hp.tier === 2 ? ' ••' : ' •••';
-                            const done = hp.completed >= hp.required;
-                            return (
-                              <View key={hp.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                                <Feather name={hp.icon as any} size={14} color={hp.color} />
-                                <Text style={{ flex: 1, color: done ? theme.textSub : theme.textMain, fontSize: 13, fontWeight: '700', textDecorationLine: done ? 'line-through' : 'none' }} numberOfLines={1}>{hp.title}<Text style={{ color: theme.textSub, fontSize: 10 }}>{tierLabel}</Text></Text>
-                                {hp.tier > 1 && !pactStatus.allDone && !pactStatus.isExpired && (
-                                  <TouchableOpacity onPress={() => adjustPactHabit(hp.id)} hitSlop={10} style={{ padding: 4 }}>
-                                    <Feather name="minus-circle" size={14} color={theme.textSub} style={{ opacity: 0.4 }} />
-                                  </TouchableOpacity>
-                                )}
-                                <Text style={{ fontSize: 12, fontWeight: '900', color: done ? theme.success : theme.textSub }}>{ratio(hp.completed, hp.required)}</Text>
-                              </View>
-                            );
-                          })}
-                        </TouchableOpacity>
-                      </View>
-                    ) : (pactUnlocked && habits.some(h => h.status === 'active')) ? (
-                      // Pact entry gated on PACT (3 habits). Absent until then.
-                      <Animated.View entering={FadeIn.duration(300)}>
-                        <TouchableOpacity onPress={() => setShowPactSetup(true)} style={{ marginBottom: 16, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed', alignItems: 'center' }}>
-                          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Start The Pact — build habits one at a time')}</Text>
-                        </TouchableOpacity>
-                      </Animated.View>
-                    ) : null}
+                    {/* Without a Pact its entry waits for PACT (3 habits). */}
+                    {(pactStatus || (pactUnlocked && habits.some(h => h.status === 'active'))) && (
+                      <PactCard
+                        status={pactStatus}
+                        theme={theme}
+                        onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          if (pactQuestion) setPactQuestionOpen(true); else setPactOpen(true);
+                        }}
+                      />
+                    )}
                   </>
                 }
                 ListFooterComponent={
@@ -1201,10 +1051,18 @@ export default function HabitsScreen() {
               title={tr('Change order')}
               items={habitsIn(habits, reorderBlock).map(h => ({ id: h.id, label: h.title, icon: h.icon, color: h.color }))}
               theme={theme}
-              onReorder={reorderHabits}
+              actions={[{ icon: 'link', label: tr('Link habits'), onPress: () => { setReorderBlock(null); setLinkingHabits(true); } }]}
+              onReorder={(ids, moved) => {
+                // A chain moves as one.
+                const settled = keepChains(ids.flatMap(id => habits.find(h => h.id === id) ?? []), moved).map(h => h.id);
+                reorderHabits(settled);
+                return settled;
+              }}
               onClose={() => setReorderBlock(null)}
             />
           )}
+
+          {linkingHabits && <HabitChainSheet theme={theme} onClose={() => setLinkingHabits(false)} />}
 
           {jumpOpen && (
             <JumpToDay selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={() => setJumpOpen(false)} />
@@ -1218,85 +1076,24 @@ export default function HabitsScreen() {
             insetsBottom={insets.bottom}
           />
 
-          {/* ── WEEKLY REVIEW SHEET ── the "close the week" writing surface,
-              opened from the in-content prompt above. The breakdown is the
-              ratings the user already gave; the text is optional. On save it's
-              written into the Notes tab AND recorded so the prompt hides. */}
-          <Modal visible={weeklyReviewOpen} transparent animationType="slide" onRequestClose={() => setWeeklyReviewOpen(false)}>
-            <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-              <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={() => setWeeklyReviewOpen(false)} />
-              <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 12) + 16, paddingHorizontal: 24 }}>
-                <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-                <Text style={{ color: theme.textMain, fontSize: 24, fontWeight: '900', letterSpacing: -0.6, marginBottom: 6 }}>{tr('Close the week.')}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginBottom: 18 }}>
-                  {tr('{strong} Strong, {ok} Steady, {rough} Off. How do you think the week was?', { strong: reviewBreakdown.strong, ok: reviewBreakdown.ok, rough: reviewBreakdown.rough })}
-                </Text>
-                <TextInput
-                  value={weeklyReviewDraft}
-                  onChangeText={setWeeklyReviewDraft}
-                  placeholder={tr("A few sentences. What landed, what didn't.")}
-                  placeholderTextColor={theme.textSub}
-                  multiline
-                  autoFocus
-                  style={[{
-                    backgroundColor: theme.bg, color: theme.textMain, padding: 14, borderRadius: 12,
-                    minHeight: 120, fontSize: 15, fontWeight: '500', lineHeight: 21,
-                    textAlignVertical: 'top', marginBottom: 12, borderWidth: 1, borderColor: theme.border,
-                  }, persianSafeInputStyle, rtlInputStyle(weeklyReviewDraft)]}
-                />
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <TouchableOpacity onPress={() => setWeeklyReviewOpen(false)} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-                    <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Later')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => {
-                      const text = weeklyReviewDraft.trim();
-                      const anchor = reviewWindow.anchor;
-                      // Save the review into the Notes tab as a regular note.
-                      const note: Note = {
-                        id: `wr_${anchor}`,
-                        title: tr('Weekly review — week ending {date}', { date: num(anchor) }),
-                        // Tag every auto-saved review with a shared group so they
-                        // surface a chip on the card and cluster under one filter
-                        // ("Weekly Review") in the Notes tab.
-                        group: 'weekly review',
-                        content: tr('{strong} Strong · {ok} Steady · {rough} Off\n\n{text}', { strong: reviewBreakdown.strong, ok: reviewBreakdown.ok, rough: reviewBreakdown.rough, text }),
-                        color: '#82AAFF',
-                        createdAt: Date.now(),
-                        isPinned: false,
-                        isLocked: false,
-                        order: -Date.now(),
-                        status: 'active',
-                      };
-                      addOrUpdateNote(note);
-                      incrementTotalNotesCreated();
-                      // Record the close so the prompt hides + survives reloads.
-                      addWeeklyReflection({ id: anchor, weekKey: anchor, endedOn: anchor, text, createdAt: Date.now() });
-                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                      setWeeklyReviewDraft('');
-                      setWeeklyReviewOpen(false);
-                    }}
-                    style={{ flex: 2, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, alignItems: 'center' }}
-                  >
-                    <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Save to Notes')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </KeyboardAvoidingView>
-          </Modal>
+          {weeklyReviewOpen && (
+            <WeeklyReview
+              anchor={reviewWindow.anchor}
+              draft={reviewDraft?.anchor === reviewWindow.anchor ? reviewDraft.draft : null}
+              isDark={theme.isDark}
+              onClose={(draft) => { setReviewDraft(draft && { anchor: reviewWindow.anchor, draft }); setWeeklyReviewOpen(false); }}
+            />
+          )}
 
           {/* DELETE MODAL */}
           {deleteConfirmId && (() => {
-            const isDissolve = deleteConfirmId === '__PACT_DISSOLVE__';
             // Deleting a habit that's part of the active Pact: warn, and state the
             // consequence. deleteHabit (store) prunes the Pact down one level — or
             // dissolves it if this was the last habit — so no dead id is left.
-            const inPact = !isDissolve && !!pact?.habits?.some(ph => ph.id === deleteConfirmId);
+            const inPact = !!pact?.habits?.some(ph => ph.id === deleteConfirmId);
             const lastInPact = inPact && pact!.habits.length === 1;
-            const title = isDissolve ? tr('Dissolve The Pact') : inPact ? tr('Delete a Pact habit?') : tr('Obliterate Habit');
-            const message = isDissolve
-              ? tr('This will end The Pact and erase all progress. Your habits stay, but the commitment is gone.')
-              : lastInPact
+            const title = inPact ? tr('Delete a Pact habit?') : tr('Obliterate Habit');
+            const message = lastInPact
                 ? tr('This is the only habit in your Level {level} Pact — deleting it dissolves the Pact. The habit and its history are erased.', { level: pact!.level })
                 : inPact
                   ? tr('This habit is part of your Level {level} Pact. Deleting it drops the Pact to Level {level2} (the other habits carry on). The habit and its history are erased.', { level: pact!.level, level2: pact!.level - 1 })
@@ -1306,15 +1103,10 @@ export default function HabitsScreen() {
                 visible={!!deleteConfirmId}
                 title={title}
                 message={message}
-                destructiveLabel={isDissolve ? tr('Dissolve') : tr('Purge')} theme={theme}
+                destructiveLabel={tr('Purge')} theme={theme}
                 onCancel={() => setDeleteConfirmId(null)}
                 onConfirm={() => {
-                  if (isDissolve) {
-                    setPact(undefined); pactDecisionShown.current = false;
-                    showWhisper(tr('Pact dissolved. The record remains.'));
-                  } else {
-                    deleteHabit(deleteConfirmId); closeSheet();
-                  }
+                  deleteHabit(deleteConfirmId); closeSheet();
                   setDeleteConfirmId(null);
                 }}
               />
@@ -1547,17 +1339,32 @@ export default function HabitsScreen() {
             <View style={{ flex: 1, backgroundColor: theme.surface }}>
               <SafeAreaView style={{ flex: 1 }} edges={['top']}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: theme.bg }}>
-                  <Pressable hitSlop={15} onPress={closeSheet}>
+                  {/* With ready-made ones there is nothing to cancel, only Done: the space stays. */}
+                  <Pressable hitSlop={15} onPress={closeSheet} disabled={!editingId && showTemplates} style={{ opacity: !editingId && showTemplates ? 0 : 1 }}>
                     <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Cancel')}</Text>
                   </Pressable>
                   <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingId ? tr('EDIT HABIT') : tr('NEW HABIT')}</Text>
-                  <Pressable onPress={saveHabit} style={{ backgroundColor: theme.textMain, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100 }}>
-                    <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{tr('Commit')}</Text>
+                  {/* Ready-made ones are saved by their own +. */}
+                  <Pressable onPress={!editingId && showTemplates ? closeSheet : saveHabit} style={{ backgroundColor: theme.textMain, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100 }}>
+                    <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{!editingId && showTemplates ? tr('Done') : tr('Commit')}</Text>
                   </Pressable>
                 </View>
             <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 16, paddingBottom: 60, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
               
+              {!editingId && (
+                <View style={{ flexDirection: 'row', backgroundColor: theme.bg, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 20 }}>
+                  {[false, true].map(ready => (
+                    <Pressable key={String(ready)} onPress={() => { Haptics.selectionAsync(); Keyboard.dismiss(); setShowTemplates(ready); }} accessibilityRole="tab" accessibilityState={{ selected: showTemplates === ready }} style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8, backgroundColor: showTemplates === ready ? theme.surface : 'transparent' }}>
+                      <Text style={{ color: showTemplates === ready ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 13 }}>{ready ? tr('Ready-made') : tr('Your own')}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
+              {!editingId && showTemplates ? (
+                <HabitTemplates habits={habits} theme={theme} onAdd={addTemplate} onEdit={t => openSheet(habitFromTemplate(t, '', getFormatDateStr(), Date.now()), { isNew: true })} />
+              ) : (<>
               <TextInput style={[{ fontSize: 28, fontWeight: '900', marginBottom: 12, color: theme.textMain }, persianSafeInputStyle]} placeholder={tr("What's the habit?")} placeholderTextColor={theme.textSub} value={newTitle} onChangeText={setNewTitle} />
 
               <TextInput style={[{ fontSize: 15, fontWeight: '500', lineHeight: 22, marginBottom: 24, color: theme.textSub }, persianSafeInputStyle]} placeholder={tr('Why it matters (optional)')} placeholderTextColor={theme.textSub} value={newDescription} onChangeText={setNewDescription} multiline maxLength={200} />
@@ -1706,6 +1513,7 @@ export default function HabitsScreen() {
                 );
               })()}
 
+              </>)}
               </ScrollView>
             </KeyboardAvoidingView>
               </SafeAreaView>
@@ -1716,7 +1524,7 @@ export default function HabitsScreen() {
           {/* ── HABIT DETAIL VIEW — positioned overlay so BottomSheet edit can stack above it ── */}
           {detailHabit && (() => {
               const dh = useAppStore.getState().habits.find(h => h.id === detailHabit.id) || detailHabit;
-              const dhStrength = calculateStrengthScore(dh, getFormatDateStr());
+              const { score: dhStrength, extra: dhExtra } = calculateStrength(dh, getFormatDateStr());
               const dhStreak = calculateStreak(dh, getFormatDateStr());
               const dhCreated = new Date(dh.createdAt);
               const dhDaysActive = diffInDays(getFormatDateStr(dhCreated), getFormatDateStr());
@@ -1788,6 +1596,18 @@ export default function HabitsScreen() {
                         </View>
                       </View>
 
+                      {/* A full score has nowhere to go: say what doing it still brings. */}
+                      {strengthScoreUnlocked && dhStrength === 100 && dh.status === 'active' && (
+                        <View style={{ marginTop: -12, marginBottom: 24 }}>
+                          <View style={{ height: 4, borderRadius: 2, backgroundColor: theme.border, overflow: 'hidden', marginBottom: 8 }}>
+                            <View style={{ width: `${(dhExtra / MAX_EXTRA) * 100}%`, height: '100%', backgroundColor: dh.color }} />
+                          </View>
+                          <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19 }}>
+                            {dhExtra >= MAX_EXTRA ? tr('It counts twice in your total. Going on keeps it there.') : tr('At 100, every completion makes this habit count for more in your total, up to twice.')}
+                          </Text>
+                        </View>
+                      )}
+
                       {/* 30-day strip — larger version */}
                       <View style={{ marginBottom: 24 }}>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: theme.textSub, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>{tr('Last 30 days')}</Text>
@@ -1814,10 +1634,12 @@ export default function HabitsScreen() {
                       <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: theme.border, marginBottom: 24 }}>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: theme.textSub, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>{tr('Schedule')}</Text>
                         <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '600' }}>
-                          {dh.scheduleType === 'interval' ? tr('Every {intervalDays} days', { intervalDays: dh.intervalDays }) : dh.frequency.length === 0 || dh.frequency.length === 7 ? tr('Every day') : dh.frequency.map(d => WEEKDAYS_SHORT[JS_DAYS.indexOf(d)] ?? d).join(LIST_SEPARATOR)}
+                          {scheduleText(dh, dh.scheduleType === 'interval')}
                         </Text>
                         {dh.hasReminder && <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>{tr('Reminder at {reminderTime}', { reminderTime: num(dh.reminderTime) })}</Text>}
                       </View>
+
+                      <ChainSection habit={dh} theme={theme} />
 
                       {/* Linked challenges — cross-tab reference */}
                       {linkedChallenges.length > 0 && (
@@ -1900,79 +1722,7 @@ export default function HabitsScreen() {
               );
             })()}
 
-          {/* ── RETIRED (trophies) SCREEN ── kept retired habits; their frozen
-              strength can still lift the grade. */}
-          {/* ── PACT SETUP MODAL (pick a habit) ── */}
-          <Modal visible={showPactSetup} transparent animationType="fade" onRequestClose={() => setShowPactSetup(false)}>
-            <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' }} onPress={() => setShowPactSetup(false)}>
-              <Pressable onPress={() => {}} style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 50, maxHeight: '70%' }}>
-                <Text style={{ fontSize: 22, fontWeight: '900', color: theme.textMain, marginBottom: 4 }}>{pact ? tr('Add to The Pact') : tr('Start The Pact')}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSub, marginBottom: 20 }}>{pact ? tr('Pick another habit to commit to.') : tr('Pick one habit. Prove you can sustain it.')}</Text>
-                <GHScrollView showsVerticalScrollIndicator={false}>
-                  {habits.filter(h => h.status === 'active' && !(pact?.habits || []).some(ph => ph.id === h.id)).map(h => (
-                    <TouchableOpacity key={h.id} onPress={() => pact ? addHabitToPact(h.id) : startPact(h.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-                      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: hexToRgba(h.color, 0.15), justifyContent: 'center', alignItems: 'center' }}>
-                        <Feather name={h.icon} size={16} color={h.color} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: theme.textMain, fontSize: 15, fontWeight: '700' }}>{h.title}</Text>
-                        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{num(h.targetCount)} {h.unit} • {tr(h.timeBlock)}</Text>
-                      </View>
-                      <Feather name={dirIcon('chevron-right')} size={18} color={theme.textSub} />
-                    </TouchableOpacity>
-                  ))}
-                </GHScrollView>
-              </Pressable>
-            </Pressable>
-          </Modal>
-
-          {/* ── PACT HISTORY MODAL ── */}
-          <Modal visible={showPactHistory} transparent animationType="fade" onRequestClose={() => setShowPactHistory(false)}>
-            <Pressable onPress={() => setShowPactHistory(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' }}>
-              <Pressable onPress={() => {}} style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, maxHeight: '80%' }}>
-                <View style={{ paddingHorizontal: 28, paddingTop: 24, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <View>
-                    <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Pact History')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>{tr((pact?.history?.length || 0) === 1 ? '{count} past level' : '{count} past levels', { count: pact?.history?.length || 0 })}</Text>
-                  </View>
-                  <TouchableOpacity onPress={() => setShowPactHistory(false)} hitSlop={15}>
-                    <Feather name="x" size={22} color={theme.textSub} />
-                  </TouchableOpacity>
-                </View>
-                <GHScrollView contentContainerStyle={{ paddingHorizontal: 28, paddingBottom: 40, gap: 12 }}>
-                  {(!pact?.history || pact.history.length === 0) && (
-                    <EmptyState compact scene="steps" title={tr('No past levels yet.')} body={tr('When a Pact ends, how it went is written here.')} theme={theme} />
-                  )}
-                  {pact?.history?.slice().reverse().map((snap, idx) => {
-                    const duration = diffInDays(snap.startedAt, snap.endedAt);
-                    const outcomeColor = snap.outcome === 'completed' ? theme.success : theme.danger;
-                    return (
-                      <View key={`${snap.level}-${snap.endedAt}-${idx}`} style={{ backgroundColor: theme.bg, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: theme.border, borderLeftWidth: 3, borderLeftColor: outcomeColor }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: -0.3 }}>{tr('Level {level}', { level: snap.level })}</Text>
-                            <Text style={{ color: outcomeColor, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase' }}>{tr(snap.outcome)}</Text>
-                          </View>
-                          <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700' }}>{tr('{duration}d · {endedAt}', { duration, endedAt: num(snap.endedAt) })}</Text>
-                        </View>
-                        {snap.habits.map((h, i) => {
-                          const done = h.completed >= h.required;
-                          const tierLabel = h.tier === 1 ? '' : h.tier === 2 ? ' ••' : ' •••';
-                          return (
-                            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3 }}>
-                              <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: done ? theme.success : theme.danger }} />
-                              <Text style={{ flex: 1, color: theme.textMain, fontSize: 12, fontWeight: '600' }} numberOfLines={1}>{h.title}<Text style={{ color: theme.textSub, fontSize: 10 }}>{tierLabel}</Text></Text>
-                              <Text style={{ color: done ? theme.success : theme.textSub, fontSize: 11, fontWeight: '800' }}>{ratio(h.completed, h.required)}</Text>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    );
-                  })}
-                </GHScrollView>
-              </Pressable>
-            </Pressable>
-          </Modal>
+          {pactOpen && <PactSheet theme={theme} today={todayStr} onWhisper={showWhisper} onClose={() => setPactOpen(false)} />}
 
           {pactQuestion && (
             <DeadlineCheck
@@ -1991,131 +1741,6 @@ export default function HabitsScreen() {
               onLater={() => { pactQuestionPutOff.current = true; setPactQuestionOpen(false); }}
             />
           )}
-
-          {/* ── PACT DECISION MODAL ── */}
-          <Modal visible={showPactDecision} transparent animationType="fade" onRequestClose={() => { setShowPactDecision(false); setPactOutcomeOverride(null); }}>
-            {(() => {
-              // Determine outcome: override (from dev) or real data
-              const isActive = pactOutcomeOverride === null && !pactStatus?.allDone && !pactStatus?.isExpired;
-              const won = !isActive && (pactOutcomeOverride === 'won' ? true : pactOutcomeOverride === 'lost' ? false : !!pactStatus?.allDone);
-
-              // Smart feedback — only surface when performance is notable
-              let feedback: string | null = null;
-              if (won && pact && pactStatus) {
-                const bufferUsage = computeBufferUsage();
-                if (bufferUsage < 0.4) {
-                  feedback = tr('Finished well ahead of schedule. Going deeper is on the table.');
-                } else if (bufferUsage < 0.65 && pact.habits.length < 4) {
-                  feedback = tr('Room was managed well. Adding another directive is reasonable.');
-                }
-              } else if (!won && !isActive && pact && pactStatus) {
-                // Count shortfall — how much did they miss by?
-                const totalRequired = pactStatus.habitProgress.reduce((sum, hp) => sum + hp.required, 0);
-                const totalCompleted = pactStatus.habitProgress.reduce((sum, hp) => sum + Math.min(hp.completed, hp.required), 0);
-                const shortfallRatio = totalRequired > 0 ? 1 - (totalCompleted / totalRequired) : 1;
-                if (shortfallRatio < 0.2) {
-                  feedback = tr('Close. Same target is worth another attempt.');
-                } else if (shortfallRatio > 0.5 && (pact.habits.length > 1 || pact.habits[0]?.tier > 1)) {
-                  feedback = tr('The gap was significant. Scaling back is the wise call.');
-                }
-              }
-              return (
-                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 24 }}>
-                  <View style={{ backgroundColor: theme.surface, borderRadius: 24, padding: 28, borderWidth: 1, borderColor: isActive ? theme.border : won ? theme.success + '30' : theme.danger + '30' }}>
-                    <Text style={{ fontSize: 24, fontWeight: '900', color: theme.textMain, marginBottom: 8, letterSpacing: -0.5 }}>
-                      {isActive ? tr('The Pact') : won ? tr('Pact Kept.') : tr('Pact Expired.')}
-                    </Text>
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: theme.textSub, lineHeight: 22, marginBottom: feedback ? 4 : 8 }}>
-                      {isActive ? tr('Level {level}. {daysLeft}d remaining.', { level: pactStatus?.level, daysLeft: pactStatus?.daysLeft }) : won ? tr("You delivered. What's next?") : tr("The deadline passed. That's data, not failure.")}
-                    </Text>
-                    {feedback && (
-                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 12, paddingTop: 8, paddingBottom: 4 }}>
-                        <View style={{ width: 3, alignSelf: 'stretch', backgroundColor: won ? theme.success : theme.danger, borderRadius: 2, opacity: 0.5 }} />
-                        <Text style={{ flex: 1, fontSize: 12, fontWeight: '600', color: theme.textMain, fontStyle: 'italic', lineHeight: 18, paddingLeft: 8 }}>{feedback}</Text>
-                      </View>
-                    )}
-
-                    {/* Progress summary */}
-                    {pactStatus && (
-                      <View style={{ marginBottom: 20, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, backgroundColor: theme.bg }}>
-                        {pactStatus.habitProgress.map(hp => (
-                          <View key={hp.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: hp.color }} />
-                            <Text style={{ flex: 1, color: theme.textSub, fontSize: 12, fontWeight: '600' }} numberOfLines={1}>{hp.title}</Text>
-                            <Text style={{ fontSize: 12, fontWeight: '800', color: hp.completed >= hp.required ? theme.success : theme.danger }}>{ratio(hp.completed, hp.required)}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    )}
-
-                    <View style={{ gap: 10 }}>
-                      {/* ── WIN OPTIONS ── */}
-                      {!isActive && won && (
-                        <>
-                          <TouchableOpacity onPress={() => { setPactOutcomeOverride(null); handlePactDecision('add'); }} style={{ paddingVertical: 14, borderRadius: 14, backgroundColor: theme.textMain, alignItems: 'center' }}>
-                            <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 15 }}>{tr('+1 Habit')}</Text>
-                            <Text style={{ color: theme.bg, fontWeight: '600', fontSize: 11, opacity: 0.6, marginTop: 2 }}>{tr('Existing load eases to make room')}</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity onPress={() => { setPactOutcomeOverride(null); handlePactDecision('deeper'); }} style={{ paddingVertical: 14, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-                            <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Go Deeper')}</Text>
-                            <Text style={{ color: theme.textSub, fontWeight: '600', fontSize: 11, marginTop: 2 }}>{tr('Tighter deadline, higher requirements')}</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity onPress={() => { setPactOutcomeOverride(null); handlePactDecision('hold'); }} style={{ paddingVertical: 14, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-                            <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Hold')}</Text>
-                            <Text style={{ color: theme.textSub, fontWeight: '600', fontSize: 11, marginTop: 2 }}>{tr('Same commitment, fresh deadline')}</Text>
-                          </TouchableOpacity>
-                        </>
-                      )}
-                      {/* ── LOSS OPTIONS ── */}
-                      {!isActive && !won && (
-                        <>
-                          <TouchableOpacity onPress={() => { setPactOutcomeOverride(null); handlePactDecision('retry'); }} style={{ paddingVertical: 14, borderRadius: 14, backgroundColor: theme.textMain, alignItems: 'center' }}>
-                            <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 15 }}>{tr('Try Again')}</Text>
-                            <Text style={{ color: theme.bg, fontWeight: '600', fontSize: 11, opacity: 0.6, marginTop: 2 }}>{tr('Same level, fresh deadline')}</Text>
-                          </TouchableOpacity>
-                          {pact && (pact.habits.length > 1 || (pact.habits[0]?.tier || 1) > 1) && (
-                            <TouchableOpacity onPress={() => { setPactOutcomeOverride(null); handlePactDecision('scale_back'); }} style={{ paddingVertical: 14, borderRadius: 14, backgroundColor: hexToRgba(theme.danger, 0.1), alignItems: 'center' }}>
-                              <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 15 }}>{tr('Scale Back')}</Text>
-                              <Text style={{ color: theme.textSub, fontWeight: '600', fontSize: 11, marginTop: 2 }}>{pact.habits.length > 1 ? tr('Drop the last habit') : tr('Lower difficulty')}</Text>
-                            </TouchableOpacity>
-                          )}
-                        </>
-                      )}
-                      {/* Close — primary when active, secondary otherwise */}
-                      {isActive ? (
-                        <TouchableOpacity onPress={() => { setShowPactDecision(false); setPactOutcomeOverride(null); }} style={{ paddingVertical: 14, borderRadius: 14, backgroundColor: theme.textMain, alignItems: 'center' }}>
-                          <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 15 }}>{tr('Close')}</Text>
-                        </TouchableOpacity>
-                      ) : (
-                        <TouchableOpacity onPress={() => { setShowPactDecision(false); setPactOutcomeOverride(null); }} style={{ paddingVertical: 10, alignItems: 'center' }}>
-                          <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Later')}</Text>
-                        </TouchableOpacity>
-                      )}
-                      {/* Secondary action: history (auto-note toggle removed
-                          when auto-notes themselves were retired). */}
-                      {pact && pact.history && pact.history.length > 0 ? (
-                        <View style={{ marginTop: 8, paddingTop: 14, borderTopWidth: 1, borderTopColor: theme.border }}>
-                          <TouchableOpacity onPress={() => { setShowPactDecision(false); setPactOutcomeOverride(null); setTimeout(() => setShowPactHistory(true), 250); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Feather name="clock" size={12} color={theme.textSub} />
-                            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('History ({count})', { count: pact.history.length })}</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ) : null}
-                      <TouchableOpacity onPress={() => {
-                        setShowPactDecision(false);
-                        setPactOutcomeOverride(null);
-                        setTimeout(() => {
-                          setDeleteConfirmId('__PACT_DISSOLVE__');
-                        }, 300);
-                      }} style={{ paddingVertical: 12, alignItems: 'center' }}>
-                        <Text style={{ color: theme.textSub, fontWeight: '700', fontSize: 13 }}>{tr('Dissolve The Pact')}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                </View>
-              );
-            })()}
-          </Modal>
 
           {/* ── WHISPER TOAST — V4 Bare Sentence with glass panel ── */}
           {whisperText && (

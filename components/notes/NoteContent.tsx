@@ -1,5 +1,6 @@
 /** A whole note to read: the text with its photos, memos and videos in place, the rest below. */
 import React from 'react';
+import { ReviewHeader } from '../habits/ReviewHeader';
 import { mediaAt, unplacedMedia, type MediaHolder } from '../../lib/noteMedia';
 import { MarkdownContent } from './MarkdownContent';
 import { PhotoBlock, VoiceBlock, type PlayerState } from './MediaBlock';
@@ -9,7 +10,7 @@ import type { Theme } from './shared';
 import { VideoBlock } from './VideoBlock';
 
 export function NoteContent({ note, accent, theme, player, onOpenPhotos, onToggleCheckbox }: {
-  note: MediaHolder & { content: string };
+  note: MediaHolder & { id?: string; content: string };
   accent: string;
   theme: Theme;
   player: PlayerState;
@@ -20,6 +21,7 @@ export function NoteContent({ note, accent, theme, player, onOpenPhotos, onToggl
   const openPhoto = (uri: string) => onOpenPhotos({ uris, index: uris.indexOf(uri) });
   return (
     <>
+      {note.id?.startsWith('wr_') ? <ReviewHeader noteId={note.id} /> : null}
       <MarkdownContent
         text={note.content} accent={accent} color={theme.focusText} theme={theme} onToggleCheckbox={onToggleCheckbox}
         renderMediaLine={(line) => {

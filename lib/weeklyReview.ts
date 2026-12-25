@@ -10,6 +10,10 @@
  * end-of-week DATE) so a reflection logged here lines up with prior entries.
  */
 
+import type { DayRating, WeeklyReflection } from '../store/useAppStore';
+import { addDays } from './days';
+import { DOT, LIST_SEPARATOR, ratio, tr } from './i18n';
+
 export type EndOfWeekDay = 'friday' | 'sunday';
 
 export type WeeklyReviewWindow = {
@@ -46,3 +50,73 @@ export function getWeeklyReviewWindow(endOfWeekDay: EndOfWeekDay, now: Date = ne
   const t = now.getTime();
   return { open: t >= opensAt && t < closesAt, anchor: fmt(anchorDate), opensAt, closesAt };
 }
+
+// ─── What a review holds ───
+// Ids are stored, the text is only shown: an id must never change its meaning.
+
+export type ReviewOption = { id: string; label: string };
+
+export const FEELINGS: ReviewOption[] = [
+  { id: 'proud', label: tr('week|Proud') },
+  { id: 'grateful', label: tr('week|Grateful') },
+  { id: 'hopeful', label: tr('week|Hopeful') },
+  { id: 'focused', label: tr('week|Focused') },
+  { id: 'tired', label: tr('week|Tired') },
+  { id: 'stressed', label: tr('week|Stressed') },
+  { id: 'lonely', label: tr('week|Lonely') },
+  { id: 'stuck', label: tr('week|Stuck') },
+];
+export const TOPICS: ReviewOption[] = [
+  { id: 'work', label: tr('week|Work') },
+  { id: 'study', label: tr('week|Study') },
+  { id: 'family', label: tr('week|Family') },
+  { id: 'friends', label: tr('week|Friends') },
+  { id: 'health', label: tr('week|Health') },
+  { id: 'rest', label: tr('week|Rest') },
+  { id: 'money', label: tr('week|Money') },
+  { id: 'myself', label: tr('week|Myself') },
+];
+export const RATINGS: ReviewOption[] = [
+  { id: 'energy', label: tr('week|Energy') },
+  { id: 'peace', label: tr('week|Peace of mind') },
+  { id: 'people', label: tr('week|Time with people') },
+];
+export const MAX_RATING = 5;
+/** More than these on one page and none of them says anything. */
+export const MAX_STICKERS = 5;
+
+/** The seven days a review closes, oldest first. */
+export const reviewDays = (anchor: string) => Array.from({ length: 7 }, (_, i) => addDays(anchor, i - 6));
+
+export function countRatings(anchor: string, dayLog: Record<string, DayRating>) {
+  const counts = { strong: 0, ok: 0, rough: 0 };
+  for (const day of reviewDays(anchor)) if (dayLog[day] in counts) counts[dayLog[day]]++;
+  return counts;
+}
+
+export type ReviewDraft = Required<Pick<WeeklyReflection, 'text' | 'ratings' | 'labels' | 'stickers'>> & { mood: string | null };
+
+export const draftOf = (r?: WeeklyReflection): ReviewDraft =>
+  ({ text: r?.text ?? '', mood: r?.mood ?? null, ratings: r?.ratings ?? {}, labels: r?.labels ?? [], stickers: r?.stickers ?? [] });
+
+/**
+ * The review as a note: what was written, then all the rest in words, so an export has it too. The
+ * stickers are drawn above it (components/habits/ReviewHeader).
+ */
+export function reviewText(draft: ReviewDraft, anchor: string, dayLog: Record<string, DayRating>, moodLabel?: string): string {
+  const { strong, ok, rough } = countRatings(anchor, dayLog);
+  const named = (options: ReviewOption[]) => options.filter(o => draft.labels.includes(o.id)).map(o => o.label).join(LIST_SEPARATOR);
+  const ratings = RATINGS.filter(r => draft.ratings[r.id]).map(r => `${r.label} ${ratio(draft.ratings[r.id], MAX_RATING)}`).join(DOT);
+  const feelings = [moodLabel, named(FEELINGS)].filter(Boolean).join(LIST_SEPARATOR);
+  const topics = named(TOPICS);
+  const facts = [
+    strong + ok + rough ? tr('{strong} Strong · {ok} Steady · {rough} Off', { strong, ok, rough }) : '',
+    feelings && tr('It felt: {list}', { list: feelings }),
+    topics && tr('It was about: {list}', { list: topics }),
+    ratings,
+  ].filter(Boolean).join('\n');
+  return [draft.text.trim(), facts].filter(Boolean).join('\n\n');
+}
+
+export const reviewTitle = (date: string) => tr('Weekly review — week ending {date}', { date });
+export const reviewNoteId = (anchor: string) => `wr_${anchor}`;

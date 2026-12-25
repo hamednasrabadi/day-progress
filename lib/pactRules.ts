@@ -6,9 +6,11 @@ import type { AppState, Habit } from '../store/useAppStore';
 import { EDITABLE_DAYS_BACK, addDays, diffInDays } from './days';
 import { isHabitScheduledOn, isPausedOn } from './habitScore';
 
-type Pact = NonNullable<AppState['pact']>;
+export type Pact = NonNullable<AppState['pact']>;
+export type PactSnapshot = NonNullable<Pact['history']>[number];
 type PactHabit = Pact['habits'][number];
 /** tier: 1 = about half of the weekly schedule, 2 = three quarters, 3 = all of it. */
+export const MAX_TIER = 3;
 const TIER_SHARE = [0, 0.5, 0.75, 1];
 /** Spare time on top of the shortest possible run; the harder the tier, the less of it. */
 const TIER_BUFFER = [0, 1.4, 1.2, 1.1];
@@ -79,4 +81,70 @@ export function getPactQuestion(pact: Pact, habits: Habit[], today: string): Pac
     gaps.push({ habit, days });
   }
   return gaps;
+}
+
+// ─── Moving on ───
+// Every one of these gives back a new Pact and never touches the old one.
+
+const begin = (habits: PactHabit[], level: number, all: Habit[], today: string, history: PactSnapshot[]): Pact =>
+  ({ habits, level, startedAt: today, deadline: pactDeadline(habits, all, today), history });
+
+/** The Pact's past with the one that is ending now written at the end. */
+export function closePact(pact: Pact, habits: Habit[], today: string): PactSnapshot[] {
+  const { allDone, habitProgress } = getPactStatus(pact, habits, today);
+  return [...(pact.history ?? []), {
+    level: pact.level,
+    habits: habitProgress.map(({ id, title, tier, completed, required }) => ({ id, title, tier, completed, required })),
+    outcome: allDone ? 'completed' as const : 'failed' as const,
+    startedAt: pact.startedAt, endedAt: pactLastDay(pact, today),
+  }];
+}
+
+/** Share of the time that was used, 0 to 1: how close it was. */
+export function timeUsed(pact: Pact, today: string): number {
+  const window = diffInDays(pact.startedAt, pact.deadline);
+  return window <= 0 ? 1 : Math.max(0, Math.min(1, diffInDays(pact.startedAt, today) / window));
+}
+
+/** A first Pact, or a kept one with one habit more. With time to spare the others stay as they are, else they ease a step. */
+export function withHabit(pact: Pact | undefined, habitId: string, habits: Habit[], today: string, past: PactSnapshot[] = []): Pact {
+  const added = { id: habitId, tier: 1 };
+  if (!pact) return begin([added], 1, habits, today, past);
+  const held = timeUsed(pact, today) < 0.6;
+  return begin([...pact.habits.map(ph => (held ? ph : { ...ph, tier: Math.max(1, ph.tier - 1) })), added], pact.level + 1, habits, today, closePact(pact, habits, today));
+}
+
+export type PactChoice = 'deeper' | 'again' | 'lighter';
+
+/** What can follow a Pact that is over. Adding a habit is a step of its own (withHabit). */
+export function pactChoices(pact: Pact, kept: boolean): PactChoice[] {
+  if (kept) return pact.habits.some(ph => ph.tier < MAX_TIER) ? ['deeper', 'again'] : ['again'];
+  return pact.habits.length > 1 || pact.habits[0].tier > 1 ? ['again', 'lighter'] : ['again'];
+}
+
+export function nextPact(pact: Pact, choice: PactChoice, habits: Habit[], today: string): Pact {
+  const drop = choice === 'lighter' && pact.habits.length > 1;
+  const step = choice === 'deeper' ? 1 : choice === 'lighter' && !drop ? -1 : 0;
+  const next = (drop ? pact.habits.slice(0, -1) : pact.habits).map(ph => ({ ...ph, tier: Math.min(MAX_TIER, Math.max(1, ph.tier + step)) }));
+  return begin(next, drop ? Math.max(1, pact.level - 1) : pact.level, habits, today, closePact(pact, habits, today));
+}
+
+/** One habit a step easier while the Pact runs. What was done since the start still counts. */
+export function easeHabit(pact: Pact, habitId: string, habits: Habit[], today: string): Pact {
+  const next = pact.habits.map(ph => (ph.id === habitId ? { ...ph, tier: Math.max(1, ph.tier - 1) } : ph));
+  return { ...pact, habits: next, deadline: pactDeadline(next, habits, today) };
+}
+
+export type PactDay = { day: string; state: 'done' | 'missed' | 'open' };
+
+/** A habit's due days from the start of the Pact to its deadline. Today and later are open until done. */
+export function pactDays(pact: Pact, habit: Habit, today: string): PactDay[] {
+  const days: PactDay[] = [];
+  for (let day = pact.startedAt; day <= pact.deadline; day = addDays(day, 1)) {
+    const done = completionsOn(habit, day) >= habit.targetCount;
+    if (!done && !isHabitScheduledOn(habit, day)) continue;
+    const off = habit.restDays.includes(day) || habit.skippedDays.includes(day);
+    days.push({ day, state: done && day <= today ? 'done' : day >= today && !off ? 'open' : 'missed' });
+  }
+  return days;
 }

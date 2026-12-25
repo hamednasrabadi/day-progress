@@ -55,7 +55,9 @@ const MonthDots = React.memo(function MonthDots({ history, restDays, skippedDays
 });
 
 // ─── MEMOIZED HABIT CARD ───
-export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount: savedCount, currentStatus: savedStatus, currentStreak, strengthScore, theme, onAction, onOpen, onLocked, onArchive, onNotePress, notesUnlocked }: any) {
+// `chain`: its place among the linked habits of the day, "2/3"; `isNext`: the one before it is done, so it
+// is this one's turn; `joinsNext`: the card below is the next step.
+export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount: savedCount, currentStatus: savedStatus, currentStreak, strengthScore, theme, chain, isNext, joinsNext, onAction, onOpen, onLocked, onArchive, onNotePress, notesUnlocked }: any) {
   const progress = useSharedValue(0);
   const scale = useSharedValue(1);
   const shake = useSharedValue(0);
@@ -210,10 +212,11 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     onArchive(habit.id, 'archived');
   }, [habit.id, onArchive]);
 
+  const lit = isNext && currentStatus === 'pending';
   const sweepStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%`, backgroundColor: habit.color }));
   const cardStyle = useAnimatedStyle(() => ({ 
     transform: [{ translateX: shake.value }, { scale: scale.value }],
-    borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border 
+    borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : lit ? habit.color : theme.border
   }));
 
   const circleStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
@@ -255,6 +258,12 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
                 {currentStatus === 'rest' && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: theme.freeze + '20' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.freeze }}>{tr('REST DAY')}</Text></View>}
                 {currentStatus === 'pending' && habit.targetCount > 1 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#222' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{ratio(todayCount, habit.targetCount, ' / ')} {habit.unit}</Text></View>}
                 {strengthScore > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(strengthColor(strengthScore, theme.isDark, habit.color), 0.15) }}><Text style={{ fontSize: 10, fontWeight: '900', color: strengthColor(strengthScore, theme.isDark, habit.color) }}>{percentText(strengthScore)}</Text></View>}
+                {chain && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(lit ? habit.color : theme.textSub, 0.15) }}>
+                    <Feather name="link" size={10} color={lit ? habit.color : theme.textSub} />
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: lit ? habit.color : theme.textSub }}>{lit ? tr('Next up') : chain}</Text>
+                  </View>
+                )}
                 {habit.hasReminder && currentStatus === 'pending' && <Feather name="bell" size={10} color={theme.textSub} style={{ opacity: 0.4 }} />}
                 {currentStatus === 'done' && notesUnlocked && onNotePress && (!locked || !!habit.completionNotes?.[selectedDateStr]) && (
                   <Pressable onPress={() => onNotePress(habit.id, selectedDateStr)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: habit.completionNotes?.[selectedDateStr] ? hexToRgba(habit.color, 0.15) : hexToRgba(theme.textSub, 0.15) }}>
@@ -271,6 +280,8 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 12, left: 38, justifyContent: 'center' }}>
           <CompletionSpark color={habit.color} progress={spark} />
         </View>
+        {/* The link to the next step, in the space between the two cards. */}
+        {joinsNext && <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: 36.5, width: 3, height: 12, backgroundColor: currentStatus === 'pending' ? theme.border : habit.color }} />}
       </Swipeable>
     </Animated.View>
   );
@@ -298,6 +309,9 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     prev.todayCount === next.todayCount &&
     prev.currentStreak === next.currentStreak &&
     prev.strengthScore === next.strengthScore &&
+    prev.chain === next.chain &&
+    prev.isNext === next.isNext &&
+    prev.joinsNext === next.joinsNext &&
     prev.selectedDateStr === next.selectedDateStr &&
     prev.notesUnlocked === next.notesUnlocked &&
     prev.theme === next.theme

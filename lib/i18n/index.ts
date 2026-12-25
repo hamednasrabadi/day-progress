@@ -89,6 +89,12 @@ export function percentText(value: number | string): string {
   return IS_FA ? `${num(value)}٪` : `${value}%`;
 }
 
+/** One decimal at most: "1.6" / "۱٫۶", "2" / "۲". */
+export function decimal(value: number): string {
+  const s = String(Math.round(value * 10) / 10);
+  return IS_FA ? num(s).replace('.', '٫') : s;
+}
+
 /** "+5" / "-5". The isolate keeps the sign left of the digits inside RTL text. */
 export function signed(value: number): string {
   const s = value > 0 ? `+${value}` : `${value}`;

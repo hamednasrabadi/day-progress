@@ -22,6 +22,11 @@
  * the moment of the edit; the walk resumes from that frozen value forward, so edits
  * never retroactively wreck earned score (see saveHabit in app/(tabs)/habits.tsx).
  *
+ * At 100 the score stops, but keeping the habit up still counts: everything that happens
+ * on due days goes on at a quarter of its size into an `extra` (0-25). It never shows in the
+ * habit's own score. It gives the habit a bigger share of the GLOBAL average, up to double.
+ * A quarter both ways, so the extra of an abandoned habit runs out together with its score.
+ *
  * Today's pending state never penalizes — user might still complete it.
  * Score capped at [0, 100]. Walks forward from creation (or the baseline) to the
  * reference date.
@@ -33,6 +38,10 @@ import { addDays, getFormatDateStr } from './days';
 const WEEKLY_GAIN = 35; // a full week's worth of gain, split across the scheduled days (daily = +5)
 const MAX_GAIN = 12;    // per completion, before the comeback bonus
 const STRENGTH_LOSS = 6; // a miss or a deliberate skip beyond the weekly free one
+/** What a completion at 100, and every loss, is worth for the extra. */
+export const EXTRA_RATE = 0.25;
+/** The extra stops here: about as many completions as it takes to get to 100. */
+export const MAX_EXTRA = 25;
 const COMEBACK_THRESHOLD = 50;
 const COMEBACK_MULTIPLIER = 1.5;
 // A new habit's pull on the GLOBAL average ramps 0→1 until a flawless run could have
@@ -103,8 +112,18 @@ const remembered = <T>(calculate: (habit: Habit, day: string) => T) => {
   };
 };
 
-export const calculateStrengthScore = remembered(strengthScore);
-function strengthScore(habit: Habit, referenceDate: string): number {
+export type Strength = {
+  /** 0-100, what every screen shows. */
+  score: number;
+  /** 0 to MAX_EXTRA, earned by going on at 100. Only the global average uses it. */
+  extra: number;
+  /** This week's free miss or skip is gone: another one costs points. */
+  graceUsed: boolean;
+};
+
+export const calculateStrength = remembered(strengthOf);
+export const calculateStrengthScore = (habit: Habit, day: string) => calculateStrength(habit, day).score;
+function strengthOf(habit: Habit, referenceDate: string): Strength {
   // Retired habits freeze at retirement — no penalties (or anything) accrue
   // after retiredAt, so the trophy keeps the score it earned.
   if (habit.status === 'retired' && habit.retiredAt && habit.retiredAt < referenceDate) {
@@ -115,7 +134,7 @@ function strengthScore(habit: Habit, referenceDate: string): number {
   const createdDate = new Date(habit.createdAt);
   const createdUTC = Date.UTC(createdDate.getFullYear(), createdDate.getMonth(), createdDate.getDate());
 
-  if (refUTC < createdUTC) return 0;
+  if (refUTC < createdUTC) return { score: 0, extra: 0, graceUsed: false };
 
   // Build a count map for O(1) lookups
   const dateCounts: Record<string, number> = {};
@@ -127,6 +146,7 @@ function strengthScore(habit: Habit, referenceDate: string): number {
   // the day AFTER that date with the frozen value, so history is never retroactively
   // re-graded. No baseline (or a reference before it) → walk from birth as before.
   let score = 0;
+  let extra = 0;
   let walkStartUTC = createdUTC;
   // Latches true once the habit first reaches the threshold. Gates the comeback bonus
   // so it only helps an ESTABLISHED habit that slipped back under 50 — never a habit
@@ -137,6 +157,7 @@ function strengthScore(habit: Habit, referenceDate: string): number {
     const [by, bm, bd] = baseline.date.split('-').map(Number);
     walkStartUTC = Date.UTC(by, bm - 1, bd) + 86400000; // day after the edit — that day is already in `value`
     score = baseline.value;
+    extra = baseline.extra ?? 0;
     hasReached50 = baseline.value >= COMEBACK_THRESHOLD;
   }
 
@@ -146,6 +167,10 @@ function strengthScore(habit: Habit, referenceDate: string): number {
   let weekKey = -1;
   let graceUsedThisWeek = false;
   const baseGain = gainPerCompletion(habit);
+  const lose = (points: number) => {
+    score = Math.max(0, score - points);
+    extra = Math.max(0, extra - points * EXTRA_RATE);
+  };
 
   for (let t = walkStartUTC; t <= refUTC; t += 86400000) {
     const d = new Date(t);
@@ -171,9 +196,7 @@ function strengthScore(habit: Habit, referenceDate: string): number {
     if (habit.restDays?.includes(dStr)) {
       restStreak += 1;
       const idx = Math.min(restStreak, REST_PENALTY_BY_STREAK.length - 1);
-      score += REST_PENALTY_BY_STREAK[idx];
-      if (score < 0) score = 0;
-      if (score > 100) score = 100;
+      lose(-REST_PENALTY_BY_STREAK[idx]);
       continue;
     }
     restStreak = 0;
@@ -182,25 +205,25 @@ function strengthScore(habit: Habit, referenceDate: string): number {
 
     const skipped = !!habit.skippedDays?.includes(dStr);
     if (!skipped && (dateCounts[dStr] || 0) >= habit.targetCount) {
+      // Already full: from here on a completion goes to the extra.
+      if (score >= 100) extra = Math.min(MAX_EXTRA, extra + baseGain * EXTRA_RATE);
       // Bonus only for an established habit clawing back (hasReached50) — a first-time
       // climb to 50 earns the normal gain, no head start.
-      score += (score < COMEBACK_THRESHOLD && hasReached50) ? baseGain * COMEBACK_MULTIPLIER : baseGain;
+      score = Math.min(100, score + (score < COMEBACK_THRESHOLD && hasReached50 ? baseGain * COMEBACK_MULTIPLIER : baseGain));
     } else {
       if (!skipped && dStr === referenceDate) continue; // today still pending — never judged
       // The first miss OR skip each week is free (never stacked), the rest cost a full loss.
       if (!graceUsedThisWeek) {
         graceUsedThisWeek = true;
       } else {
-        score -= STRENGTH_LOSS;
+        lose(STRENGTH_LOSS);
       }
     }
 
-    if (score < 0) score = 0;
-    if (score > 100) score = 100;
     if (score >= COMEBACK_THRESHOLD) hasReached50 = true;
   }
 
-  return Math.round(score);
+  return { score: Math.round(score), extra, graceUsed: graceUsedThisWeek };
 }
 
 /**
@@ -287,6 +310,8 @@ function maturityWeight(habit: Habit, referenceDate: string): number {
  * (Habits header, its 30-day chart, time-block headers, the Challenges unlock gate).
  *
  *  - Active habits: average weighted by maturity (above), so a new habit joins gradually.
+ *  - The extra of a habit kept up at 100 counts as up to one more full habit beside it. That
+ *    can only raise the result, and never to 100 while another habit is short of it.
  *  - Kept retired habits: frozen trophies at full weight, counted only while they LIFT the
  *    result. Strongest first, stopping at the first that wouldn't, so none can lower it.
  *  - Archived and vanished-retired habits, and habits not created yet: not counted.
@@ -305,10 +330,11 @@ export function calculateGlobalStrength(habits: Habit[], referenceDate: string):
   let weightTotal = 0;
   let plainSum = 0;
   for (const h of active) {
-    const score = calculateStrengthScore(h, referenceDate);
+    const { score, extra } = calculateStrength(h, referenceDate);
     const weight = habitMaturityWeight(h, referenceDate);
-    weightedSum += score * weight;
-    weightTotal += weight;
+    const extraShare = extra / MAX_EXTRA;
+    weightedSum += score * weight + 100 * extraShare;
+    weightTotal += weight + extraShare;
     plainSum += score;
   }
   // Every active habit is brand-new (all weight 0) — e.g. a first-day user. Use the plain
@@ -323,4 +349,44 @@ export function calculateGlobalStrength(habits: Habit[], referenceDate: string):
     weightTotal += 1;
   }
   return Math.round(weightedSum / weightTotal);
+}
+
+export type StrengthLine = Strength & {
+  habit: Habit;
+  /** How many habits it counts for in the total: under 1 while it is new, up to 2 with its extra full. */
+  share: number;
+  /** Completions still missing to 100, when nothing is missed. */
+  toFull: number;
+};
+
+/** What the strength sheet explains: each active habit's part in the total. */
+export const strengthLines = (habits: Habit[], day: string): StrengthLine[] =>
+  habits.filter(h => h.status === 'active' && createdDateStr(h) <= day).map((habit) => {
+    const strength = calculateStrength(habit, day);
+    return {
+      habit, ...strength,
+      share: habitMaturityWeight(habit, day) + strength.extra / MAX_EXTRA,
+      toFull: Math.ceil((100 - strength.score) / gainPerCompletion(habit)),
+    };
+  });
+
+export type StrengthTip =
+  | { kind: 'graceUsed'; habit: Habit }
+  | { kind: 'nearFull'; habit: Habit; completions: number }
+  | { kind: 'weakest'; habit: Habit };
+
+/** At most three things worth knowing today, each about another habit, the most urgent first. */
+export function strengthTips(lines: StrengthLine[]): StrengthTip[] {
+  const tips: StrengthTip[] = [];
+  const free = () => lines.filter(l => !tips.some(t => t.habit === l.habit));
+  const best = (list: StrengthLine[], by: (l: StrengthLine) => number) => [...list].sort((a, b) => by(b) - by(a))[0];
+  // The habit with the most to lose from one more miss.
+  const atRisk = best(free().filter(l => l.graceUsed && l.score >= 80), l => l.score + l.extra);
+  if (atRisk) tips.push({ kind: 'graceUsed', habit: atRisk.habit });
+  const near = best(free().filter(l => l.score >= 60 && l.toFull > 0), l => -l.toFull);
+  if (near) tips.push({ kind: 'nearFull', habit: near.habit, completions: near.toFull });
+  // Where a better score would move the total most.
+  const weakest = best(free().filter(l => l.score < 60 && l.share >= 0.5), l => (100 - l.score) * l.share);
+  if (weakest && lines.length > 1) tips.push({ kind: 'weakest', habit: weakest.habit });
+  return tips;
 }
