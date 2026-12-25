@@ -19,7 +19,7 @@ import { rtlTextStyle } from '../lib/rtl';
 import { hexToRgba, type Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
 
-export type ReorderItem = { id: string; label: string; icon?: keyof typeof Feather.glyphMap; color?: string };
+export type ReorderItem = { id: string; label: string; icon?: keyof typeof Feather.glyphMap; color?: string; /** A line between groups. It is dragged like any row. */ separator?: boolean };
 /** A second button beside Done, for going back to the automatic order. */
 export type ReorderReset = { label: string; onPress: () => void };
 
@@ -91,14 +91,15 @@ function Row({ item, index, theme, order, drag, scroll, onLift, onDrop, onStep }
           accessibilityLabel={item.label}
           accessibilityActions={[{ name: 'up', label: tr('Move up') }, { name: 'down', label: tr('Move down') }]}
           onAccessibilityAction={({ nativeEvent }) => onStep(id, nativeEvent.actionName === 'up' ? -1 : 1)}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, borderRadius: 14, borderWidth: 1, borderColor: item.separator ? theme.bg : theme.border, backgroundColor: item.separator ? theme.bg : theme.surface }}
         >
           {item.icon && (
             <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: hexToRgba(item.color ?? '#888888', 0.15) }}>
               <Feather name={item.icon} size={13} color={item.color ?? theme.textSub} />
             </View>
           )}
-          <Text numberOfLines={1} style={[{ flex: 1, color: theme.textMain, fontSize: 14.5, fontWeight: '700' }, rtlTextStyle(item.label)]}>{item.label}</Text>
+          <Text numberOfLines={1} style={[{ color: theme.textMain, fontSize: item.separator ? 13 : 14.5, fontWeight: item.separator ? '900' : '700' }, item.separator ? { flexShrink: 1 } : { flex: 1 }, rtlTextStyle(item.label)]}>{item.label}</Text>
+          {item.separator ? <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} /> : null}
           <GestureDetector gesture={pan().minDistance(1)}>
             <View style={{ alignSelf: 'stretch', paddingHorizontal: 18, justifyContent: 'center' }}>
               <Feather name="menu" size={17} color={theme.textSub} />

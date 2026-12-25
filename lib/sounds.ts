@@ -24,7 +24,7 @@
 import { Audio, InterruptionModeIOS, InterruptionModeAndroid } from 'expo-av';
 import { useAppStore } from '../store/useAppStore';
 
-export type SfxName = 'tap' | 'check' | 'complete' | 'success' | 'undo';
+export type SfxName = 'tap' | 'check' | 'complete' | 'success' | 'undo' | 'sweep';
 
 // The single source of truth for which file plays for which moment.
 const FILES: Record<SfxName, number> = {
@@ -33,6 +33,7 @@ const FILES: Record<SfxName, number> = {
   complete: require('../assets/sfx/complete.wav'),
   success: require('../assets/sfx/success.wav'),
   undo: require('../assets/sfx/undo.wav'),
+  sweep: require('../assets/sfx/sweep.wav'),
 };
 
 let configured = false;

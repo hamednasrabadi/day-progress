@@ -111,7 +111,10 @@ export type SubTask = { id: string; text: string; completed: boolean; };
 export type Project = {
   id: string; name: string; color: string;
   createdAt: number; lastTouchedAt?: number; status?: ProjectStatus;
+  // Named separators inside the folder, top to bottom. Tasks point at them with sectionId.
+  sections?: ProjectSection[];
 };
+export type ProjectSection = { id: string; name: string };
 
 export type Task = {
   id: string; text: string; notes: string; completed: boolean; status?: TaskStatus;
@@ -146,6 +149,7 @@ export type Task = {
   // Places given by dragging. Without one, a list is sorted by urgency.
   rank?: number;        // in its folder, or in the Inbox
   todayRank?: number;   // in Today
+  sectionId?: string;   // the separator it is under, inside its folder
   // Tasks meant to be done one after another; see chainPlaces in lib/taskRules.ts.
   chainId?: string;
   chainPos?: number;
@@ -714,6 +718,11 @@ export interface AppState {
   setIntroSeen: (v: boolean) => void;
   // Leaving the note editor saves. Off: it asks first. The diary always keeps the words.
   noteAutoSave: boolean;
+  // Finished Inbox tasks go to the archive when a new day starts. Off until asked for.
+  autoSweep: boolean;
+  setAutoSweep: (v: boolean) => void;
+  lastSweepDay: string | null; // YYYY-MM-DD it last ran
+  setLastSweepDay: (day: string) => void;
   setNoteAutoSave: (v: boolean) => void;
   // UI sound effects (taps, completions, milestones). Default on; always
   // respects the phone's silent switch. This is the app-wide mute.
@@ -1190,6 +1199,10 @@ export const useAppStore = create<AppState>()(
       introSeen: false,
       setIntroSeen: (v) => set({ introSeen: v }),
       noteAutoSave: true,
+      autoSweep: false,
+      setAutoSweep: (v) => set({ autoSweep: v }),
+      lastSweepDay: null,
+      setLastSweepDay: (day) => set({ lastSweepDay: day }),
       setNoteAutoSave: (v) => set({ noteAutoSave: v }),
       soundEnabled: true,
       setSoundEnabled: (v) => set({ soundEnabled: v }),

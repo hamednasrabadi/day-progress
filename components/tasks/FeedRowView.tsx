@@ -8,10 +8,13 @@ import type { FeedRow } from '../../lib/taskFeed';
 import { Text } from '../../lib/typography';
 import type { CalendarSystem, UrgencyLevel } from '../../store/useAppStore';
 import { ReorderButton } from '../ReorderSheet';
+import type { SeparatorRequest } from './SeparatorModal';
 import { formatDisplayDate, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
 
 export type FeedActions = {
-  addTask: (projectId?: string) => void;
+  addTask: (projectId?: string, sectionId?: string) => void;
+  /** Names a new separator, or edits `section`. */
+  editSeparator: (request: SeparatorRequest) => void;
   /** Opens the drag list for Today, the Inbox, or a folder by its id. */
   reorder: (list: 'today' | 'inbox' | { projectId: string }) => void;
   pickForToday: () => void;
@@ -126,12 +129,6 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
         <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('TODAY')}</Text>
         {item.count > 0 ? <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{num(item.count)}</Text> : null}
         <View style={{ flex: 1 }} />
-        {item.sweepCount > 0 ? (
-          <TouchableOpacity onPress={actions.sweep} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
-            <Feather name="wind" size={12} color={theme.textSub} />
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{tr('SWEEP {sweepCount}', { sweepCount: item.sweepCount })}</Text>
-          </TouchableOpacity>
-        ) : null}
         {item.count > 1 ? <ReorderButton theme={theme} onPress={() => actions.reorder('today')} /> : null}
         {item.canPick && item.count > 0 ? (
           <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.pickForToday(); }} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Add to today')} style={{ padding: 4 }}>
@@ -181,10 +178,31 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
     </View>
   );
   if (item.type === 'inbox_comp_header') return (
-    <View style={{ marginTop: 18, marginBottom: 14 }}>
-      <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('COMPLETED · {count}', { count: item.count })}</Text>
-      <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
+    <View style={{ marginTop: 18, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <View>
+        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('COMPLETED · {count}', { count: item.count })}</Text>
+        <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
+      </View>
+      <TouchableOpacity onPress={actions.sweep} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border }}>
+        <Feather name="wind" size={13} color={theme.textMain} />
+        <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '800' }}>{tr('Sweep')}</Text>
+      </TouchableOpacity>
     </View>
+  );
+  if (item.type === 'project_section') return (
+    <TouchableOpacity
+      onPress={() => actions.editSeparator({ projectId: item.projectId, section: item.section })}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 10, marginBottom: 14, minHeight: 28 }}
+    >
+      <Text numberOfLines={1} style={[{ flexShrink: 1, color: theme.textMain, fontSize: 13, fontWeight: '800' }, rtlTextStyle(item.section.name)]}>{item.section.name}</Text>
+      {item.count > 0 ? <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{num(item.count)}</Text> : null}
+      <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
+      <TouchableOpacity onPress={() => actions.addTask(item.projectId, item.section.id)} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Add Task to {name}', { name: item.section.name })}>
+        <Feather name="plus" size={16} color={theme.textSub} />
+      </TouchableOpacity>
+    </TouchableOpacity>
   );
   if (item.type === 'project_arc_btn') return (
     <TouchableOpacity onPress={() => actions.archiveProject(item.projectId)} style={{ backgroundColor: hexToRgba(theme.success, 0.15), borderWidth: 1, borderColor: theme.success, borderRadius: 12, padding: 12, alignItems: 'center', marginBottom: 16, flexDirection: 'row', justifyContent: 'center', gap: 8, marginHorizontal: 16 }}>
@@ -204,12 +222,18 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
   );
   if (item.type === 'project_comp_header') return <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, marginBottom: 8, marginLeft: 20, marginTop: 12 }}>{tr('COMPLETED')}</Text>;
   if (item.type === 'project_add_btn') return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 8, marginHorizontal: 16, marginBottom: 16 }}>
-      <TouchableOpacity onPress={() => actions.addTask(item.project.id)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed' }}>
+    <View style={{ marginTop: 8, marginHorizontal: 16, marginBottom: 20, gap: 14 }}>
+      <TouchableOpacity onPress={() => actions.addTask(item.project.id)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed' }}>
         <Feather name="plus" size={16} color={theme.textSub} />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Add Task to {name}', { name: item.project.name })}</Text>
       </TouchableOpacity>
-      {item.canReorder ? <ReorderButton theme={theme} onPress={() => actions.reorder({ projectId: item.project.id })} /> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+        <TouchableOpacity onPress={() => actions.editSeparator({ projectId: item.project.id })} hitSlop={10} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Feather name="minus" size={14} color={theme.textSub} />
+          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Add separator')}</Text>
+        </TouchableOpacity>
+        {item.canReorder ? <ReorderButton theme={theme} onPress={() => actions.reorder({ projectId: item.project.id })} /> : null}
+      </View>
     </View>
   );
   if (item.type === 'project_header') return (

@@ -54,6 +54,8 @@ export function SettingsSheet({
   const setSoundEnabled           = useAppStore(s => s.setSoundEnabled);
   const noteAutoSave              = useAppStore(s => s.noteAutoSave);
   const setNoteAutoSave           = useAppStore(s => s.setNoteAutoSave);
+  const autoSweep                 = useAppStore(s => s.autoSweep);
+  const setAutoSweep              = useAppStore(s => s.setAutoSweep);
 
   const daysSinceInstall = useDaysSinceInstall();
   // Whether anything is still locked. The depth-map row hides once there's nothing
@@ -240,6 +242,24 @@ export function SettingsSheet({
                   <TouchableOpacity
                     key={opt.label}
                     onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNoteAutoSave(opt.on); }}
+                    style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
+                  >
+                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* AUTO-SWEEP — finished Inbox tasks, once a day. */}
+            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('NIGHTLY SWEEP')}</Text>
+            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('When a new day starts, finished Inbox tasks move to the archive. Projects keep theirs.')}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
+              {([{ on: true, label: tr('On') }, { on: false, label: tr('Off') }] as const).map(opt => {
+                const active = autoSweep === opt.on;
+                return (
+                  <TouchableOpacity
+                    key={opt.label}
+                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAutoSweep(opt.on); }}
                     style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
                   >
                     <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>

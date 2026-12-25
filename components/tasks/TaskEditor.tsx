@@ -37,11 +37,12 @@ const handleTimeBlur = (val: string, setter: (s: string) => void) => {
   setter(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
 };
 
-export function TaskEditor({ visible, task, projectId: startIn, projects, theme, calSystem, onClose, onAdded }: {
+export function TaskEditor({ visible, task, projectId: startIn, sectionId, projects, theme, calSystem, onClose, onAdded }: {
   visible: boolean;
-  /** Undefined writes a new task into `projectId`, or into the Inbox. */
+  /** Undefined writes a new task into `projectId` (under `sectionId`), or into the Inbox. */
   task?: Task;
   projectId?: string;
+  sectionId?: string;
   projects: Project[];
   theme: Theme;
   calSystem: CalendarSystem;
@@ -109,7 +110,7 @@ export function TaskEditor({ visible, task, projectId: startIn, projects, theme,
       // A step still in its box counts too.
       subTasks: newSubTxt.trim() ? [...subTasks, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }] : subTasks,
     };
-    if (task) saveTask(task.id, fields); else { addTask(fields); onAdded(); }
+    if (task) saveTask(task.id, fields); else { addTask({ ...fields, sectionId: projectId === startIn ? sectionId : undefined }); onAdded(); }
     onClose();
   };
 

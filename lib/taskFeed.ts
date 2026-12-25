@@ -2,7 +2,7 @@
  * What the Tasks tab shows, top to bottom, as a flat list of rows. Pure: the same
  * tasks and the same minute always give the same rows.
  */
-import type { Project, PromiseStats, Task, UrgencyLevel } from '../store/useAppStore';
+import type { Project, ProjectSection, PromiseStats, Task, UrgencyLevel } from '../store/useAppStore';
 import { getFormatDateStr } from './days';
 import { chainPlaces, getUrgency, isInToday, isLive, isScheduled, orderTasks, sortTasks, type ChainPlace } from './taskRules';
 
@@ -15,6 +15,8 @@ export type SeedInfo = { isSeed: boolean; daysDormant: number };
 
 export type TaskRow = {
   type: 'task'; id: string; task: Task; urgency: UrgencyLevel; chain?: ChainPlace;
+  /** Set on finished Inbox tasks: the order they leave in when swept. */
+  sweepIndex?: number;
   inToday: boolean; isExp: boolean; isSeed: boolean; isFirstInFolder: boolean; indentInFolder: boolean;
 };
 export type FeedRow =
@@ -22,7 +24,7 @@ export type FeedRow =
   | { type: 'promise_tally'; id: string; kept: number; broken: number; pending: number }
   | { type: 'today_empty'; id: string; canPick: boolean }
   | { type: 'empty_art'; id: string }
-  | { type: 'today_header'; id: string; count: number; sweepCount: number; canPick: boolean }
+  | { type: 'today_header'; id: string; count: number; canPick: boolean }
   | { type: 'projects_header' | 'inbox_comp_header'; id: string; count: number }
   | { type: 'inbox_header'; id: string; count: number; canReorder: boolean }
   | { type: 'scheduled_header'; id: string; count: number; firstDate?: string; isOpen: boolean }
@@ -30,6 +32,7 @@ export type FeedRow =
   | { type: 'project_urgent_preview'; id: string; task: Task; urgency: UrgencyLevel; projectId: string; projectColor: string }
   | { type: 'project_arc_btn'; id: string; projectId: string }
   | { type: 'project_empty' | 'project_comp_header'; id: string }
+  | { type: 'project_section'; id: string; projectId: string; section: ProjectSection; count: number }
   | { type: 'project_seed_ctas'; id: string; project: Project }
   | { type: 'project_add_btn'; id: string; project: Project; canReorder: boolean };
 
@@ -92,7 +95,7 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   }
 
   if (live.length > 0) {
-    rows.push({ type: 'today_header', id: 'sys_today_hdr', count: todayTasks.length, sweepCount: doneInbox.length, canPick: candidates.length > 0 });
+    rows.push({ type: 'today_header', id: 'sys_today_hdr', count: todayTasks.length, canPick: candidates.length > 0 });
     if (todayTasks.length === 0) rows.push({ type: 'today_empty', id: 'sys_today_empty', canPick: candidates.length > 0 });
     todayTasks.forEach(t => addTask(t));
   } else if (activeProjects.length === 0) rows.push({ type: 'empty_art', id: 'sys_empty' });
@@ -118,10 +121,18 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
     if (own.length === 0) rows.push({ type: 'project_empty', id: `p_mt_${id}` });
     if (isSeed) rows.push({ type: 'project_seed_ctas', id: `p_sctas_${id}`, project });
     // A task can be here and in Today at once, so its row id names the folder.
-    todo.forEach((t, i) => addTask(t, { id: `p_${id}_${t.id}`, indentInFolder: true, isFirstInFolder: i === 0 }));
+    const sections = project.sections ?? [];
+    const under = (section?: ProjectSection) => todo.filter(t => section ? t.sectionId === section.id : !sections.some(s => s.id === t.sectionId));
+    const addAll = (list: Task[], first = false) => list.forEach((t, i) => addTask(t, { id: `p_${id}_${t.id}`, indentInFolder: true, isFirstInFolder: first && i === 0 }));
+    addAll(under(), true);
+    for (const section of sections) {
+      const list = under(section);
+      rows.push({ type: 'project_section', id: `p_${id}_${section.id}`, projectId: id, section, count: list.length });
+      addAll(list);
+    }
     if (done.length > 0) rows.push({ type: 'project_comp_header', id: `p_ch_${id}` });
     done.forEach(t => addTask(t, { id: `p_${id}_${t.id}`, indentInFolder: true }));
-    if (!isSeed) rows.push({ type: 'project_add_btn', id: `p_add_${id}`, project, canReorder: todo.length > 1 });
+    if (!isSeed) rows.push({ type: 'project_add_btn', id: `p_add_${id}`, project, canReorder: todo.length + sections.length > 1 });
   }
 
   if (activeInbox.length > 0) {
@@ -134,7 +145,7 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   }
   if (doneInbox.length > 0) {
     rows.push({ type: 'inbox_comp_header', id: 'sys_inb_comp_hdr', count: doneInbox.length });
-    doneInbox.forEach(t => addTask(t));
+    doneInbox.forEach((t, i) => addTask(t, { sweepIndex: i }));
   }
   return { rows, today, open, chains, todayTasks, inboxOrder, projectOrder, candidates, activeProjects, seedInfoOf };
 }

@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useReducedMotion } from 'react-native-reanimated';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
@@ -24,11 +25,14 @@ import { ProjectEditorSheet, type ProjectEditorHandle } from '../../components/t
 import { ProjectSheet, type ProjectSheetHandle } from '../../components/tasks/ProjectSheet';
 import { QuickAddBar } from '../../components/tasks/QuickAddBar';
 import { RestSheet } from '../../components/tasks/RestSheet';
+import { SeparatorModal, type SeparatorRequest } from '../../components/tasks/SeparatorModal';
 import { StorageSheet, type StorageHandle } from '../../components/tasks/StorageSheet';
+import { SweepAway, sweepSteps, sweepTime } from '../../components/tasks/SweepAway';
 import { TaskCard } from '../../components/tasks/TaskCard';
 import { TaskEditor } from '../../components/tasks/TaskEditor';
 import { TodayPicker } from '../../components/tasks/TodayPicker';
 import { ToolTiles } from '../../components/tasks/ToolTiles';
+import { UndoBar } from '../../components/tasks/UndoBar';
 import { WhisperToast, whisperOnce } from '../../components/tasks/WhisperToast';
 import { getTheme, lateText } from '../../components/tasks/shared';
 import { completionsOn } from '../../lib/pactRules';
@@ -37,7 +41,7 @@ import { isHabitScheduledOn } from '../../lib/habitScore';
 import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
 import { playSfx } from '../../lib/sounds';
-import { addStep, archiveProject, archiveTask, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, wakeRestingTasks } from '../../lib/taskActions';
+import { addStep, archiveProject, archiveTask, autoSweep, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, undoSweep, wakeRestingTasks } from '../../lib/taskActions';
 import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
 import { promiseDeadlinePassed } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
@@ -54,7 +58,7 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
   return <KeyboardAwareScrollView {...props} ref={ref} bottomOffset={110} />;
 });
 
-type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string };
+type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string; sectionId?: string };
 
 const checkTask = (id: string) => {
   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -100,6 +104,7 @@ export default function TodoScreen() {
   const [editor, setEditor] = useState<EditorRequest>({ opened: 0, visible: false });
   const [pickingForToday, setPickingForToday] = useState(false);
   const [ordering, setOrdering] = useState<OrderRequest | null>(null);
+  const [separator, setSeparator] = useState<SeparatorRequest | null>(null);
   const [chaining, setChaining] = useState<Task | null>(null);
   const [restTarget, setRestTarget] = useState<Task | null>(null);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
@@ -152,9 +157,9 @@ export default function TodoScreen() {
   const promiseToCheck = promiseCheckOpen ? tasks.find(t => promiseDeadlinePassed(t, Date.now())) : undefined;
   useEffect(() => { if (promiseCheckOpen && !promiseToCheck) setPromiseCheckOpen(false); }, [promiseCheckOpen, promiseToCheck]);
 
-  const openEditor = useCallback((task?: Task, projectId?: string) => {
+  const openEditor = useCallback((task?: Task, projectId?: string, sectionId?: string) => {
     Keyboard.dismiss();
-    setEditor(e => ({ opened: e.opened + 1, visible: true, task, projectId }));
+    setEditor(e => ({ opened: e.opened + 1, visible: true, task, projectId, sectionId }));
   }, []);
   const editTask = useCallback((t: Task) => openEditor(t), [openEditor]);
   const toggleExpanded = useCallback((id: string) => {
@@ -179,14 +184,38 @@ export default function TodoScreen() {
     const { todayTasks, inboxOrder, projectOrder } = latestFeed.current;
     if (list === 'today') setOrdering({ title: tr('Today'), tasks: todayTasks, place: 'todayRank' });
     else if (list === 'inbox') setOrdering({ title: tr('Inbox'), tasks: inboxOrder, place: 'rank' });
-    else setOrdering({ title: useAppStore.getState().projects.find(p => p.id === list.projectId)?.name ?? '', tasks: projectOrder.get(list.projectId) ?? [], place: 'rank' });
+    else {
+      const project = useAppStore.getState().projects.find(p => p.id === list.projectId);
+      if (project) setOrdering({ title: project.name, tasks: projectOrder.get(project.id) ?? [], place: 'rank', project });
+    }
   }, []);
+
+  // The cards slide off, then the tasks are archived and Undo shows for a while.
+  const [sweeping, setSweeping] = useState(false);
+  const [swept, setSwept] = useState<Task[]>([]);
+  const sweepingNow = useRef(false);
+  const reducedMotion = useReducedMotion();
+  const sweep = useCallback(() => {
+    const count = latestFeed.current.rows.filter(r => r.type === 'task' && r.sweepIndex !== undefined).length;
+    if (!count || sweepingNow.current) return;
+    sweepingNow.current = true;
+    playSfx('sweep');
+    const finish = () => { sweepingNow.current = false; setSwept(sweepDone()); setSweeping(false); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); };
+    if (reducedMotion) { finish(); return; }
+    setSweeping(true);
+    for (const at of sweepSteps(count)) setTimeout(() => Haptics.selectionAsync(), at);
+    setTimeout(finish, sweepTime(count));
+  }, [reducedMotion]);
+  const forgetSwept = useCallback(() => setSwept([]), []);
+  // The app can stay open past midnight; other days it runs at launch (app/_layout.tsx).
+  useEffect(() => { autoSweep(); }, [today]);
 
   const actions = useMemo((): FeedActions => ({
     reorder: openOrder,
-    addTask: (projectId) => openEditor(undefined, projectId),
+    addTask: (projectId, sectionId) => openEditor(undefined, projectId, sectionId),
+    editSeparator: setSeparator,
     pickForToday: () => setPickingForToday(true),
-    sweep: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); sweepDone(); },
+    sweep,
     toggleScheduled: () => setScheduledOpen(open => !open),
     toggleProject: (id) => setExpandedProjectId(current => current === id ? null : id),
     openProject: (id) => projectSheet.current?.open(id),
@@ -194,11 +223,11 @@ export default function TodoScreen() {
     archiveProject: putAwayProject,
     reclaimProject: (id) => { reclaimProject(id); reclaimed(); },
     deleteProject: setDeletingProjectId,
-  }), [openEditor, openOrder, putAwayProject]);
+  }), [openEditor, openOrder, putAwayProject, sweep]);
 
-  const renderItem = useCallback(({ item }: { item: FeedRow }) => item.type !== 'task'
-    ? <FeedRowView item={item} now={now} theme={theme} calSystem={calendarType} actions={actions} />
-    : (
+  const renderItem = useCallback(({ item }: { item: FeedRow }) => {
+    if (item.type !== 'task') return <FeedRowView item={item} now={now} theme={theme} calSystem={calendarType} actions={actions} />;
+    const card = (
       <TaskCard
         task={item.task}
         urgency={item.urgency}
@@ -224,7 +253,9 @@ export default function TodoScreen() {
         onReclaim={reclaim}
         onRest={askRest}
       />
-    ), [now, theme, calendarType, actions, activeProjects, editTask, toggleExpanded, askRest]);
+    );
+    return item.sweepIndex === undefined ? card : <SweepAway index={item.sweepIndex} active={sweeping}>{card}</SweepAway>;
+  }, [now, theme, calendarType, actions, activeProjects, sweeping, editTask, toggleExpanded, askRest]);
 
   const deletingProject = projects.find(p => p.id === deletingProjectId);
 
@@ -257,7 +288,7 @@ export default function TodoScreen() {
               data={feed.rows}
               keyExtractor={item => item.id}
               // One recycling pool per kind of row: a cell reused across kinds can paint blank.
-              getItemType={item => item.type}
+              getItemType={item => (item.type === 'task' && item.sweepIndex !== undefined ? 'done' : item.type)}
               renderItem={renderItem}
               renderScrollComponent={KeyboardList}
               contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
@@ -266,11 +297,14 @@ export default function TodoScreen() {
               ListHeaderComponent={<ToolTiles theme={theme} adhdCount={adhdPool.length} onAdhd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setAdhdVisible(true); }} />}
             />
           </View>
+          <View>
+            {swept.length ? <UndoBar key={swept[0].id} message={tr(swept.length === 1 ? '{count} task moved to the archive' : '{count} tasks moved to the archive', { count: swept.length })} theme={theme} onUndo={() => { undoSweep(swept); playSfx('undo'); forgetSwept(); }} onGone={forgetSwept} /> : null}
+          </View>
           <QuickAddBar theme={theme} onAdded={firstTaskAdded} />
           <WhisperToast theme={theme} />
 
           <TaskEditor
-            key={editor.opened} visible={editor.visible} task={editor.task} projectId={editor.projectId}
+            key={editor.opened} visible={editor.visible} task={editor.task} projectId={editor.projectId} sectionId={editor.sectionId}
             projects={activeProjects} theme={theme} calSystem={calendarType}
             onClose={() => setEditor(e => ({ ...e, visible: false }))} onAdded={firstTaskAdded}
           />
@@ -286,6 +320,7 @@ export default function TodoScreen() {
             onPick={(id) => { moveToday(id); setPickingForToday(false); }}
           />
           {ordering ? <OrderSheet {...ordering} theme={theme} onClose={() => setOrdering(null)} /> : null}
+          {separator ? <SeparatorModal {...separator} theme={theme} onClose={() => setSeparator(null)} /> : null}
           {chaining ? <ChainSheet task={chaining} projects={activeProjects} theme={theme} onClose={() => setChaining(null)} /> : null}
           <RestSheet
             task={restTarget} theme={theme} onClose={() => setRestTarget(null)}

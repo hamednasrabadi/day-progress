@@ -146,7 +146,8 @@ export const TaskCard = React.memo(function TaskCard({
         leftThreshold={TODAY_SWIPE}
         rightThreshold={50}
         overshootRight={false}
-        onSwipeableWillOpen={(side) => { if (side === 'left') { swipe.current?.close(); onToday(task.id); } }}
+        animationOptions={{ speed: 24, bounciness: 0 }}
+        onSwipeableOpen={(side) => { if (side === 'left') { swipe.current?.close(); onToday(task.id); } }}
       >
         <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: promiseStripeWidth, borderColor: theme.border, borderLeftColor: isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: task.completed ? 0.65 : chain?.waitsFor && !isExp ? 0.55 : 1 }}>
           <TouchableOpacity

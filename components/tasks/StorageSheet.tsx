@@ -7,7 +7,7 @@ import { BottomSheetModal, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tr } from '../../lib/i18n';
-import { deleteTask, emptyTrash, removeProject, restoreTask } from '../../lib/taskActions';
+import { deleteArchivedDone, deleteTask, emptyTrash, removeProject, restoreTask } from '../../lib/taskActions';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Project, type Task } from '../../store/useAppStore';
 import { ConfirmModal, EmptyArt, hexToRgba, rtlTextStyle, type ConfirmRequest, type Theme } from './shared';
@@ -26,7 +26,11 @@ export function StorageSheet({ ref: handle, theme }: { ref: React.Ref<StorageHan
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
   const trashTasks = useMemo(() => tasks.filter(t => t.status === 'trash'), [tasks]);
-  const archivedTasks = useMemo(() => tasks.filter(t => t.status === 'archived'), [tasks]);
+  // Latest first: what was just swept is on top.
+  const archivedTasks = useMemo(() => {
+    const putAway = (t: Task) => Math.max(t.completedAt ?? 0, t.lastTouchedAt ?? 0);
+    return tasks.filter(t => t.status === 'archived').sort((a, b) => putAway(b) - putAway(a));
+  }, [tasks]);
   const archivedProjects = useMemo(() => projects.filter(p => p.status === 'archived'), [projects]);
   const snapPoints = useMemo(() => ['100%'], []);
 
@@ -35,11 +39,16 @@ export function StorageSheet({ ref: handle, theme }: { ref: React.Ref<StorageHan
     setQuestion({ title: tr('Purge trash?'), message: tr("Permanently delete every task in the trash? This can't be undone."), label: tr('Purge all'), onConfirm: emptyTrash });
   };
 
+  const askDeleteDone = () => setQuestion({ title: tr('Delete finished tasks?'), message: tr('Every finished task in the archive is deleted for good. Unfinished ones stay.'), label: tr('Delete'), onConfirm: deleteArchivedDone });
+
   return (
     <BottomSheetModal {...sheetProps} snapPoints={snapPoints} enableDynamicSizing={false} index={0} topInset={insets.top}>
       <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Storage.')}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+          {storageTab === 'archived' && archivedTasks.some(t => t.completed) ? (
+            <TouchableOpacity onPress={askDeleteDone} hitSlop={15}><Text style={{ color: theme.danger, fontWeight: '800', fontSize: 14 }}>{tr('Delete finished')}</Text></TouchableOpacity>
+          ) : null}
           {storageTab === 'trash' && trashTasks.length > 0 && (
             <TouchableOpacity onPress={askPurgeAll} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.danger, fontWeight: '800', fontSize: 14 }}>{tr('Purge all')}</Text></TouchableOpacity>
           )}

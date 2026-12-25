@@ -34,6 +34,7 @@ import { getTheme } from '../lib/timelineTheme';
 import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlocked, FEATURE_IDS } from '../lib/unlocks';
 import { useUnlockTriggers } from '../lib/unlockTriggers';
 import { isDeepWorkAlert } from '../lib/deepWorkNotifications';
+import { autoSweep } from '../lib/taskActions';
 import { watchTaskReminders } from '../lib/taskNotifications';
 import { syncLayoutDirection, tr } from '../lib/i18n';
 
@@ -121,6 +122,7 @@ export default function RootLayout() {
       const s = useAppStore.getState();
       s.setInstallDate(today);
       s.setLastKnownDate(today);
+      autoSweep();
     };
     stamp();
     const sub = AppState.addEventListener('change', (state: AppStateStatus) => {

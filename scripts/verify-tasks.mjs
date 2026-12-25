@@ -193,6 +193,50 @@ check('a deleted one leaves the chain', places().split(' ')[3], '2/2');
 actions.saveChain(['d'], 'ch');
 check('one task is no chain', [places(), store().tasks.some((t) => t.chainId)], ['- - - -', false]);
 
+// ─── Separators ───
+const folder = { id: 'f', name: 'F', color: '#fff', createdAt: at9, lastTouchedAt: at9 };
+useAppStore.setState({ projects: [folder], tasks: ['a', 'b', 'c'].map((id, i) => task(id, { projectId: 'f', createdAt: 10 - i, lastTouchedAt: at9 })) });
+const inFolder = () => feedOf(store().tasks, { projects: store().projects, expandedProjectId: 'f' }).rows
+  .filter((r) => r.indentInFolder || r.type === 'project_section').map((r) => r.section ? `[${r.section.name} ${r.count}]` : r.task.id).join('');
+check('a folder without separators', inFolder(), 'abc');
+useAppStore.setState({ projects: [{ ...folder, sections: [{ id: 's1', name: 'Now' }, { id: 's2', name: 'Later' }] }] });
+check('new ones are empty, at the end', inFolder(), 'abc[Now 0][Later 0]');
+const line = (id) => rules.SEPARATOR + id;
+actions.placeFolder('f', ['c', line('s2'), 'a', line('s1'), 'b']);
+check('a dragged folder, separators too', inFolder(), 'c[Later 1]a[Now 1]b');
+actions.addTask({ text: 'new', projectId: 'f', sectionId: 's2' });
+check('a task added under one', inFolder().replace(/\d{6,}/, 'N'), 'c[Later 2]aN[Now 1]b');
+actions.deleteTask(store().tasks.at(-1).id);
+actions.deleteSection('f', 's2');
+check('deleting one keeps its tasks', inFolder(), 'ca[Now 1]b');
+actions.saveTask('b', { ...store().tasks.find((t) => t.id === 'b'), projectId: undefined });
+check('moved out of the folder, it forgets its place', [store().tasks[1].rank, store().tasks[1].sectionId], [undefined, undefined]);
+
+// ─── Sweep ───
+const finished = (id, n, extra = {}) => task(id, { completed: true, completedAt: local(day(n)), progress: 100, ...extra });
+const status = () => store().tasks.map((t) => `${t.id}:${t.status ?? 'on'}`).join(' ');
+const mess = () => useAppStore.setState({ tasksCompletedCount: 4, tasks: [finished('old', -1), finished('new', 0), finished('mine', -1, { projectId: 'f' }), task('open'), finished('gone', -3, { status: 'trash' })] });
+mess();
+const swept = actions.sweepDone();
+check('swept to the archive, projects keep theirs', [status(), swept.length, store().tasksCompletedCount], ['old:archived new:archived mine:on open:on gone:trash', 2, 4]);
+actions.undoSweep(swept);
+check('and back', [status(), store().tasks[0].completed], ['old:on new:on mine:on open:on gone:trash', true]);
+actions.autoSweep();
+check('nothing by itself until it is turned on', status(), 'old:on new:on mine:on open:on gone:trash');
+store().setAutoSweep(true);
+actions.autoSweep();
+check('nightly: only what was finished before today', [status(), store().lastSweepDay], ['old:archived new:on mine:on open:on gone:trash', TODAY]);
+mess(); actions.autoSweep();
+check('once a day', status(), 'old:on new:on mine:on open:on gone:trash');
+useAppStore.setState({ lastSweepDay: day(-1) }); actions.autoSweep();
+check('again the next day', status().startsWith('old:archived new:on'), true);
+actions.deleteArchivedDone();
+check('emptying the archive of finished tasks', status(), 'new:on mine:on open:on gone:trash');
+
+const { sanitizeStateSlice } = await load('lib/sanitize.ts');
+const repaired = sanitizeStateSlice({ tasks: [{ id: 'x' }, null], projects: [{ id: 'p', sections: 'no' }, { id: 'q' }] });
+check('broken data from a file', [repaired.tasks, repaired.projects], [[{ id: 'x', subTasks: [] }], [{ id: 'p', sections: [] }, { id: 'q' }]]);
+
 // ─── What a session is for ───
 const { targetGroups } = await load('lib/deepWorkTargets.ts');
 const many = Array.from({ length: 60 }, (_, i) => task(`n${i}`, { text: `Old ${i}`, createdAt: i }));

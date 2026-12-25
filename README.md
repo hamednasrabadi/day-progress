@@ -56,14 +56,17 @@ Plus:
 
 ### ✅ Tasks
 A project + task system, not a flat to-do list:
-- **Projects** group related tasks with their own color and status.
+- **Today** holds what you put there and what has reached its start or due day, and keeps it until it is done or taken out. Swipe a task right to add or remove it.
+- **Projects** group related tasks with their own color and status, with named separators inside.
+- **Your order** - drag Today, the Inbox and each project into order; until then they sort by urgency. **Chains** link tasks that go one after another (1/4, 2/4).
 - **Sub-tasks**, **priority** (Low / Medium / High), and per-task **description**.
 - **Start-time and deadline pickers** - distinct from each other, supporting time-blocked work, not just due dates.
-- **Urgency levels** that escalate as the deadline approaches (`none` → `low` → `medium` → `high` → `critical` → `overdue`).
+- **Urgency levels** that escalate as the deadline approaches (`none` → `low` → `medium` → `high` → `critical` → `overdue`), and a badge that says how late an overdue task is.
 - **Recurrence** - daily, weekly, monthly, or custom day-of-month / day-of-week patterns.
 - **Quick add** for low-friction task entry.
-- **Deep Work sessions** linked to "intents" - focused-work scaffolding distinct from tasks.
-- **Reminders** with custom offset days and per-task notifications.
+- **Deep Work sessions** toward a task, habit or goal, timed or open. A session goes on over every tab as a strip on the tab bar, with pause and +10 minutes, and is only timestamps, so it survives the app being closed.
+- **Sweep** archives finished Inbox tasks, with undo; it can also run by itself each new day.
+- **Reminders** with custom offset days. What the OS has scheduled is brought in line with the tasks after every change, so none is missed or left behind.
 - **ADHD mode** - a low-distraction view that strips visual noise and surfaces one thing at a time.
 - **Overgrowth** *(under construction)* - a secret for now.
 - **The Promise system** - an opt-in commitment ritual. Promising a task makes it carry a colored accent stripe and counts toward a monthly Kept/Broken tally. **If a promised task hits its deadline uncompleted, the "scar" is permanent** - completing or archiving it afterward never clears the broken-promise marker. The pain is intentional and the data model enforces it.
@@ -110,7 +113,7 @@ Under the hood it's a small data-driven engine (`lib/unlocks.ts` + `lib/unlockTr
 
 A few things worth pointing out for anyone reviewing the code:
 
-- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap), the strength score, the Habits rules (days, Pact, intents, order, run against the real store in three time zones) and the Notes rules, plus the translation check.
+- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap), the strength score, the Habits rules (days, Pact, intents, order, run against the real store in three time zones) the Notes rules, and Tasks and Deep Work, plus the translation check.
 - **One theme system, three palettes.** `lib/timelineTheme.ts`'s `getTheme(themeMode)` is the single palette source; the React Navigation theme, the native window background, and every tab read from it, so a theme switch is coherent everywhere - and tab switches never flash the default white background.
 - **Single-source-of-truth scoring.** `lib/habitScore.ts` exists because the Challenges tab needs habit strength without importing the Habits tab - pulled out specifically to keep heavy UI imports off other tabs.
 - **Data-driven progressive unlock.** Feature gating is computed from store counters (`lib/unlocks.ts`), not branched per-screen, so adding a gate is a config change.
@@ -162,10 +165,17 @@ day-progress/
 │   ├── DayConqueredVariations.tsx   # "Eclipse" celebration variants
 │   ├── CalendarPicker.tsx           # Gregorian + Shamsi date picker
 │   ├── challenges/                  # Challenge UI (preset picker)
+│   ├── tasks/                       # Tasks UI: card, feed rows, editor, one file per sheet
+│   ├── deepwork/                    # Deep Work: session, host, strip, timer, picker, reflection
 │   └── notes/                       # Notes UI (DiaryView, AudioPlayer, MarkdownContent)
 ├── lib/
 │   ├── habitScore.ts                # single-source-of-truth habit scoring
 │   ├── recurrence.ts                # task next-occurrence engine (Node-checked)
+│   ├── taskRules.ts                 # Today, urgency, order, chains, sweep, finishing a task (pure)
+│   ├── taskFeed.ts                  # the rows of the Tasks tab (pure)
+│   ├── taskActions.ts               # every change to a task or project
+│   ├── taskNotifications.ts         # keeps OS reminders in line with the tasks
+│   ├── deepWork.ts                  # the Deep Work clock (pure)
 │   ├── capsule.ts                   # sealed-note unlock math (shared by UI + export)
 │   ├── unlocks.ts                   # progressive-unlock engine (features, thresholds)
 │   ├── unlockTriggers.ts            # evaluates unlock conditions from store counters

@@ -66,6 +66,24 @@ export function orderTasks(tasks: Task[], place: 'rank' | 'todayRank', now: numb
 }
 export const isDragged = (tasks: Task[], place: 'rank' | 'todayRank') => tasks.some(t => t[place] !== undefined);
 
+/** In the drag list of a folder, a separator's id carries this in front. */
+export const SEPARATOR = 'separator:';
+
+/** A folder's list as it was dragged: what stands under a separator belongs to it. */
+export function readFolderOrder(ids: string[]) {
+  const sectionIds: string[] = [];
+  const places = new Map<string, { rank: number; sectionId?: string }>();
+  for (const id of ids) {
+    if (id.startsWith(SEPARATOR)) sectionIds.push(id.slice(SEPARATOR.length));
+    else places.set(id, { rank: places.size, sectionId: sectionIds.at(-1) });
+  }
+  return { sectionIds, places };
+}
+
+/** Finished Inbox tasks. A project keeps its own as its record. With a day, only what was finished before it. */
+export const canSweep = (t: Task, before?: string) =>
+  t.completed && isLive(t) && !t.projectId && (!before || getFormatDateStr(new Date(t.completedAt ?? t.lastTouchedAt ?? t.createdAt)) < before);
+
 const byChain = (a: Task, b: Task) => (a.chainPos ?? 0) - (b.chainPos ?? 0);
 
 export type ChainPlace = { pos: number; total: number; waitsFor?: string };

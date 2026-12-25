@@ -52,6 +52,12 @@ export function sanitizeNote(n: any): any {
   return out;
 }
 
+// Coerce one task's and one project's array fields: the card and the feed read them directly.
+export const sanitizeTask = (t: any): any => ({ ...t, subTasks: Array.isArray(t.subTasks) ? t.subTasks.filter(isObject) : [] });
+export const sanitizeProject = (p: any): any => ('sections' in p ? { ...p, sections: Array.isArray(p.sections) ? p.sections.filter(isObject) : [] } : p);
+
+const SANITIZERS: Record<string, (item: any) => any> = { habits: sanitizeHabit, notes: sanitizeNote, tasks: sanitizeTask, projects: sanitizeProject };
+
 // Slices that MUST be arrays of plain objects in the live store. The root app
 // shell selects tasks/challenges and immediately .filter()s them, so a non-array
 // here would crash every tab — not just one feed.
@@ -62,8 +68,8 @@ const OBJECT_KEYS = ['dayLog', 'weeklyReflections'] as const;
 /**
  * Return a shape-normalized copy of a partial state object. Only touches keys
  * that are PRESENT (absent keys stay absent so store defaults apply). Drops
- * non-object entries from array slices, runs the per-item sanitizer for habits
- * + notes, and coerces a wrong-typed slice to [] / {}.
+ * non-object entries from array slices, runs the per-item sanitizer for habits,
+ * notes, tasks and projects, and coerces a wrong-typed slice to [] / {}.
  */
 export function sanitizeStateSlice(partial: any): any {
   if (!isObject(partial)) return partial;
@@ -71,7 +77,7 @@ export function sanitizeStateSlice(partial: any): any {
   for (const key of ARRAY_KEYS) {
     if (!(key in out)) continue;
     const arr = Array.isArray(out[key]) ? out[key].filter(isObject) : [];
-    out[key] = key === 'habits' ? arr.map(sanitizeHabit) : key === 'notes' ? arr.map(sanitizeNote) : arr;
+    out[key] = SANITIZERS[key] ? arr.map(SANITIZERS[key]) : arr;
   }
   for (const key of OBJECT_KEYS) {
     if (!(key in out)) continue;

@@ -3,11 +3,10 @@
  * completeTask / reopenTask in the store. Reads the store at call time, so nothing
  * works from an old copy; reminders follow by themselves (lib/taskNotifications.ts).
  */
-import { useAppStore, type Priority, type Task } from '../store/useAppStore';
+import { useAppStore, type Priority, type ProjectSection, type Task } from '../store/useAppStore';
 import { NEUTRAL_COLOR, DEFAULT_COLOR } from './palette';
 import { getFormatDateStr } from './days';
-import { calculateNextOccurrence } from './recurrence';
-import { addedToToday, afterDateChange, isInToday, isLive, progressOf, takenOutOfToday } from './taskRules';
+import { addedToToday, afterDateChange, canSweep, finishTask, isInToday, progressOf, readFolderOrder, takenOutOfToday } from './taskRules';
 
 const store = () => useAppStore.getState();
 
@@ -42,7 +41,7 @@ export function saveTask(id: string, fields: Partial<Task>) {
   changeTask(id, {
     ...fields, ...(before ? afterDateChange(before, fields, getFormatDateStr()) : {}),
     // Its old place means nothing in another folder.
-    ...(before && before.projectId !== fields.projectId ? { rank: undefined } : {}), ...(fields.promised ? {} : { promiseBrokenAt: null, promiseKeptAt: undefined }),
+    ...(before && before.projectId !== fields.projectId ? { rank: undefined, sectionId: undefined } : {}), ...(fields.promised ? {} : { promiseBrokenAt: null, promiseKeptAt: undefined }),
     hasProgress: !!fields.subTasks?.length, progress: progressOf(fields.subTasks), lastTouchedAt: Date.now(),
   });
 }
@@ -106,7 +105,7 @@ export function archiveProject(id: string) {
 
 /** Deletes a project. Its tasks go to the Inbox, or to the trash with it. */
 export function removeProject(id: string, withTasks: boolean) {
-  changeTasks(t => t.projectId === id, withTasks ? { status: 'trash', projectId: undefined, rank: undefined, lastTouchedAt: Date.now() } : { projectId: undefined, rank: undefined });
+  changeTasks(t => t.projectId === id, withTasks ? { status: 'trash', projectId: undefined, sectionId: undefined, rank: undefined, lastTouchedAt: Date.now() } : { projectId: undefined, sectionId: undefined, rank: undefined });
   store().deleteProject(id);
 }
 
@@ -116,12 +115,45 @@ export const toggleToday = (id: string) => changeTask(id, (t) => {
   return { ...(isInToday(t, today) ? takenOutOfToday(today) : addedToToday()), lastTouchedAt: Date.now() };
 });
 
-/** Clears finished tasks. Those in a project stay as its record; repeating ones rest until their next date. */
-export function sweepDone() {
+/** Archives finished Inbox tasks and returns them as they were, for undoSweep. Repeating ones go to their next date. */
+export function sweepDone(before?: string): Task[] {
+  const swept = store().tasks.filter(t => canSweep(t, before));
+  if (!swept.length) return swept;
   const now = Date.now();
-  store().setTasks(store().tasks.flatMap((t): Task[] => {
-    if (!t.completed || !isLive(t)) return [t];
-    if (t.recurType !== 'none') return [{ ...t, completed: false, status: 'resting', deadlineDate: calculateNextOccurrence(t), lastTouchedAt: now }];
-    return t.projectId ? [t] : [];
-  }));
+  changeTasks(t => swept.includes(t), t => t.recurType && t.recurType !== 'none' ? finishTask(t, now).task : { status: 'archived' });
+  return swept;
+}
+export function undoSweep(swept: Task[]) {
+  const before = new Map(swept.map(t => [t.id, t]));
+  store().setTasks(store().tasks.map(t => before.get(t.id) ?? t));
+}
+
+/** The first time the app is open on a new day: yesterday's finished tasks leave the list. */
+export function autoSweep() {
+  const today = getFormatDateStr();
+  if (!store().autoSweep || store().lastSweepDay === today) return;
+  store().setLastSweepDay(today);
+  sweepDone(today);
+}
+
+/** Empties the archive of finished tasks; what was put away unfinished stays. */
+export const deleteArchivedDone = () => store().setTasks(store().tasks.filter(t => !(t.status === 'archived' && t.completed)));
+
+// ─── Separators ───
+const changeSections = (projectId: string, change: (sections: ProjectSection[]) => ProjectSection[]) => {
+  const project = store().projects.find(p => p.id === projectId);
+  if (project) store().addOrUpdateProject({ ...project, sections: change(project.sections ?? []), lastTouchedAt: Date.now() });
+};
+export const addSection = (projectId: string, name: string) => changeSections(projectId, sections => [...sections, { id: `s_${Date.now()}`, name }]);
+export const renameSection = (projectId: string, id: string, name: string) => changeSections(projectId, sections => sections.map(s => s.id === id ? { ...s, name } : s));
+/** Its tasks stay in the folder, above the first separator. */
+export function deleteSection(projectId: string, id: string) {
+  changeSections(projectId, sections => sections.filter(s => s.id !== id));
+  changeTasks(t => t.sectionId === id, { sectionId: undefined });
+}
+/** Saves a folder as it was dragged, separators included. */
+export function placeFolder(projectId: string, ids: string[]) {
+  const { sectionIds, places } = readFolderOrder(ids);
+  changeSections(projectId, sections => [...sections].sort((a, b) => sectionIds.indexOf(a.id) - sectionIds.indexOf(b.id)));
+  changeTasks(t => places.has(t.id), t => places.get(t.id)!);
 }
