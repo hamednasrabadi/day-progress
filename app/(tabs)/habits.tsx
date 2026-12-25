@@ -1,12 +1,14 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, Modal, BackHandler, AppState } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, useWindowDimensions, Modal, BackHandler, AppState } from 'react-native';
 import { Text, TextInput } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IntentPanel } from '../../components/IntentPanel';
 import { DayRatingCheckIn } from '../../components/DayRatingCheckIn';
 import { getTheme, hexToRgba, strengthColor } from '../../lib/timelineTheme';
+import { DateStrip, type DateStripHandle } from '../../components/habits/DateStrip';
 import { HabitCard } from '../../components/habits/HabitCard';
-import { diffInDays, getFormatDateStr } from '../../lib/days';
+import { JumpToDay } from '../../components/habits/JumpToDay';
+import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
 import { completionsOn, getPactQuestion, getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
 import { playSfx } from '../../lib/sounds';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
@@ -31,7 +33,7 @@ import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn, sc
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
 import { LIST_SEPARATOR, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_SHORT, dayLabel, dayMonth, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
+import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS_SHORT, dayLabel, dayMonth } from '../../lib/i18n/dates';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -216,7 +218,9 @@ function longestRun(dates: string[] = []): number {
 // ─── MAIN ENGINE ───
 export default function HabitsScreen() {
   const insets = useSafeAreaInsets();
-  
+  // Room for the title, "Back to today" and three icons on one line.
+  const narrow = useWindowDimensions().width < 400;
+
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
     addOrUpdateHabit, deleteHabit, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction,
@@ -252,7 +256,7 @@ export default function HabitsScreen() {
   // Pact history modal
   const [showPactHistory, setShowPactHistory] = useState(false);
 
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [selectedDateStr, setSelectedDateStr] = useState(() => getFormatDateStr());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   // Habit pending retirement — drives the Keep-or-Vanish prompt.
   const [retireTarget, setRetireTarget] = useState<Habit | null>(null);
@@ -658,12 +662,10 @@ export default function HabitsScreen() {
   ]);
 
   // --- DATA PREP ---
-  // Stable date string — only recomputes when selectedDate actually changes
-  const selectedDateStr = useMemo(() => getFormatDateStr(selectedDate), [selectedDate]);
-  const selectedJsDayName = useMemo(() => JS_DAYS[selectedDate.getDay()], [selectedDate]);
+  const selectedJsDayName = JS_DAYS[dayToDate(selectedDateStr).getDay()];
 
   // ── Day rollover ──────────────────────────────────────────────────────────
-  // selectedDate is captured once at mount and only changes on a chip tap, so
+  // The selected day is captured once at mount and only changes on a chip tap, so
   // it goes stale the moment the user's clock crosses local midnight while the
   // app sits open or backgrounded. A stale day makes isAllDone's TODAY-only
   // guard fail — so completing the last habit after midnight wouldn't fire the
@@ -673,31 +675,24 @@ export default function HabitsScreen() {
   const viewingTodayRef = useRef(true);
   const rollToTodayIfTracking = useCallback(() => {
     if (!viewingTodayRef.current) return;
-    if (getFormatDateStr(selectedDate) !== getFormatDateStr()) setSelectedDate(new Date());
-  }, [selectedDate]);
+    setSelectedDateStr(getFormatDateStr());
+  }, []);
   useFocusEffect(useCallback(() => {
     rollToTodayIfTracking();
-    // Catch the rollover even if the tab stays open across midnight.
-    const now = new Date();
-    const nextMidnight = new Date(now); nextMidnight.setHours(24, 0, 5, 0); // ~5s past local midnight
-    const t = setTimeout(rollToTodayIfTracking, Math.max(1000, nextMidnight.getTime() - now.getTime()));
+    // Catch the rollover even if the tab stays open across midnight, every midnight.
+    let t: ReturnType<typeof setTimeout>;
+    const armForMidnight = () => {
+      const now = new Date();
+      const nextMidnight = new Date(now); nextMidnight.setHours(24, 0, 5, 0); // ~5s past local midnight
+      t = setTimeout(() => { rollToTodayIfTracking(); armForMidnight(); }, Math.max(1000, nextMidnight.getTime() - now.getTime()));
+    };
+    armForMidnight();
     return () => clearTimeout(t);
   }, [rollToTodayIfTracking]));
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') rollToTodayIfTracking(); });
     return () => sub.remove();
   }, [rollToTodayIfTracking]);
-
-  const weekWindow = useMemo(() => {
-    const today = new Date();
-    return Array.from({length: 7}).map((_, i) => { 
-      const d = new Date(today); 
-      d.setDate(today.getDate() - 3 + i); 
-      return d; 
-    });
-  // Recompute once per day, not on every render — keyed off date string
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getFormatDateStr(new Date())]);
 
   const next14Days = useMemo(() => {
     const today = new Date();
@@ -858,11 +853,18 @@ export default function HabitsScreen() {
     setDetailHabit(fresh || habit);
   }, []);
 
+  // Days ahead and days more than 3 back are look-only. Say why for the past; ahead, the buzz is enough.
+  const handleLocked = useCallback((dateStr: string) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    if (dateStr < getFormatDateStr()) showWhisper(tr('Only the last 3 days can be changed.'));
+  }, [showWhisper]);
+
   const handleNotePress = useCallback((habitId: string, dateStr: string) => {
+    if (!isEditableDay(dateStr, getFormatDateStr())) { handleLocked(dateStr); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const habit = useAppStore.getState().habits.find(h => h.id === habitId);
     setNoteModal({ habitId, dateStr, text: habit?.completionNotes?.[dateStr] || '' });
-  }, []);
+  }, [handleLocked]);
 
   const saveCompletionNote = useCallback(() => {
     if (!noteModal) return;
@@ -929,6 +931,7 @@ export default function HabitsScreen() {
         theme={theme}
         onAction={handleHabitAction}
         onOpen={handleOpenDetail}
+        onLocked={handleLocked}
         onArchive={updateHabitStatus}
         // Completion-note button is gated by passing undefined when locked;
         // the card only renders the Note pressable when onNotePress exists.
@@ -936,13 +939,7 @@ export default function HabitsScreen() {
         notesUnlocked={completionNotesUnlocked}
       />
     );
-  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, updateHabitStatus, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked]);
-
-  const getTodayLabel = useCallback(() => {
-    const dayName = WEEKDAYS[selectedDate.getDay()];
-    if (calendarType === 'shamsi') { const parts = getShamsiDateParts(selectedDate); return withWeekday(dayName, monthDay(SHAMSI_MONTHS_SHORT[parts.month - 1], parts.day)); }
-    return withWeekday(dayName, gregorianDate(selectedDate));
-  }, [selectedDate, calendarType]);
+  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, updateHabitStatus, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked]);
 
   const globalStrength = useMemo(() => {
     // The ONE grade number, shared with the chart modal and the Challenges gate so
@@ -1133,14 +1130,22 @@ export default function HabitsScreen() {
   }, [pact, habits, todayStr, setPact, showWhisper]);
 
 
-  // Memoized date selection handler
-  const handleDateSelect = useCallback((date: Date) => {
+  // ── The day strip ── from a month back to a year ahead (components/habits/DateStrip.tsx).
+  const strip = useRef<DateStripHandle>(null);
+  const [todayVisible, setTodayVisible] = useState(true);
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const handleDateSelect = useCallback((day: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // Track whether the user is sitting on "today" so the midnight rollover
     // only auto-advances when they haven't deliberately picked another day.
-    viewingTodayRef.current = getFormatDateStr(date) === getFormatDateStr();
-    setSelectedDate(date);
+    viewingTodayRef.current = day === getFormatDateStr();
+    setSelectedDateStr(day);
   }, []);
+  const goToDay = useCallback((day: string) => {
+    setJumpOpen(false);
+    handleDateSelect(day);
+    strip.current?.show(day);
+  }, [handleDateSelect]);
 
   // Memoized frequency toggle
   const handleFrequencyToggle = useCallback((day: string) => {
@@ -1164,9 +1169,27 @@ export default function HabitsScreen() {
           <Animated.View style={[{ flex: 1 }, eclipseUiShift]}>
             <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
-                <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
+                  {(selectedDateStr !== todayStr || !todayVisible) && (
+                    <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
+                      <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
+                        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '800' }}>{narrow ? tr('Today') : tr('Back to today')}</Text>
+                      </TouchableOpacity>
+                    </Animated.View>
+                  )}
+                </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
-                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{getTodayLabel()}</Text>
+                  <TouchableOpacity
+                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setJumpOpen(true); }}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityHint={tr('Go to a day')}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                  >
+                    <Feather name="calendar" size={12} color={theme.textMain} />
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{dayLabel(selectedDateStr, calendarType, { weekday: true })}</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity onPress={toggleCalendar} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
                     <Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: '900', letterSpacing: 0.5 }}>• {calendarType === 'shamsi' ? tr('SHAMSI') : tr('GREGORIAN')}</Text>
                   </TouchableOpacity>
@@ -1220,33 +1243,15 @@ export default function HabitsScreen() {
                       </Pressable>
                     )}
 
-                    <View style={{ marginBottom: 15, flexDirection: 'row', justifyContent: 'space-between' }}>
-                      {weekWindow.map(date => {
-                        const dStr = getFormatDateStr(date);
-                        const isSelected = dStr === selectedDateStr;
-                        const isToday = dStr === getFormatDateStr();
-                        return (
-                          // Compact Tinted chip — matches the Timeline tab's strip
-                          // visually. No borders. Selected = full inverted fill;
-                          // today = faint textMain tint; others = transparent.
-                          <TouchableOpacity
-                            key={dStr}
-                            onPress={() => handleDateSelect(date)}
-                            style={{
-                              alignItems: 'center', paddingVertical: 7, borderRadius: 12, width: '13%',
-                              backgroundColor: isSelected
-                                ? theme.textMain
-                                : isToday
-                                  ? hexToRgba(theme.textMain, isDarkMode ? 0.14 : 0.08)
-                                  : 'transparent',
-                            }}
-                          >
-                            <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: isSelected ? theme.bg : theme.textSub, fontSize: 9, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 }}>{WEEKDAYS_SHORT[date.getDay()]}</Text>
-                            <Text style={{ color: isSelected ? theme.bg : isToday ? theme.textMain : theme.textSub, fontSize: 14, fontWeight: '900', marginTop: 2 }}>{num(calendarType === 'shamsi' ? getShamsiDateParts(date).day : date.getDate())}</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
+                    <DateStrip
+                      ref={strip}
+                      selected={selectedDateStr}
+                      today={todayStr}
+                      calendar={calendarType}
+                      theme={theme}
+                      onSelect={handleDateSelect}
+                      onTodayVisible={setTodayVisible}
+                    />
 
                     {/* WEEKLY REVIEW — "close the week", in-content during its 30h
                         window (6pm end-of-week day → end of next day). Tapping
@@ -1332,6 +1337,10 @@ export default function HabitsScreen() {
               />
             </View>
           </Animated.View>
+
+          {jumpOpen && (
+            <JumpToDay selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={() => setJumpOpen(false)} />
+          )}
 
           {/* GLOBAL SETTINGS — rehomed from the Timeline. */}
           <SettingsSheet

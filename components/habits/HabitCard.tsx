@@ -9,7 +9,7 @@ import { Feather } from '@expo/vector-icons';
 import { Swipeable } from 'react-native-gesture-handler';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, useReducedMotion, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Text } from '../../lib/typography';
-import { getFormatDateStr } from '../../lib/days';
+import { getFormatDateStr, isEditableDay } from '../../lib/days';
 import { percentText, ratio, tr } from '../../lib/i18n';
 import { PHYSICAL_LEFT } from '../../lib/rtl';
 import { playSfx } from '../../lib/sounds';
@@ -29,15 +29,15 @@ const makeLeftActions = (theme: any) => (p: any, d: RNAnimated.AnimatedInterpola
 };
 
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
-const makeRightActions = (theme: any, habitId: string, selectedDateStr: string, onAction: any, isFuture: boolean) => () => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 10, gap: 10, width: 140, marginBottom: 12, opacity: isFuture ? 0.3 : 1 }}>
-    <Pressable onPress={() => { if (isFuture) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAction(habitId, 'rest', selectedDateStr); }} style={{ backgroundColor: theme.freeze, padding: 12, borderRadius: 12 }}><Feather name="coffee" size={18} color="#FFF" /></Pressable>
-    <Pressable onPress={() => { if (isFuture) return; Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); onAction(habitId, 'skipped', selectedDateStr); }} style={{ backgroundColor: theme.danger, padding: 12, borderRadius: 12 }}><Feather name="x" size={18} color="#FFF" /></Pressable>
+const makeRightActions = (theme: any, habitId: string, selectedDateStr: string, onAction: any, locked: boolean) => () => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 10, gap: 10, width: 140, marginBottom: 12, opacity: locked ? 0.3 : 1 }}>
+    <Pressable onPress={() => { if (locked) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAction(habitId, 'rest', selectedDateStr); }} style={{ backgroundColor: theme.freeze, padding: 12, borderRadius: 12 }}><Feather name="coffee" size={18} color="#FFF" /></Pressable>
+    <Pressable onPress={() => { if (locked) return; Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); onAction(habitId, 'skipped', selectedDateStr); }} style={{ backgroundColor: theme.danger, padding: 12, borderRadius: 12 }}><Feather name="x" size={18} color="#FFF" /></Pressable>
   </View>
 );
 
 // ─── MEMOIZED HABIT CARD ───
-export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount, currentStatus, currentStreak, strengthScore, theme, onAction, onOpen, onArchive, onNotePress, notesUnlocked }: any) {
+export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount, currentStatus, currentStreak, strengthScore, theme, onAction, onOpen, onLocked, onArchive, onNotePress, notesUnlocked }: any) {
   const progress = useSharedValue(0);
   const scale = useSharedValue(1);
   const shake = useSharedValue(0);
@@ -59,6 +59,11 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   // Whether one more completion finishes the day: 3 of 3, not 1 of 3.
   const finishesRef = useRef(false);
   useEffect(() => { finishesRef.current = todayCount + 1 >= habit.targetCount; }, [todayCount, habit.targetCount]);
+
+  // Days ahead, and days too far back, can be looked at but not changed.
+  const locked = !isEditableDay(selectedDateStr, getFormatDateStr());
+  const lockedRef = useRef(locked);
+  useEffect(() => { lockedRef.current = locked; }, [locked]);
 
   // Rows are recycled while scrolling: an effect still running must not carry over
   // to the next habit or day shown in this one.
@@ -101,9 +106,9 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   }, [onAction, scale]);
 
   const handlePressIn = useCallback(() => {
-    if (isFutureDateRef.current) return;
     // Reset the "held long enough to block tap" flag each press
     hasJustSwept.current = false;
+    if (lockedRef.current) return;
     if (statusRef.current === 'pending') {
       sweepTimeout.current = setTimeout(() => {
         isSweeping.current = true;
@@ -147,16 +152,13 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     onOpen(habit);
   }, [habit, onOpen]);
 
-  const isFutureDateRef = useRef(false);
-  useEffect(() => { isFutureDateRef.current = selectedDateStr > getFormatDateStr(); }, [selectedDateStr]);
-
   const handleToggle = useCallback(() => {
-    if (isFutureDateRef.current) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
+    if (lockedRef.current) { onLocked(selectedDateRef.current); return; }
     if (statusRef.current !== 'done') { complete(); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
     playSfx('undo');
     onAction(habitIdRef.current, 'pending', selectedDateRef.current);
-  }, [complete, onAction]);
+  }, [complete, onAction, onLocked]);
 
   const handleArchive = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -173,8 +175,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
 
   // Memoize the swipe renderers so Swipeable doesn't recreate them each render
   const renderLeft = useMemo(() => makeLeftActions(theme), [theme]);
-  const isFuture = selectedDateStr > getFormatDateStr();
-  const renderRight = useMemo(() => makeRightActions(theme, habit.id, selectedDateStr, onAction, isFuture), [theme, habit.id, selectedDateStr, onAction, isFuture]);
+  const renderRight = useMemo(() => makeRightActions(theme, habit.id, selectedDateStr, onAction, locked), [theme, habit.id, selectedDateStr, onAction, locked]);
 
   return (
     // No layout-spring here: this is a recycled FlashList row, and Reanimated
@@ -210,7 +211,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
                 {currentStatus === 'pending' && habit.targetCount > 1 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#222' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{ratio(todayCount, habit.targetCount, ' / ')} {habit.unit}</Text></View>}
                 {strengthScore > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(strengthColor(strengthScore, theme.isDark, habit.color), 0.15) }}><Text style={{ fontSize: 10, fontWeight: '900', color: strengthColor(strengthScore, theme.isDark, habit.color) }}>{percentText(strengthScore)}</Text></View>}
                 {habit.hasReminder && currentStatus === 'pending' && <Feather name="bell" size={10} color={theme.textSub} style={{ opacity: 0.4 }} />}
-                {currentStatus === 'done' && notesUnlocked && onNotePress && (
+                {currentStatus === 'done' && notesUnlocked && onNotePress && (!locked || !!habit.completionNotes?.[selectedDateStr]) && (
                   <Pressable onPress={() => onNotePress(habit.id, selectedDateStr)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: habit.completionNotes?.[selectedDateStr] ? hexToRgba(habit.color, 0.15) : hexToRgba(theme.textSub, 0.15) }}>
                     <Feather name={habit.completionNotes?.[selectedDateStr] ? 'file-text' : 'plus'} size={10} color={habit.completionNotes?.[selectedDateStr] ? habit.color : theme.textMain} />
                     <Text style={{ fontSize: 10, fontWeight: '800', color: habit.completionNotes?.[selectedDateStr] ? habit.color : theme.textMain }}>{tr('Note')}</Text>
