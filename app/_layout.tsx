@@ -22,7 +22,7 @@ import notifee, { EventType } from '@notifee/react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { preloadSounds } from '../lib/sounds';
 import { ensureAppChannels } from '../lib/notifChannels';
-import { useAppStore } from '../store/useAppStore';
+import { flushStore, useAppStore } from '../store/useAppStore';
 import { Whisper } from '../components/Whisper';
 import { DeepWorkHost } from '../components/deepwork/DeepWorkHost';
 import { closeDeepWork, openSession } from '../components/deepwork/session';
@@ -34,6 +34,7 @@ import { useUnlockTriggers } from '../lib/unlockTriggers';
 import { listenForTaps, notificationTapped, openTapsWith } from '../lib/notificationTaps';
 import { autoSweep, wakeRestingTasks } from '../lib/taskActions';
 import { watchChallenges } from '../lib/challengeActions';
+import { watchIntents } from '../lib/intentRollover';
 import { watchReminders } from '../lib/reminders';
 import { syncLayoutDirection } from '../lib/i18n';
 
@@ -81,6 +82,13 @@ export default function RootLayout() {
   // Reminders and overdue challenges follow the data, whichever screen changed it.
   useEffect(() => watchReminders(), []);
   useEffect(() => watchChallenges(), []);
+  useEffect(() => watchIntents(), []);
+
+  // Android may end the app as soon as it is out of sight: nothing may be left to save.
+  useEffect(() => {
+    const app = AppState.addEventListener('change', (state) => { if (state !== 'active') flushStore(); });
+    return () => app.remove();
+  }, []);
 
   // ── First-launch growth intro ───────────────────────────────────────────
   // Gated on hydration so a returning user (introSeen restored from backup)

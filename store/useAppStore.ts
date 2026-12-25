@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import { createMMKV } from 'react-native-mmkv';
 import { Feather } from '@expo/vector-icons';
 // Imported for unlockAll's "mark every dot/whisper seen" loop. Circular —
@@ -11,7 +11,7 @@ import { ALL_FEATURE_IDS } from '../lib/unlocks';
 // is erased at compile time — no circular dependency at runtime).
 import { isDayConquered } from '../lib/habitScore';
 import { addDays, getFormatDateStr } from '../lib/days';
-import { canTickIntent, carriedCopy, carryIntent } from '../lib/intentRules';
+import { canTickIntent, carriedCopy, carryIntent, finishIntent, rollIntents } from '../lib/intentRules';
 import { completionsOn } from '../lib/pactRules';
 import { reorderWithin } from '../lib/reorder';
 import { addToLedger, logProgress } from '../lib/challengeLog';
@@ -61,10 +61,30 @@ try {
 // IDs and a generic message.
 export type UnlockWhisper = { featureIds: string[]; message: string };
 
-const zustandStorage: StateStorage = {
-  setItem: (name, value) => storage.set(name, value),
-  getItem: (name) => storage.getString(name) ?? null,
-  removeItem: (name) => storage.remove(name),
+// Saving turns the whole store into text, notes and history included, which takes longer than
+// everything else a tap does. One tap can change the store several times, so the changes are
+// saved together a moment later. flushStore saves right away: the root layout calls it when the
+// app leaves the screen, and so must anything that restarts the app.
+const SAVE_DELAY_MS = 120;
+let unsaved: { name: string; value: StorageValue<unknown> } | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function flushStore() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!unsaved) return;
+  const { name, value } = unsaved;
+  unsaved = null;
+  storage.set(name, JSON.stringify(value));
+}
+
+const zustandStorage: PersistStorage<unknown> = {
+  setItem: (name, value) => {
+    unsaved = { name, value };
+    saveTimer ??= setTimeout(flushStore, SAVE_DELAY_MS);
+  },
+  getItem: (name) => JSON.parse(storage.getString(name) ?? 'null'),
+  removeItem: (name) => { unsaved = null; storage.remove(name); },
 };
 
 // ─── HABIT TYPES ───
@@ -448,6 +468,7 @@ export type Intent = {
   pushedFromDate?: string;  // earliest date in the chain (set on first push)
   pushCount: number;        // consecutive push count; resets on completion or rethink
   carriedToId?: string;     // on a past intent: the copy made for a later day
+  carriedFromId?: string;   // on such a copy: the past intent it came from
   createdAt: number;        // ms timestamp
 };
 
@@ -861,6 +882,10 @@ export interface AppState {
   deleteIntent: (id: string) => void;
   pushIntentToTomorrow: (id: string) => void;
   carryIntentToToday: (id: string) => void;
+  /** The last day whose open past intents were brought to today. */
+  intentsRolledOn?: string;
+  /** Once per new day (lib/intentRollover.ts). */
+  rollIntentsToToday: () => void;
   // The list itself holds the order: these ids trade places, the rest stay put.
   reorderIntents: (ids: string[]) => void;
   shipIntentBackToToday: (id: string) => void;
@@ -1399,7 +1424,7 @@ export const useAppStore = create<AppState>()(
         const intent = s.intents.find(i => i.id === id);
         if (!intent || !canTickIntent(intent, s.intents, getFormatDateStr())) return {};
         const done = !intent.completed;
-        const intents = s.intents.map(i => i.id === id ? { ...i, completed: done } : i);
+        const intents = done ? finishIntent(s.intents, id) : s.intents.map(i => i.id === id ? { ...i, completed: false } : i);
         if (!intent.sourceType || !intent.sourceId) return { intents };
         const { sourceType, sourceId, date } = intent;
 
@@ -1478,6 +1503,13 @@ export const useAppStore = create<AppState>()(
         const now = Date.now();
         return { intents: carryIntent(s.intents, id, getFormatDateStr(), `int_${now}_${Math.random().toString(36).slice(2, 6)}`, now) };
       }),
+      rollIntentsToToday: () => {
+        const today = getFormatDateStr();
+        const s = get();
+        // A clock set back must not bring days back that were already gone through.
+        if (s.intentsRolledOn && s.intentsRolledOn >= today) return;
+        set({ intents: rollIntents(s, today, Date.now()), intentsRolledOn: today });
+      },
       pushIntentToTomorrow: (id) => set((s) => ({
         intents: s.intents.map(i => i.id === id ? {
           ...i,
@@ -1489,13 +1521,9 @@ export const useAppStore = create<AppState>()(
       // Only once the day's target is reached: one glass of three doesn't finish the intent.
       autoCheckIntentsForHabit: (habitId, dateStr) => set((s) => {
         const habit = s.habits.find(h => h.id === habitId);
-        if (!habit || completionsOn(habit, dateStr) < habit.targetCount) return {};
-        return {
-          intents: s.intents.map(i =>
-            i.sourceType === 'habit' && i.sourceId === habitId && i.date === dateStr && !i.completed && !carriedCopy(i, s.intents)
-              ? { ...i, completed: true } : i
-          ),
-        };
+        if (!habit || completionsOn(habit, dateStr) < habit.targetCount) return s;
+        const waiting = s.intents.filter(i => i.sourceType === 'habit' && i.sourceId === habitId && i.date === dateStr && !i.completed);
+        return waiting.length ? { intents: waiting.reduce((list, i) => finishIntent(list, i.id), s.intents) } : s;
       }),
       autoCheckIntentsForChallenge: (challengeId, dateStr) => set((s) => ({
         intents: s.intents.map(i =>
@@ -1514,7 +1542,7 @@ export const useAppStore = create<AppState>()(
           (acc, d) => acc + (d === dateStr ? 1 : 0),
           0
         );
-        if (completionsToday < habit.targetCount) return {};
+        if (completionsToday < habit.targetCount) return s;
 
         let touched = false;
         const updatedChallenges = s.challenges.map(c => {
@@ -1561,7 +1589,7 @@ export const useAppStore = create<AppState>()(
           };
         });
 
-        return touched ? { challenges: updatedChallenges } : {};
+        return touched ? { challenges: updatedChallenges } : s;
       }),
 
       // ── Weekly reflection ──
@@ -1627,6 +1655,7 @@ export const useAppStore = create<AppState>()(
           activeDeepWork: null,
           diaryEntries: [],
           intents: [],
+          intentsRolledOn: undefined,
           weeklyReflections: {},
           reflectedKeys: [],
           whispersSeen: {},
@@ -1644,7 +1673,7 @@ export const useAppStore = create<AppState>()(
       // (The v0→v1 step below is the historical unlocks-slice reshape:
       //  whispersSeen array→record, unlocks→unlockedFeatures, etc.)
       name: STORAGE_NAME,
-      storage: createJSONStorage(() => zustandStorage),
+      storage: zustandStorage,
       version: 9,
       migrate: (persistedState: any, version: number) => {
         // SAFETY 1 — automatic pre-migration backup. migrate runs ONLY when an

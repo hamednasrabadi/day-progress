@@ -3,7 +3,7 @@
  * scripts/verify-habits.mjs can load it from plain Node.
  */
 import type { AppState, Habit } from '../store/useAppStore';
-import { addDays, diffInDays } from './days';
+import { EDITABLE_DAYS_BACK, addDays, diffInDays } from './days';
 import { isHabitScheduledOn, isPausedOn } from './habitScore';
 
 type Pact = NonNullable<AppState['pact']>;
@@ -54,21 +54,29 @@ export function getPactStatus(pact: Pact, habits: Habit[], today: string) {
   return { daysLeft, isExpired: daysLeft < 0, habitProgress, allDone: habitProgress.every(hp => hp.completed >= hp.required), level: pact.level };
 }
 
+export type PactGap = { habit: Habit; days: string[] };
+
 /**
- * After the deadline: is it likely that a tick was just forgotten? Yes when every
- * unfinished habit is exactly one day short and its last due day is blank. A day
- * marked rest or skip is an answer already. Returns the first habit to ask about.
+ * After the deadline: could the Pact have been kept, with only the ticks forgotten? Yes when
+ * every unfinished habit has as many blank due days in the last three up to the deadline as it
+ * is short (as many as a habit can be filled in for). A day marked rest or skip is an answer already. Returns those habits with the days
+ * a "yes" fills in, or null when there is nothing to ask.
  */
-export function getPactQuestion(pact: Pact, habits: Habit[], today: string): { habit: Habit; day: string } | null {
+export function getPactQuestion(pact: Pact, habits: Habit[], today: string): PactGap[] | null {
   const { isExpired, allDone, habitProgress } = getPactStatus(pact, habits, today);
   if (!isExpired || allDone || pact.answeredDeadline === pact.deadline) return null;
-  const questions = habitProgress.filter(hp => hp.completed < hp.required).map((hp) => {
-    const habit = find(habits, hp.id);
-    if (!habit || habit.status !== 'active' || hp.required - hp.completed !== 1) return null;
-    let day = pact.deadline;
-    while (day >= pact.startedAt && !isHabitScheduledOn(habit, day)) day = addDays(day, -1);
-    const answered = habit.restDays.includes(day) || habit.skippedDays.includes(day) || isPausedOn(habit, day);
-    return day < pact.startedAt || answered || completionsOn(habit, day) >= habit.targetCount ? null : { habit, day };
-  });
-  return questions.includes(null) ? null : questions[0];
+  const lastDays = Array.from({ length: EDITABLE_DAYS_BACK }, (_, i) => addDays(pact.deadline, -i)).filter(day => day >= pact.startedAt);
+  const gaps: PactGap[] = [];
+  for (const { id, completed, required } of habitProgress) {
+    if (completed >= required) continue;
+    const habit = find(habits, id);
+    if (!habit || habit.status !== 'active') return null;
+    const blank = lastDays.filter(day => isHabitScheduledOn(habit, day) && completionsOn(habit, day) < habit.targetCount
+      && !habit.restDays.includes(day) && !habit.skippedDays.includes(day) && !isPausedOn(habit, day));
+    // The latest ones first: those are the likeliest to have been forgotten.
+    const days = blank.slice(0, required - completed).reverse();
+    if (days.length < required - completed) return null;
+    gaps.push({ habit, days });
+  }
+  return gaps;
 }

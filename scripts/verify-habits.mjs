@@ -41,7 +41,7 @@ const { calculateStrengthScore, scoreDay } = await load('lib/habitScore.ts');
 const { getPactQuestion, getPactStatus, pactDeadline, pactRequirement } = await load('lib/pactRules.ts');
 const { canCarryIntent } = await load('lib/intentRules.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
-const { useAppStore } = await load('store/useAppStore.ts');
+const { flushStore, storage, useAppStore } = await load('store/useAppStore.ts');
 
 const failures = [];
 const check = (label, got, expected) => {
@@ -85,23 +85,28 @@ check('before the start does not count', status([-8, -7, -2, -1]), [2, true, fal
 // ─── "Did you do it?" after the deadline ───
 const ask = (done, extra, ...habits) => {
   const q = getPactQuestion(pact(extra), habits.length ? habits : [habit('a', { done })], TODAY);
-  return q && [q.habit.id, diffInDays(TODAY, q.day)];
+  return q && q.map(({ habit: h, days }) => [h.id, ...days.map((d) => diffInDays(TODAY, d))]);
 };
 const two = { habits: [{ id: 'a', tier: 1 }, { id: 'b', tier: 1 }] };
-check('one day short, deadline day blank', ask([-4, -3, -2]), ['a', -1]);
-check('a tick after the deadline changes nothing', ask([-4, -3, -2, 0]), ['a', -1]);
+check('one day short, deadline day blank', ask([-4, -3, -2]), [['a', -1]]);
+check('a tick after the deadline changes nothing', ask([-4, -3, -2, 0]), [['a', -1]]);
 check('finished', ask([-4, -3, -2, -1]), null);
-check('two days short', ask([-3, -2]), null);
-check('one short, but the last day was done', ask([-3, -2, -1]), null);
+check('two days short, both blank before the deadline', ask([-4, -3]), [['a', -2, -1]]);
+check('three days short, the last three blank', ask([-5]), [['a', -3, -2, -1]]);
+check('two short, one of them long ago', ask([-3, -2]), null);
+check('one short, the day before the deadline is blank', ask([-4, -3, -1]), [['a', -2]]);
+check('one short, but the last three days were done', ask([-3, -2, -1]), null);
+check('nothing done at all', ask([]), null);
 check('still running', ask([-4, -3, -2], { deadline: TODAY }), null);
 check('already answered no', ask([-4, -3, -2], { answeredDeadline: day(-1) }), null);
-check('answered no to an earlier deadline', ask([-4, -3, -2], { answeredDeadline: day(-9) }), ['a', -1]);
+check('answered no to an earlier deadline', ask([-4, -3, -2], { answeredDeadline: day(-9) }), [['a', -1]]);
 check('rest and skip are answers', [{ restDays: [day(-1)] }, { skippedDays: [day(-1)] }].map((x) => ask([], {}, habit('a', { done: [-4, -3, -2], ...x }))), [null, null]);
 check('not while the habit is archived', ask([], {}, habit('a', { done: [-4, -3, -2], status: 'archived' })), null);
-check('2 of 3 glasses still asks', ask([], {}, habit('a', { targetCount: 3, done: [-4, -4, -4, -3, -3, -3, -2, -2, -2, -1, -1] })), ['a', -1]);
-check('the last due day, not the last day', ask([], { startedAt: day(-8) }, habit('a', { scheduleType: 'interval', intervalDays: 2, startDate: day(-8), done: [-8] })), ['a', -2]);
-check('two habits, one at a time', ask([], two, habit('a', { done: [-4, -3, -2] }), habit('b', { done: [-4, -3, -2] })), ['a', -1]);
-check('the second after the first', ask([], two, habit('a', { done: [-4, -3, -2, -1] }), habit('b', { done: [-4, -3, -2] })), ['b', -1]);
+check('2 of 3 glasses still asks', ask([], {}, habit('a', { targetCount: 3, done: [-4, -4, -4, -3, -3, -3, -2, -2, -2, -1, -1] })), [['a', -1]]);
+check('the last due day, not the last day', ask([], { startedAt: day(-8) }, habit('a', { scheduleType: 'interval', intervalDays: 2, startDate: day(-8), done: [-8] })), [['a', -2]]);
+check('two habits, asked together', ask([], two, habit('a', { done: [-4, -3, -2] }), habit('b', { done: [-4, -3] })), [['a', -1], ['b', -2, -1]]);
+check('only the unfinished one', ask([], two, habit('a', { done: [-4, -3, -2, -1] }), habit('b', { done: [-4, -3, -2] })), [['b', -1]]);
+check('a day before the start is never asked', ask([], { startedAt: day(-2) }, habit('a', { done: [-2] })), null);
 check('no question when another habit is far off', ask([], two, habit('a', { done: [-4, -3, -2] }), habit('b')), null);
 
 // ─── Intents and their linked habit ───
@@ -146,6 +151,60 @@ check('finishing it today leaves the past as it was', intents().map((i) => i.com
 begin(intent('did', -1, { completed: true }), intent('today', 0), intent('next', 4));
 for (const id of ['did', 'today', 'next', 'nobody']) store().carryIntentToToday(id);
 check('nothing else can be carried', intents().length, 3);
+
+// ─── A new day: what was left open comes to today by itself ───
+const morning = (list, extra = {}) => useAppStore.setState({ intents: list, intentsRolledOn: undefined, habits: [], challenges: [], tasks: [{ id: 't', text: 't', completed: false, recurType: 'none', subTasks: [], progress: 0 }], ...extra });
+const roll = () => { store().rollIntentsToToday(); return intents().map(row); };
+morning([intent('older', -2), intent('did', -1, { completed: true }), intent('open', -1), intent('now', 0), intent('next', 1)]);
+check('yesterday\'s open one, not the done or the older ones', roll(), [['older', -2, false, 0, false], ['did', -1, true, 0, false], ['open', -1, false, 0, true], ['now', 0, false, 0, false], ['next', 1, false, 0, false], ['copy', 0, false, 1, false]]);
+check('once a day', [roll().length, store().intentsRolledOn], [6, TODAY]);
+store().deleteIntent(intents().at(-1).id);
+check('dropped today, it stays away', roll().length, 5);
+useAppStore.setState({ intentsRolledOn: day(2) });
+check('a clock set back does nothing', roll().length, 5);
+morning([intent('last', -5), intent('planned', -3), intent('before', -6)], { intentsRolledOn: day(-5) });
+check('after days away: everything since the last visit', roll().filter((r) => r[0] === 'copy').length, 2);
+morning([intent('a', -1, task), intent('b', -1, { sourceType: 'task', sourceId: 'deleted' }), intent('c', -1, linked), intent('d', -1, { sourceType: 'challenge', sourceId: 'x' })], { habits: [habit('water', { status: 'archived' })], challenges: [{ id: 'x', deadState: 'dead' }] });
+check('nothing whose source is gone', roll().filter((r) => r[0] === 'copy').length, 1);
+morning([intent('a', -1, task), intent('b', 0, task)]);
+roll();
+check('already planned today: no second one', intents().map((i) => [i.id, i.carriedToId]), [['a', 'b'], ['b', undefined]]);
+
+// ─── Done yesterday, only the tick was forgotten ───
+morning([intent('old', -1)]); roll();
+store().toggleIntent('old');
+check('ticking the record takes the copy back', intents().map(row), [['old', -1, true, 0, false]]);
+morning([intent('old', -1)]); roll();
+store().toggleIntent(intents()[1].id); store().toggleIntent('old');
+check('not once the copy is done', intents().map((i) => i.completed), [false, true]);
+morning([intent('old', -1, linked)], { habits: [habit('water')] }); roll();
+store().tickHabit('water', day(-1));
+check('the same from the habit card', [intents().map(row), store().habits[0].history], [[['old', -1, true, 0, false]], [day(-1)]]);
+morning([intent('old', -1, linked), intent('mine', 0, linked)], { habits: [habit('water')] }); roll();
+store().tickHabit('water', day(-1));
+check('one planned for today by hand is not taken away', intents().map((i) => [i.id, i.completed]), [['old', true], ['mine', false]]);
+
+// ─── Yes to the Pact question ───
+useAppStore.setState({ habits: [habit('a', { done: [-4, -3] })], intents: [], pact: pact() });
+for (const { habit: h, days } of getPactQuestion(pact(), store().habits, TODAY)) for (const d of days) store().tickHabit(h.id, d, true);
+check('keeps the Pact', getPactStatus(pact(), store().habits, TODAY).allDone, true);
+
+// ─── Saving: many changes, one write, and nothing lost on the way out ───
+const onDisk = () => JSON.parse(storage.getString('titan-app-storage-v28') ?? 'null')?.state.habits?.[0]?.history.length;
+flushStore();
+const written = onDisk();
+store().toggleHabitAction('a', 'done', TODAY);
+check('not yet written', onDisk(), written);
+flushStore();
+check('written when the app leaves the screen', onDisk(), written + 1);
+store().toggleHabitAction('a', 'pending', TODAY);
+await new Promise((done) => setTimeout(done, 250));
+check('and by itself a moment later', onDisk(), written);
+
+// ─── Remembered scores never go stale ───
+const scored = habit('a', { done: [-3, -2, -1] });
+const before = calculateStrengthScore(scored, TODAY);
+check('a new object is scored anew', [calculateStrengthScore({ ...scored, history: [...scored.history, TODAY] }, TODAY) > before, calculateStrengthScore(scored, TODAY)], [true, before]);
 
 // ─── Order ───
 const ids = (list) => list.map((x) => x.id).join('');

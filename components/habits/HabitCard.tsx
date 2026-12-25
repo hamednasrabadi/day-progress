@@ -2,18 +2,18 @@
  * One habit on the Habits tab: hold (or tap the circle) to complete, tap to open,
  * swipe right to archive, swipe left to rest or skip.
  */
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated as RNAnimated, Pressable, TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import { Swipeable } from 'react-native-gesture-handler';
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, useReducedMotion, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Text } from '../../lib/typography';
-import { getFormatDateStr, isEditableDay } from '../../lib/days';
+import { addDays, getFormatDateStr, isEditableDay } from '../../lib/days';
 import { percentText, ratio, tr } from '../../lib/i18n';
 import { PHYSICAL_LEFT } from '../../lib/rtl';
 import { playSfx } from '../../lib/sounds';
-import { hexToRgba, strengthColor } from '../../lib/timelineTheme';
+import { hexToRgba, strengthColor, type Theme } from '../../lib/timelineTheme';
 import { CompletionSpark } from './CompletionSpark';
 
 // ─── SWIPE ACTION RENDERERS (stable — defined outside component, never recreated) ───
@@ -36,8 +36,26 @@ const makeRightActions = (theme: any, habitId: string, selectedDateStr: string, 
   </View>
 );
 
+/** The last 30 days, one dot each. Its own component, so a tick doesn't draw it twice. */
+const MonthDots = React.memo(function MonthDots({ history, restDays, skippedDays, target, color, theme, today }: {
+  history: string[]; restDays?: string[]; skippedDays?: string[]; target: number; color: string; theme: Theme; today: string;
+}) {
+  const first = addDays(today, -29);
+  const counts = new Map<string, number>();
+  for (const day of history) if (day >= first) counts.set(day, (counts.get(day) ?? 0) + 1);
+  return (
+    <View style={{ flexDirection: 'row', gap: 2, marginTop: 10, flexWrap: 'nowrap' }}>
+      {Array.from({ length: 30 }, (_, i) => {
+        const day = addDays(first, i);
+        const backgroundColor = (counts.get(day) ?? 0) >= target ? color : restDays?.includes(day) ? theme.freeze + '60' : skippedDays?.includes(day) ? theme.danger + '60' : theme.border + '40';
+        return <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor }} />;
+      })}
+    </View>
+  );
+});
+
 // ─── MEMOIZED HABIT CARD ───
-export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount, currentStatus, currentStreak, strengthScore, theme, onAction, onOpen, onLocked, onArchive, onNotePress, notesUnlocked }: any) {
+export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount: savedCount, currentStatus: savedStatus, currentStreak, strengthScore, theme, onAction, onOpen, onLocked, onArchive, onNotePress, notesUnlocked }: any) {
   const progress = useSharedValue(0);
   const scale = useSharedValue(1);
   const shake = useSharedValue(0);
@@ -49,6 +67,14 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   const isSweeping = useRef(false);
   const hasJustSwept = useRef(false);
 
+  // A tick shows on the card at once; the store and all that follows from it (score, intents,
+  // goals, reminders, saving) come right after the card is drawn. It names its habit and day,
+  // because the row may show another one by then.
+  const [ahead, setAhead] = useState<{ id: string; day: string; count: number; status: string } | null>(null);
+  const shown = ahead?.id === habit.id && ahead?.day === selectedDateStr ? ahead : null;
+  const currentStatus = shown ? shown.status : savedStatus;
+  const todayCount = shown ? shown.count : savedCount;
+
   // Stable refs so inner callbacks don't need these in deps
   const statusRef = useRef(currentStatus);
   const habitIdRef = useRef(habit.id);
@@ -56,12 +82,13 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   useEffect(() => { statusRef.current = currentStatus; }, [currentStatus]);
   useEffect(() => { selectedDateRef.current = selectedDateStr; }, [selectedDateStr]);
   useEffect(() => { habitIdRef.current = habit.id; }, [habit.id]);
-  // Whether one more completion finishes the day: 3 of 3, not 1 of 3.
-  const finishesRef = useRef(false);
-  useEffect(() => { finishesRef.current = todayCount + 1 >= habit.targetCount; }, [todayCount, habit.targetCount]);
+  const countRef = useRef(todayCount);
+  const targetRef = useRef(habit.targetCount);
+  useEffect(() => { countRef.current = todayCount; targetRef.current = habit.targetCount; }, [todayCount, habit.targetCount]);
 
   // Days ahead, and days too far back, can be looked at but not changed.
-  const locked = !isEditableDay(selectedDateStr, getFormatDateStr());
+  const today = getFormatDateStr();
+  const locked = !isEditableDay(selectedDateStr, today);
   const lockedRef = useRef(locked);
   useEffect(() => { lockedRef.current = locked; }, [locked]);
 
@@ -72,11 +99,29 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     cancelAnimation(pop); pop.value = 1;
   }, [habit.id, selectedDateStr, shake, pop, spark]);
 
+  const underWay = useRef(0);
+  const act = useCallback((action: 'done' | 'pending') => {
+    const id = habitIdRef.current;
+    const day = selectedDateRef.current;
+    const count = action === 'done' ? Math.min(targetRef.current, countRef.current + 1) : 0;
+    const status = count >= targetRef.current ? 'done' : 'pending';
+    // For a second tap that comes before the card is drawn.
+    countRef.current = count;
+    statusRef.current = status;
+    setAhead({ id, day, count, status });
+    underWay.current++;
+    requestAnimationFrame(() => setTimeout(() => {
+      onAction(id, action, day);
+      if (--underWay.current === 0) setAhead(null);
+    }, 0));
+  }, [onAction]);
+
   // Both ways of completing (hold the card, tap the circle) end here. It runs from
   // the touch, never from a status change, so scrolling or changing day can't set it off.
   const complete = useCallback(() => {
-    const finishesDay = finishesRef.current;
-    onAction(habitIdRef.current, 'done', selectedDateRef.current);
+    // 3 of 3, not 1 of 3.
+    const finishesDay = countRef.current + 1 >= targetRef.current;
+    act('done');
     playSfx('check');
     if (!finishesDay) { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -86,7 +131,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     pop.value = withSequence(withTiming(1.22, { duration: 110, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 190, easing: Easing.out(Easing.quad) }));
     spark.value = 0;
     spark.value = withDelay(70, withTiming(1, { duration: 440, easing: Easing.out(Easing.quad) }));
-  }, [onAction, reducedMotion, shake, pop, spark]);
+  }, [act, reducedMotion, shake, pop, spark]);
 
   const triggerComplete = useCallback(() => {
     hasJustSwept.current = true;
@@ -101,9 +146,9 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     hasJustSwept.current = true;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     scale.value = withSequence(withSpring(0.95), withSpring(1));
-    onAction(habitIdRef.current, 'pending', selectedDateRef.current);
+    act('pending');
     // Flag stays true until next handlePressIn resets it
-  }, [onAction, scale]);
+  }, [act, scale]);
 
   const handlePressIn = useCallback(() => {
     // Reset the "held long enough to block tap" flag each press
@@ -157,8 +202,8 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     if (statusRef.current !== 'done') { complete(); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
     playSfx('undo');
-    onAction(habitIdRef.current, 'pending', selectedDateRef.current);
-  }, [complete, onAction, onLocked]);
+    act('pending');
+  }, [complete, act, onLocked]);
 
   const handleArchive = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -218,20 +263,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
                   </Pressable>
                 )}
               </View>
-              {/* 30-day dot strip */}
-              <View style={{ flexDirection: 'row', gap: 2, marginTop: 10, flexWrap: 'nowrap' }}>
-                {Array.from({ length: 30 }).map((_, i) => {
-                  const d = new Date(); d.setDate(d.getDate() - (29 - i));
-                  const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  const count = habit.history.filter((h: string) => h === dStr).length;
-                  const isDone = count >= habit.targetCount;
-                  const isRest = habit.restDays?.includes(dStr);
-                  const isSkip = habit.skippedDays?.includes(dStr);
-                  const isFut = dStr > getFormatDateStr();
-                  const color = isFut ? theme.border + '30' : isDone ? habit.color : isRest ? theme.freeze + '60' : isSkip ? theme.danger + '60' : theme.border + '40';
-                  return <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: color }} />;
-                })}
-              </View>
+              <MonthDots history={habit.history} restDays={habit.restDays} skippedDays={habit.skippedDays} target={habit.targetCount} color={habit.color} theme={theme} today={today} />
             </Pressable>
           </View>
         </Animated.View>

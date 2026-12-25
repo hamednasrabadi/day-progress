@@ -17,12 +17,13 @@
  *
  *   Day              Add   Tick   Arrow
  *   2+ days ago      no    no     copy to today
- *   Yesterday        no    yes    copy to today   (you may have just forgotten to tick it)
+ *   Yesterday        no    yes    copy to today   (ticking it takes the copy back)
  *   Today            yes   yes    move to tomorrow
  *   Any later day    yes   no     move to today
  *
- * The past is a record: an intent carried to today stays on its own day, marked
- * "Moved to today" and closed (rules in lib/intentRules.ts). Linked intents still
+ * What is left open comes to today by itself when the day changes (lib/intentRollover.ts);
+ * the arrow is for older days. The past is a record: an intent carried to today stays on its
+ * own day, marked "Moved to today" and closed (rules in lib/intentRules.ts). Linked intents still
  * auto-tick when their source is completed from its own tab, even retroactively.
  *
  * One deliberate deviation from the Timeline original: the drop confirmation is
@@ -30,8 +31,8 @@
  * (which isn't exported). Same "Drop this intent?" copy + behavior.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
-import { Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Modal, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
 import { Text, TextInput } from '../lib/typography';
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
@@ -53,14 +54,16 @@ import { WEEKDAYS_SHORT, dayLabel } from '../lib/i18n/dates';
 // Matches the Timeline original — intent labels stay short and directive.
 const INTENT_LABEL_MAX = 200;
 
-export function IntentPanel({
-  theme, isDarkMode, selectedDateStr, todayStr, insetsBottom,
+export const IntentPanel = React.memo(function IntentPanel({
+  theme, isDarkMode, selectedDateStr, todayStr, insetsBottom, onComposerMoved,
 }: {
   theme: Theme;
   isDarkMode: boolean;
   selectedDateStr: string;
   todayStr: string;
   insetsBottom: number;
+  /** A new intent moved the field below the list down by this much. */
+  onComposerMoved: (by: number) => void;
 }) {
   // ── Store (read directly — same pattern as SettingsModal) ──
   const intents               = useAppStore(s => s.intents);
@@ -139,6 +142,13 @@ export function IntentPanel({
     toggleIntent(item.id);
   }, [toggleIntent, todayStr]);
 
+  const composerAt = useRef({ day: '', y: 0 });
+  const followComposer = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const { day, y } = composerAt.current;
+    composerAt.current = { day: selectedDateStr, y: layout.y };
+    if (day === selectedDateStr && layout.y > y) onComposerMoved(layout.y - y);
+  };
+
   const requestDrop = useCallback((id: string) => {
     const item = useAppStore.getState().intents.find(i => i.id === id);
     if (!item) return;
@@ -164,15 +174,8 @@ export function IntentPanel({
             </Text>
             {isActiveDay && count.total - count.done > 1 && <ReorderButton theme={theme} onPress={() => setReordering(true)} />}
           </View>
-          {/* Inline composer — the always-on add surface (promoted from the Lab
-              "Inline composer" study). Pick a category, then type or tap. */}
-          {isActiveDay && (
-            <View style={{ marginBottom: count.total > 0 ? 14 : 0 }}>
-              <IntentComposer theme={theme} isDarkMode={isDarkMode} targetDate={selectedDateStr} maxLabelLen={INTENT_LABEL_MAX} />
-            </View>
-          )}
           {count.total === 0 && (
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', fontStyle: 'italic', opacity: 0.7, marginTop: 2 }}>
+            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', fontStyle: 'italic', opacity: 0.7 }}>
               {isTodaySelected ? tr('Nothing set yet.') : tr('Nothing set for {activeDayWord} yet.', { activeDayWord: isTomorrowSelected ? tr('tomorrow') : dayName })}
             </Text>
           )}
@@ -192,11 +195,17 @@ export function IntentPanel({
                 faded={isOlderPast}
                 movedTo={copy && (copy.date === todayStr ? tr('Moved to today') : tr('Moved to {date}', { date: dayLabel(copy.date, calendarType) }))}
                 arrow={arrow}
-                onPress={isOlderPast || copy ? undefined : () => tick(it)}
+                onPress={isOlderPast || (copy && !canTickIntent(it, intents, todayStr)) ? undefined : () => tick(it)}
                 onLongPress={isActiveDay ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setIntentDetailId(it.id); } : undefined}
               />
             );
           })}
+          {/* Below the list: near the thumb, and what is already there stays in view while adding. */}
+          {isActiveDay && (
+            <View style={{ marginTop: count.total > 0 ? 8 : 12 }} onLayout={followComposer}>
+              <IntentComposer theme={theme} isDarkMode={isDarkMode} targetDate={selectedDateStr} maxLabelLen={INTENT_LABEL_MAX} />
+            </View>
+          )}
         </View>
       )}
 
@@ -210,7 +219,7 @@ export function IntentPanel({
         />
       )}
 
-      {/* Add now happens inline via <IntentComposer> at the top of the active
+      {/* Add now happens inline via <IntentComposer> at the bottom of the active
           block — the old IntentAddModal four-tab sheet was retired. */}
 
       {/* ── INTENT DETAIL SHEET ── long-press a row. Cancel / Edit / Delete. */}
@@ -465,4 +474,4 @@ export function IntentPanel({
       )}
     </>
   );
-}
+});

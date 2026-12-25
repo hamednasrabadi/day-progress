@@ -91,7 +91,20 @@ export const isPausedOn = (habit: Habit, dateStr: string) =>
 /** The day a score is read on. Days ahead haven't been missed yet, so they show today's. */
 export const scoreDay = (day: string, today: string) => (day > today ? today : day);
 
-export function calculateStrengthScore(habit: Habit, referenceDate: string): number {
+// A habit is never changed in place, every edit makes a new object: a result stays right for as
+// long as the object lives. One tick then recalculates one habit, not all of them, several times.
+const remembered = <T>(calculate: (habit: Habit, day: string) => T) => {
+  const results = new WeakMap<Habit, Map<string, T>>();
+  return (habit: Habit, day: string): T => {
+    let days = results.get(habit);
+    if (!days) results.set(habit, days = new Map());
+    if (!days.has(day)) days.set(day, calculate(habit, day));
+    return days.get(day)!;
+  };
+};
+
+export const calculateStrengthScore = remembered(strengthScore);
+function strengthScore(habit: Habit, referenceDate: string): number {
   // Retired habits freeze at retirement — no penalties (or anything) accrue
   // after retiredAt, so the trophy keeps the score it earned.
   if (habit.status === 'retired' && habit.retiredAt && habit.retiredAt < referenceDate) {
@@ -195,7 +208,8 @@ export function calculateStrengthScore(habit: Habit, referenceDate: string): num
  * isn't due on (a gym habit's off-days) or a rest day neither adds to it nor breaks it.
  * A due day that was missed or skipped ends it. Today counts once it is done.
  */
-export function calculateStreak(habit: Habit, today: string): number {
+export const calculateStreak = remembered(streakOn);
+function streakOn(habit: Habit, today: string): number {
   const counts = new Map<string, number>();
   for (const day of habit.history ?? []) counts.set(day, (counts.get(day) ?? 0) + 1);
   const isDone = (day: string) => (counts.get(day) ?? 0) >= habit.targetCount;
@@ -251,7 +265,8 @@ const createdDateStr = (habit: Habit) => {
  * alone (a once-a-week habit has only had two chances after 14 days), and not with
  * completions (or ignoring a habit would hide it from the average). Paused days don't count.
  */
-function habitMaturityWeight(habit: Habit, referenceDate: string): number {
+const habitMaturityWeight = remembered(maturityWeight);
+function maturityWeight(habit: Habit, referenceDate: string): number {
   const step = gainPerCompletion(habit) / MATURE_SCORE;
   const baseline = habit.scoreBaseline;
   const endUTC = Date.parse(referenceDate); // exclusive: today is still in progress

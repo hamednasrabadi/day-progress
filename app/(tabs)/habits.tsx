@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, useWindowDimensions, Modal, BackHandler, AppState } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, useWindowDimensions, Modal, BackHandler, AppState, type ScrollViewProps } from 'react-native';
 import { Text, TextInput } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IntentPanel } from '../../components/IntentPanel';
@@ -8,6 +8,7 @@ import { getTheme, hexToRgba, strengthColor } from '../../lib/timelineTheme';
 import { DateStrip, type DateStripHandle } from '../../components/habits/DateStrip';
 import { HabitCard } from '../../components/habits/HabitCard';
 import { JumpToDay } from '../../components/habits/JumpToDay';
+import { StrengthHistory } from '../../components/habits/StrengthHistory';
 import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
 import { getPactQuestion, getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
 import { playSfx } from '../../lib/sounds';
@@ -24,9 +25,10 @@ import { GestureHandlerRootView, ScrollView as GHScrollView } from 'react-native
 import Animated, { FadeInDown, FadeIn, FadeOut, Easing, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
 
 import { useFocusEffect } from 'expo-router';
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { useShallow } from 'zustand/react/shallow';
 import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { PALETTE, DEFAULT_COLOR } from '../../lib/palette';
 import { readTime } from '../../lib/clockTime';
 import { habitRemindersBroken, notificationsAllowed } from '../../lib/reminders';
@@ -36,7 +38,7 @@ import { useAppStore, Habit, HabitStatus, TimeBlock, Note } from '../../store/us
 import { calculateGlobalStrength, calculateStreak, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
-import { LIST_SEPARATOR, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
+import { LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS_SHORT, dayLabel, dayMonth } from '../../lib/i18n/dates';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
@@ -165,6 +167,11 @@ function longestRun(dates: string[] = []): number {
 
 const habitsIn = (habits: Habit[], block: TimeBlock) => habits.filter(h => h.status === 'active' && h.timeBlock === block);
 
+// Keeps the intent being typed above the keyboard.
+const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function KeyboardList(props, ref) {
+  return <KeyboardAwareScrollView {...props} ref={ref} bottomOffset={24} />;
+});
+
 // ─── MAIN ENGINE ───
 export default function HabitsScreen() {
   const insets = useSafeAreaInsets();
@@ -176,8 +183,17 @@ export default function HabitsScreen() {
     addOrUpdateHabit, deleteHabit, reorderHabits, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction, tickHabit,
     setHabitCompletionNote, markWhisperSeen,
     lastDayConqueredCelebrated, setLastDayConqueredCelebrated,
-    weeklyReflections, addWeeklyReflection, addOrUpdateNote, incrementTotalNotesCreated,
-  } = useAppStore();
+    weeklyReflections, addWeeklyReflection, addOrUpdateNote, incrementTotalNotesCreated, pact, setPact,
+  } = useAppStore(useShallow(s => ({
+    // Named one by one: the whole store would draw this screen again for every change in any tab.
+    habits: s.habits, isDarkMode: s.isDarkMode, themeMode: s.themeMode, calendarType: s.calendarType, toggleCalendar: s.toggleCalendar,
+    addOrUpdateHabit: s.addOrUpdateHabit, deleteHabit: s.deleteHabit, reorderHabits: s.reorderHabits, retireHabit: s.retireHabit,
+    unretireHabit: s.unretireHabit, updateHabitStatus: s.updateHabitStatus, toggleHabitAction: s.toggleHabitAction, tickHabit: s.tickHabit,
+    setHabitCompletionNote: s.setHabitCompletionNote, markWhisperSeen: s.markWhisperSeen,
+    lastDayConqueredCelebrated: s.lastDayConqueredCelebrated, setLastDayConqueredCelebrated: s.setLastDayConqueredCelebrated,
+    weeklyReflections: s.weeklyReflections, addWeeklyReflection: s.addWeeklyReflection,
+    addOrUpdateNote: s.addOrUpdateNote, incrementTotalNotesCreated: s.incrementTotalNotesCreated, pact: s.pact, setPact: s.setPact,
+  })));
 
   // ── Progressive unlock gates ──
   // pact (3 habits) → entry point; completion notes (5 single-habit
@@ -208,13 +224,13 @@ export default function HabitsScreen() {
 
   // Time block whose habits are being put in order.
   const [reorderBlock, setReorderBlock] = useState<TimeBlock | null>(null);
-  const [selectedDateStr, setSelectedDateStr] = useState(() => getFormatDateStr());
+  const [todayStr, setTodayStr] = useState(() => getFormatDateStr());
+  const [selectedDateStr, setSelectedDateStr] = useState(todayStr);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   // Habit pending retirement — drives the Keep-or-Vanish prompt.
   const [retireTarget, setRetireTarget] = useState<Habit | null>(null);
   const [noteModal, setNoteModal] = useState<{ habitId: string; dateStr: string; text: string } | null>(null);
   const [noteDeleteTarget, setNoteDeleteTarget] = useState<{ habitId: string; dateStr: string } | null>(null);
-  const { pact, setPact } = useAppStore();
   const [showPactSetup, setShowPactSetup] = useState(false);
 
   // Clean up old pact schema + self-heal orphaned habit refs. A habit deleted
@@ -347,9 +363,8 @@ export default function HabitsScreen() {
     };
 
     // Ghost Mode — returning after absence
-    const allDates = activeHabits.flatMap(h => h.history);
-    if (allDates.length > 0) {
-      const lastDate = allDates.sort().pop()!;
+    const lastDate = activeHabits.reduce((last, h) => h.history.reduce((a, d) => (d > a ? d : a), last), '');
+    if (lastDate) {
       const gap = diffInDays(lastDate, todayStr);
       if (gap >= 5 && tryFire('ghost_long', tr('Absence logged. The system waited.'), 1200)) return;
       if (gap >= 3 && tryFire('ghost_short', tr('You came back. That is being noted.'), 1200)) return;
@@ -512,8 +527,10 @@ export default function HabitsScreen() {
   // "today" (never yank them off a past/future day they deliberately selected).
   const viewingTodayRef = useRef(true);
   const rollToTodayIfTracking = useCallback(() => {
-    if (!viewingTodayRef.current) return;
-    setSelectedDateStr(getFormatDateStr());
+    const now = getFormatDateStr();
+    // The strip and "Back to today" follow the date also while another day is open.
+    setTodayStr(now);
+    if (viewingTodayRef.current) setSelectedDateStr(now);
   }, []);
   useFocusEffect(useCallback(() => {
     rollToTodayIfTracking();
@@ -558,7 +575,7 @@ export default function HabitsScreen() {
   // Compute streak + status once here so renderFlashListItem doesn't recompute per render
   const flashListData = useMemo(() => {
     const data: any[] = [];
-    const strengthDay = scoreDay(selectedDateStr, getFormatDateStr());
+    const strengthDay = scoreDay(selectedDateStr, todayStr);
     TIME_BLOCKS.forEach(block => {
       const blockHabits = scheduledHabits.filter((h: Habit) => h.timeBlock === block.id);
       if (blockHabits.length > 0) {
@@ -577,7 +594,7 @@ export default function HabitsScreen() {
           if (h.skippedDays?.includes(selectedDateStr)) currentStatus = 'skipped';
           else if (h.restDays?.includes(selectedDateStr)) currentStatus = 'rest';
           else if (todayCount >= h.targetCount) currentStatus = 'done';
-          const currentStreak = calculateStreak(h, getFormatDateStr());
+          const currentStreak = calculateStreak(h, todayStr);
           const strengthScore = calculateStrengthScore(h, strengthDay);
 
           data.push({ type: 'habit', id: h.id, habit: h, todayCount, currentStatus, currentStreak, strengthScore });
@@ -587,7 +604,7 @@ export default function HabitsScreen() {
 
     if (data.length === 0) data.push({ type: 'empty', id: 'empty', noHabits: !habits.some(h => h.status === 'active') });
     return data;
-  }, [habits, scheduledHabits, selectedDateStr]);
+  }, [habits, scheduledHabits, selectedDateStr, todayStr]);
 
   // Memoized storage list
   const storageActive = useMemo(() => habits.filter((h: Habit) => h.status === 'active'), [habits]);
@@ -608,12 +625,12 @@ export default function HabitsScreen() {
   // isAllDone derived from already-memoized scheduledHabits
   const isAllDone = useMemo(() => {
     // Eclipse only fires for TODAY — not past, not future
-    if (selectedDateStr !== getFormatDateStr()) return false;
+    if (selectedDateStr !== todayStr) return false;
     return scheduledHabits.length > 0 && scheduledHabits.every((h: Habit) => {
       const todayCount = h.history.filter((d: string) => d === selectedDateStr).length;
       return h.skippedDays?.includes(selectedDateStr) || h.restDays?.includes(selectedDateStr) || todayCount >= h.targetCount;
     });
-  }, [scheduledHabits, selectedDateStr]);
+  }, [scheduledHabits, selectedDateStr, todayStr]);
 
   useEffect(() => {
     // Fire once per calendar day. The in-memory ref guards within a session;
@@ -772,8 +789,8 @@ export default function HabitsScreen() {
     // The ONE grade number, shared with the chart modal and the Challenges gate so
     // they can never disagree. What counts, and how much: calculateGlobalStrength.
     if (!habits.some(h => h.status === 'active' || (h.status === 'retired' && !h.vanished))) return null;
-    return calculateGlobalStrength(habits, getFormatDateStr());
-  }, [habits]);
+    return calculateGlobalStrength(habits, todayStr);
+  }, [habits, todayStr]);
 
   // Track peak-ever strength for the Sovereign overreach easter egg (read in challenges.tsx).
   const notePeakStrength = useAppStore(s => s.notePeakStrength);
@@ -782,18 +799,18 @@ export default function HabitsScreen() {
 
   // ── Pact logic ──
   // The rules (requirements, deadline, progress) live in lib/pactRules.ts.
-  const todayStr = getFormatDateStr();
   const pactStatus = useMemo(
     () => (pact?.habits ? getPactStatus(pact, habits, todayStr) : null),
     [pact, habits, todayStr],
   );
 
-  // The deadline passed one tick short: ask before calling it expired. "Later" asks
-  // again the next time the tab opens.
+  // The deadline passed, but it could have been kept with ticks that were only forgotten:
+  // ask before calling it expired. "Later" asks again the next time the tab opens.
   const pactQuestion = useMemo(
     () => (pact?.habits ? getPactQuestion(pact, habits, todayStr) : null),
     [pact, habits, todayStr],
   );
+  const daysText = (days: string[]) => days.map(day => dayLabel(day, calendarType, { weekday: true })).join(LIST_SEPARATOR);
   const [pactQuestionOpen, setPactQuestionOpen] = useState(false);
   const pactQuestionPutOff = useRef(false);
   useFocusEffect(useCallback(() => () => { pactQuestionPutOff.current = false; }, []));
@@ -801,7 +818,6 @@ export default function HabitsScreen() {
 
   const answerPactQuestion = useCallback((done: boolean) => {
     if (!pact || !pactQuestion) return;
-    const { habit, day } = pactQuestion;
     if (!done) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setPact({ ...pact, answeredDeadline: pact.deadline });
@@ -809,8 +825,8 @@ export default function HabitsScreen() {
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     playSfx('check');
-    // A real tick on that day: history, strength, linked intent and goals.
-    tickHabit(habit.id, day, true);
+    // Real ticks on those days: history, strength, linked intents and goals.
+    for (const { habit, days } of pactQuestion) for (const day of days) tickHabit(habit.id, day, true);
   }, [pact, pactQuestion, setPact, tickHabit]);
 
   // Check if pact just completed or expired
@@ -971,6 +987,19 @@ export default function HabitsScreen() {
     handleDateSelect(day);
     strip.current?.show(day);
   }, [handleDateSelect]);
+  // Leaving the tab puts the strip back on the chosen day, so that is what you return to.
+  const selectedRef = useRef(selectedDateStr);
+  useEffect(() => { selectedRef.current = selectedDateStr; }, [selectedDateStr]);
+  // A day chosen ahead that has become today moves on with the date like any other today.
+  useEffect(() => { if (selectedDateStr === todayStr) viewingTodayRef.current = true; }, [selectedDateStr, todayStr]);
+  useFocusEffect(useCallback(() => () => strip.current?.show(selectedRef.current, false), []));
+
+  // A new intent pushes the field it was typed in down: the list moves along with it.
+  const listRef = useRef<FlashListRef<any>>(null);
+  const followComposer = useCallback((by: number) => {
+    const list = listRef.current;
+    if (list && Keyboard.isVisible()) list.scrollToOffset({ offset: list.getAbsoluteLastScrollOffset() + by, animated: true });
+  }, []);
 
   // Memoized frequency toggle
   const handleFrequencyToggle = useCallback((day: string) => {
@@ -1048,6 +1077,8 @@ export default function HabitsScreen() {
 
             <View style={{ flex: 1 }}>
               <FlashList
+                ref={listRef}
+                renderScrollComponent={KeyboardList}
                 data={flashListData}
                 keyExtractor={(item) => item.id}
                 renderItem={renderFlashListItem}
@@ -1105,8 +1136,9 @@ export default function HabitsScreen() {
                       theme={tlTheme}
                       isDarkMode={isDarkMode}
                       selectedDateStr={selectedDateStr}
-                      todayStr={getFormatDateStr()}
+                      todayStr={todayStr}
                       insetsBottom={insets.bottom}
+                      onComposerMoved={followComposer}
                     />
 
                     {pactStatus ? (
@@ -1153,9 +1185,9 @@ export default function HabitsScreen() {
                   // Day rating — the end-of-day check-in, rehomed from the
                   // Timeline. A footer so it reads as the day's closing bookend,
                   // after the habits. Today only (you rate the day you're in).
-                  selectedDateStr === getFormatDateStr() ? (
+                  selectedDateStr === todayStr ? (
                     <View style={{ marginTop: 28 }}>
-                      <DayRatingCheckIn theme={tlTheme} isDarkMode={isDarkMode} todayStr={getFormatDateStr()} />
+                      <DayRatingCheckIn theme={tlTheme} isDarkMode={isDarkMode} todayStr={todayStr} />
                     </View>
                   ) : null
                 }
@@ -1329,117 +1361,13 @@ export default function HabitsScreen() {
                   instead of a Pressable, which was swallowing the list's scroll. */}
               <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStrengthHistory(false)} />
               <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 28, paddingBottom: 48, paddingHorizontal: 28, minHeight: '62%', maxHeight: '88%' }}>
-                {(() => {
-                  // Same set as calculateGlobalStrength: active + kept retired;
-                  // vanished retired and archived (long-paused) are excluded.
-                  const active = habits.filter(h => h.status === 'active');
-                  const retired = habits.filter(h => h.status === 'retired' && !h.vanished);
-                  if (active.length + retired.length === 0) {
-                    return <EmptyState compact scene="sprout" title={tr('No habits yet.')} body={tr('Strength starts counting with the first one.')} theme={theme} />;
-                  }
-
-                  // Compute 30-day history — global strength score as-of each day
-                  const today = new Date();
-                  const points: { day: number; score: number; dateStr: string }[] = [];
-                  for (let i = 29; i >= 0; i--) {
-                    const d = new Date(today);
-                    d.setDate(today.getDate() - i);
-                    const dStr = getFormatDateStr(d);
-                    points.push({ day: 29 - i, score: calculateGlobalStrength(habits, dStr), dateStr: dStr });
-                  }
-
-                  const current = points[points.length - 1].score;
-                  const past = points[0].score;
-                  const diff = current - past;
-                  const diffLabel = signed(diff);
-                  const diffColor = diff > 0 ? theme.success : diff < 0 ? theme.danger : theme.textSub;
-
-                  const max = Math.max(100, ...points.map(p => p.score));
-
-                  return (
-                    <>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
-                        <View>
-                          <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6 }}>{tr('Strength')}</Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
-                            <Text style={{ color: strengthColor(current, theme.isDark, theme.success), fontSize: 56, fontWeight: '900', letterSpacing: -3 }}>{percentText(current)}</Text>
-                            <Text style={{ color: diffColor, fontSize: 14, fontWeight: '800' }}>{diffLabel} <Text style={{ color: theme.textSub, fontWeight: '600' }}>{tr('in 30 days')}</Text></Text>
-                          </View>
-                        </View>
-                        <TouchableOpacity onPress={() => setShowStrengthHistory(false)} hitSlop={15}>
-                          <Feather name="x" size={22} color={theme.textSub} />
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* Sparkline — vertical bars */}
-                      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 140, gap: 2, marginBottom: 10 }}>
-                        {points.map(p => {
-                          const color = strengthColor(p.score, theme.isDark, theme.success);
-                          return <View key={p.day} style={{ flex: 1, height: `${Math.max(2, (p.score / max) * 100)}%`, backgroundColor: color, opacity: 0.75, borderRadius: 1 }} />;
-                        })}
-                      </View>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 }}>
-                        <Text style={{ fontSize: 10, color: theme.textSub, opacity: 0.5, fontWeight: '700' }}>{tr('30 days ago')}</Text>
-                        <Text style={{ fontSize: 10, color: theme.textSub, opacity: 0.5, fontWeight: '700' }}>{tr('today')}</Text>
-                      </View>
-
-                      {/* Per-habit breakdown — sortable, so weak habits surface
-                          on their own (this replaced the nagging weekly review). */}
-                      {(() => {
-                        const scoredHabits = active
-                          .map(h => ({ h, s: calculateStrengthScore(h, getFormatDateStr()) }))
-                          .sort((a, b) => strengthSortAsc ? a.s - b.s : b.s - a.s);
-                        return (
-                          <>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, textTransform: 'uppercase' }}>{tr('By habit')}</Text>
-                              <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStrengthSortAsc(v => !v); }} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                <Feather name={strengthSortAsc ? 'arrow-up' : 'arrow-down'} size={11} color={theme.textSub} />
-                                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '800', letterSpacing: 0.3 }}>{strengthSortAsc ? tr('Lowest first') : tr('Highest first')}</Text>
-                              </TouchableOpacity>
-                            </View>
-                            {/* Only the habit list scrolls — score + sparkline above stay
-                                fixed. flexShrink lets it shrink to fit inside the sheet's
-                                bounded (maxHeight) height, giving it a definite frame to
-                                scroll within instead of overflowing off-screen. */}
-                            <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator nestedScrollEnabled contentContainerStyle={{ gap: 10 }}>
-                              {scoredHabits.map(({ h, s }) => {
-                                const c = strengthColor(s, theme.isDark, h.color);
-                                return (
-                                  <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                                    <Feather name={h.icon} size={14} color={h.color} />
-                                    <Text style={{ flex: 1, color: theme.textMain, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>{h.title}</Text>
-                                    <View style={{ width: 80, height: 4, borderRadius: 2, backgroundColor: theme.border, overflow: 'hidden' }}>
-                                      <View style={{ width: `${s}%`, height: '100%', backgroundColor: c }} />
-                                    </View>
-                                    <Text style={{ color: c, fontSize: 12, fontWeight: '900', minWidth: 36, textAlign: 'right' }}>{percentText(s)}</Text>
-                                  </View>
-                                );
-                              })}
-                              {/* All retired habits collapse into ONE muted row —
-                                  their earned score can lift the grade (never lower it),
-                                  but they're a single "done" line, not clutter. */}
-                              {retired.length > 0 && (() => {
-                                const rScores = retired.map(h => calculateStrengthScore(h, getFormatDateStr()));
-                                const rAvg = rScores.length ? Math.round(rScores.reduce((a, b) => a + b, 0) / rScores.length) : 0;
-                                return (
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4, paddingTop: 12, borderTopWidth: 1, borderTopColor: theme.border }}>
-                                    <Feather name="award" size={14} color={theme.textSub} />
-                                    <Text style={{ flex: 1, color: theme.textSub, fontSize: 13, fontWeight: '800', fontStyle: 'italic' }} numberOfLines={1}>{tr('Retired · {count}', { count: retired.length })}</Text>
-                                    <View style={{ width: 80, height: 4, borderRadius: 2, backgroundColor: theme.border, overflow: 'hidden' }}>
-                                      <View style={{ width: `${rAvg}%`, height: '100%', backgroundColor: theme.textSub }} />
-                                    </View>
-                                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900', minWidth: 36, textAlign: 'right' }}>{percentText(rAvg)}</Text>
-                                  </View>
-                                );
-                              })()}
-                            </ScrollView>
-                          </>
-                        );
-                      })()}
-                    </>
-                  );
-                })()}
+                <StrengthHistory
+                  habits={habits}
+                  theme={theme}
+                  ascending={strengthSortAsc}
+                  onSort={() => setStrengthSortAsc(v => !v)}
+                  onClose={() => setShowStrengthHistory(false)}
+                />
               </View>
             </View>
           </Modal>
@@ -2050,11 +1978,14 @@ export default function HabitsScreen() {
             <DeadlineCheck
               visible={pactQuestionOpen}
               theme={theme}
-              color={pactQuestion.habit.color}
-              icon={pactQuestion.habit.icon}
+              color={pactQuestion[0].habit.color}
+              icon={pactQuestion.length > 1 ? 'shield' : pactQuestion[0].habit.icon}
               kicker={tr('PACT · DEADLINE PASSED')}
-              title={pactQuestion.habit.title}
-              question={tr('Did you do this on {date}? You might have forgotten to check it off.', { date: dayLabel(pactQuestion.day, calendarType, { weekday: true }) })}
+              title={pactQuestion.length > 1 ? tr('The Pact') : pactQuestion[0].habit.title}
+              details={pactQuestion.length > 1 ? pactQuestion.map(gap => `${gap.habit.title}: ${daysText(gap.days)}`) : undefined}
+              question={pactQuestion.length > 1
+                ? tr('Did you do these by the deadline? You might have forgotten to check them off.')
+                : tr('Did you do this on {date}? You might have forgotten to check it off.', { date: daysText(pactQuestion[0].days) })}
               onYes={() => answerPactQuestion(true)}
               onNo={() => answerPactQuestion(false)}
               onLater={() => { pactQuestionPutOff.current = true; setPactQuestionOpen(false); }}

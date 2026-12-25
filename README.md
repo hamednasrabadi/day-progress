@@ -45,10 +45,10 @@ Plus:
 - **Rest days**, **skipped days**, and **per-day completion notes**.
 - **"Day Conquered" celebration** - distinct full-screen "Eclipse" treatments, randomly selected so the reward never goes stale.
 - **A completion you can feel** - vibration, a small shake and a spark in the habit's color when the day's target is reached; "reduce motion" keeps the vibration alone.
-- **Day strip** - scrolls from 30 days back to 365 ahead, with a calendar jump and "Back to today". Habits can be changed today and up to 3 days back; other days are look-only.
+- **Day strip** - scrolls from 30 days back to 365 ahead, with a calendar jump and "Back to today". The day you chose stays when you visit another tab. Habits can be changed today and up to 3 days back; other days are look-only.
 - **Your own order** - drag habits within a time block, and the day's intents, in a sheet opened from the section header.
-- **The Pact** - a commitment ritual for habits, analogous to the Promise system in Tasks but less punishing. When only the last tick is missing after the deadline, it asks before calling it expired.
-- **Intent** - a "what is today for?" prompt above the day, so it starts with a direction. An unfinished one from the past goes to today as a copy, and its own day keeps the record.
+- **The Pact** - a commitment ritual for habits, analogous to the Promise system in Tasks but less punishing. When it could still have been kept after the deadline (every missing day is blank and within its last three), it asks before calling it expired.
+- **Intent** - a "what is today for?" prompt above the day, so it starts with a direction. What is left open comes to today as a copy when the day changes, and its own day keeps the record; ticking yesterday's takes the copy back.
 - **Day rating** - an end-of-day "how did today go?" check-in that closes the day out.
 - **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab.
 - **Global settings live here** (the app's only settings surface): the **Light / Dark / Navy** theme picker, end-of-week day, and one-tap full backup / restore.
@@ -175,6 +175,7 @@ day-progress/
 │   └── notes/                       # Notes UI (NoteEditor, LiveInput, PageTabs, DiaryView, VideoNoteRecorder)
 ├── lib/
 │   ├── habitScore.ts                # single-source-of-truth habit scoring
+│   ├── intentRollover.ts            # a new day: open intents come to today (rules: intentRules.ts)
 │   ├── recurrence.ts                # task next-occurrence engine (Node-checked)
 │   ├── taskRules.ts                 # Today, urgency, order, chains, sweep, finishing a task (pure)
 │   ├── taskFeed.ts                  # the rows of the Tasks tab (pure)

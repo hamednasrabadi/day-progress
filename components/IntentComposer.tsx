@@ -1,5 +1,5 @@
 /**
- * IntentComposer — the add surface at the top of the intent block. Collapsed,
+ * IntentComposer — the add surface at the bottom of the intent block. Collapsed,
  * it's a slim "Add an intent" button (keeps the block compact); tapping expands
  * an inline composer: pick a category (Custom / Task / Habit / Goal), then type
  * or tap a source. It STAYS OPEN after each add so you can add several in a row

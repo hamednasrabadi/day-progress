@@ -24,7 +24,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { Theme } from '../lib/timelineTheme';
-import { useAppStore } from '../store/useAppStore';
+import { flushStore, useAppStore } from '../store/useAppStore';
 import { useDaysSinceInstall, DEPTH_MAP_ORDER } from '../lib/unlocks';
 import { DepthMap } from './DepthMap';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
@@ -169,7 +169,7 @@ export function SettingsSheet({
                     disabled={active}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setLanguage(opt.key).catch(() => {}); }}
+                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); flushStore(); setLanguage(opt.key).catch(() => {}); }}
                     style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
                   >
                     <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>

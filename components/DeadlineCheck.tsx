@@ -12,9 +12,11 @@ import { Text } from '../lib/typography';
 
 type SheetTheme = { bg: string; surface: string; border: string; textMain: string; textSub: string; success: string };
 
-export function DeadlineCheck({ visible, theme, color, icon, kicker, title, question, onYes, onNo, onLater }: {
+export function DeadlineCheck({ visible, theme, color, icon, kicker, title, details = [], question, onYes, onNo, onLater }: {
   visible: boolean; theme: SheetTheme; color: string; icon: keyof typeof Feather.glyphMap;
   kicker: string; title: string; question: string;
+  /** What exactly is asked about, a line each, when it is more than the title. */
+  details?: string[];
   onYes: () => void; onNo: () => void; onLater: () => void;
 }) {
   return (
@@ -26,7 +28,10 @@ export function DeadlineCheck({ visible, theme, color, icon, kicker, title, ques
           </View>
           <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{kicker}</Text>
           <Text style={[{ color: theme.textMain, fontSize: 19, fontWeight: '900', marginBottom: 10 }, rtlTextStyle(title)]} numberOfLines={3}>{title}</Text>
-          <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 21, marginBottom: 22 }}>{question}</Text>
+          {details.map(line => (
+            <Text key={line} style={[{ color: theme.textMain, fontSize: 14, fontWeight: '600', lineHeight: 21, marginBottom: 6 }, rtlTextStyle(line)]}>{line}</Text>
+          ))}
+          <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 21, marginTop: details.length ? 6 : 0, marginBottom: 22 }}>{question}</Text>
           <TouchableOpacity onPress={onYes} style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.success, marginBottom: 10 }}>
             <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{tr('Yes — I completed it')}</Text>
           </TouchableOpacity>

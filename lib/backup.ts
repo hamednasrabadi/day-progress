@@ -48,6 +48,7 @@ export const CURRENT_VERSION = 3;
 export type BackupPayload = {
   // Timeline-ish data — the kept slices (rehomed into Habits in Phase 1).
   intents?: any[];
+  intentsRolledOn?: string;
   dayLog?: Record<string, any>;
   weeklyReflections?: Record<string, any>;
   // Tasks
@@ -361,6 +362,7 @@ export async function exportBackup(opts?: { keys?: BackupKey[] }): Promise<{ ok:
     for (const mk of META_KEYS) {
       if (state[mk] !== undefined) (payload as any)[mk] = state[mk];
     }
+    if (payload.intents) payload.intentsRolledOn = state.intentsRolledOn;
     const envelope: BackupEnvelope = {
       version: CURRENT_VERSION,
       exportedAt: new Date().toISOString(),
@@ -532,6 +534,10 @@ export function applyBackup(payload: BackupPayload, selectedKeys: BackupKey[]): 
       slice[mk] = (payload as any)[mk];
     }
   }
+
+  // The day these intents were last brought forward goes with them. Older files don't have it:
+  // then yesterday's open ones still come to today.
+  if ('intents' in slice) slice.intentsRolledOn = payload.intentsRolledOn;
 
   if (Object.keys(slice).length === 0) return;
   // Normalize every imported slice to a safe shape before it reaches the live
