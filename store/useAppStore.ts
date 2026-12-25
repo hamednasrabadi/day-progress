@@ -725,6 +725,10 @@ export interface AppState {
   setIntroSeen: (v: boolean) => void;
   // Leaving the note editor saves. Off: it asks first. The diary always keeps the words.
   noteAutoSave: boolean;
+  // Colours the user mixed, offered after the ready-made ones in every colour picker.
+  customColors: string[];
+  addCustomColor: (hex: string) => void;
+  removeCustomColor: (hex: string) => void;
   // Finished Inbox tasks go to the archive when a new day starts. Off until asked for.
   autoSweep: boolean;
   setAutoSweep: (v: boolean) => void;
@@ -1090,11 +1094,11 @@ export const useAppStore = create<AppState>()(
         const stats = sameMonthStats(s.promiseStats);
         return { promiseStats: { ...stats, madeTotal: stats.madeTotal + 1, monthlyMade: stats.monthlyMade + 1 } };
       }),
+      takeBackKeptPromise: (keptAt) => set((s) => withoutKeptPromise(s, keptAt)),
       recordPromiseBroken: () => set((s) => {
         const stats = sameMonthStats(s.promiseStats);
         return { promiseStats: { ...stats, brokenTotal: stats.brokenTotal + 1, monthlyBroken: stats.monthlyBroken + 1 } };
       }),
-      takeBackKeptPromise: (keptAt) => set((s) => withoutKeptPromise(s, keptAt)),
 
       // ── Notes ──
       notes: DEFAULT_NOTES,
@@ -1207,6 +1211,9 @@ export const useAppStore = create<AppState>()(
       introSeen: false,
       setIntroSeen: (v) => set({ introSeen: v }),
       noteAutoSave: true,
+      customColors: [],
+      addCustomColor: (hex) => set((s) => (s.customColors.includes(hex) ? {} : { customColors: [...s.customColors, hex] })),
+      removeCustomColor: (hex) => set((s) => ({ customColors: s.customColors.filter(c => c !== hex) })),
       autoSweep: false,
       setAutoSweep: (v) => set({ autoSweep: v }),
       lastSweepDay: null,

@@ -1,6 +1,6 @@
 /**
  * Checks for Challenges and what came with them: the unlock bar going back, a clean
- * history, where notifications lead. Runs the real store too,
+ * history, where notifications lead, the user's own colours. Runs the real store too,
  * with its native modules replaced by small stand-ins. Runs itself in three time zones.
  *
  * Run: node scripts/verify-challenges.mjs   (Node with native TS imports)
@@ -39,6 +39,8 @@ const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
 const { addToLedger, logProgress, tidyLedger } = await load('lib/challengeLog.ts');
 const { notificationTarget } = await load('lib/notificationRoutes.ts');
+const { hexToHsv, hsvToHex, parseHex } = await load('lib/color.ts');
+const { sanitizeStateSlice } = await load('lib/sanitize.ts');
 const { calculateGlobalStrength } = await load('lib/habitScore.ts');
 const actions = await load('lib/taskActions.ts');
 const { useAppStore } = await load('store/useAppStore.ts');
@@ -116,5 +118,12 @@ check('nothing applied, nothing written', run(challenge(), entry(0, 0)), [3, 0, 
 check('each to its place', ['habit_reminder_h1', 'habit_streak_warn_20261224', 'habit_pact_deadline_20261224', 'task_179_180_ab', 'ch-expiry-9', 'capsule-unlock-n1', 'dw_end_1', 'dw_hour_1_2'].map(notificationTarget),
   ['/habits', '/habits', '/habits', '/todo', '/challenges', '/notes', 'deep-work', 'deep-work']);
 check('an unknown one only opens the app', [notificationTarget('0f8c-uuid'), notificationTarget(undefined)], [null, null]);
+
+// ─── Colours ───
+check('there and back', ['#FF453A', '#0A84FF', '#AC8E68', '#000000', '#FFFFFF', '#6E7B95'].map((c) => hsvToHex(hexToHsv(c))), ['#FF453A', '#0A84FF', '#AC8E68', '#000000', '#FFFFFF', '#6E7B95']);
+check('typed', ['0af', ' #12ab9F ', '12ab9', 'red', ''].map(parseHex), ['#00AAFF', '#12AB9F', null, null, null]);
+store().addCustomColor('#12AB9F'); store().addCustomColor('#12AB9F'); store().addCustomColor('#00AAFF'); store().removeCustomColor('#12AB9F');
+check('kept once, and removed', store().customColors, ['#00AAFF']);
+check('broken ones from a file', [sanitizeStateSlice({ customColors: ['#00AAFF', 5, 'red'] }).customColors, sanitizeStateSlice({ customColors: 'x' }).customColors], [['#00AAFF'], []]);
 
 process.exit(failures.length ? 1 : 0);

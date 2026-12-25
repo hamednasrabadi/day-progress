@@ -21,6 +21,8 @@
  * it without a circular import.
  */
 
+import { isHexColor } from './color';
+
 const isObject = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
 const strArray = (v: any): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
@@ -79,6 +81,7 @@ export function sanitizeStateSlice(partial: any): any {
     const arr = Array.isArray(out[key]) ? out[key].filter(isObject) : [];
     out[key] = SANITIZERS[key] ? arr.map(SANITIZERS[key]) : arr;
   }
+  if ('customColors' in out) out.customColors = Array.isArray(out.customColors) ? out.customColors.filter(isHexColor) : [];
   for (const key of OBJECT_KEYS) {
     if (!(key in out)) continue;
     if (!isObject(out[key])) out[key] = {};
