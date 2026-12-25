@@ -286,6 +286,7 @@ export const fa: Record<string, string> = {
   'Send Notification': 'اعلان بفرست',
   'Time (24h)': 'ساعت (۲۴ساعته)',
   'Retire Habit': 'کنار گذاشتن عادت',
+  'Change order': 'تغییر ترتیب',
   'Back to today': 'برگشت به امروز',
   'Go to a day': 'رفتن به یک روز',
   'Only the last 3 days can be changed.': 'فقط سه روز گذشته را می‌شود تغییر داد.',

@@ -39,6 +39,8 @@ const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, diffInDays, getFormatDateStr, isEditableDay } = await load('lib/days.ts');
 const { calculateStrengthScore, scoreDay } = await load('lib/habitScore.ts');
 const { getPactQuestion, getPactStatus, pactDeadline, pactRequirement } = await load('lib/pactRules.ts');
+const { canCarryIntent } = await load('lib/intentRules.ts');
+const { sanitizeStateSlice } = await load('lib/sanitize.ts');
 const { useAppStore } = await load('store/useAppStore.ts');
 
 const failures = [];
@@ -143,5 +145,23 @@ check('finishing it today leaves the past as it was', intents().map((i) => i.com
 begin(intent('did', -1, { completed: true }), intent('today', 0), intent('next', 4));
 for (const id of ['did', 'today', 'next', 'nobody']) store().carryIntentToToday(id);
 check('nothing else can be carried', intents().length, 3);
+
+// ─── Order ───
+const ids = (list) => list.map((x) => x.id).join('');
+useAppStore.setState({ habits: ['a', 'X', 'b', 'Y', 'c'].map((id) => habit(id, id < 'a' ? { status: 'archived' } : {})), intents: ['p', 'q', 'r'].map((id) => intent(id, id === 'q' ? 1 : 0)) });
+store().reorderHabits(['c', 'a', 'b']);
+check('habits trade places, the hidden ones between them stay', ids(store().habits), 'cXaYb');
+store().reorderHabits(['b', 'gone', 'b', 'c']);
+check('an unknown or repeated id is ignored', ids(store().habits), 'bXaYc');
+store().addOrUpdateHabit({ ...store().habits[2], title: 'edited' });
+store().addOrUpdateHabit(habit('n'));
+check('editing keeps the place, a new one is last', ids(store().habits), 'bXaYcn');
+store().reorderIntents(['r', 'p']);
+check('intents of one day, the other day stays', ids(intents()), 'rqp');
+
+// ─── A backup keeps all of it, and older data without the new fields still works ───
+const saved = JSON.parse(JSON.stringify({ habits: store().habits, intents: [intent('old', -5, { carriedToId: 'new' }), intent('new', 0)] }));
+useAppStore.setState(sanitizeStateSlice(saved));
+check('order and the "moved" mark survive a backup', [ids(store().habits), canCarryIntent(intents()[0], intents(), TODAY)], ['bXaYcn', false]);
 
 process.exit(failures.length ? 1 : 0);

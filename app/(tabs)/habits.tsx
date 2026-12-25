@@ -12,6 +12,7 @@ import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../li
 import { completionsOn, getPactQuestion, getPactStatus, pactDeadline, pactLastDay, pactProgress } from '../../lib/pactRules';
 import { playSfx } from '../../lib/sounds';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
+import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
 import { getWeeklyReviewWindow } from '../../lib/weeklyReview';
 import { rtlInputStyle, dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
@@ -215,6 +216,8 @@ function longestRun(dates: string[] = []): number {
   return best;
 }
 
+const habitsIn = (habits: Habit[], block: TimeBlock) => habits.filter(h => h.status === 'active' && h.timeBlock === block);
+
 // ─── MAIN ENGINE ───
 export default function HabitsScreen() {
   const insets = useSafeAreaInsets();
@@ -223,7 +226,7 @@ export default function HabitsScreen() {
 
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
-    addOrUpdateHabit, deleteHabit, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction,
+    addOrUpdateHabit, deleteHabit, reorderHabits, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction,
     setHabitCompletionNote, markWhisperSeen,
     lastDayConqueredCelebrated, setLastDayConqueredCelebrated,
     weeklyReflections, addWeeklyReflection, addOrUpdateNote, incrementTotalNotesCreated,
@@ -256,6 +259,8 @@ export default function HabitsScreen() {
   // Pact history modal
   const [showPactHistory, setShowPactHistory] = useState(false);
 
+  // Time block whose habits are being put in order.
+  const [reorderBlock, setReorderBlock] = useState<TimeBlock | null>(null);
   const [selectedDateStr, setSelectedDateStr] = useState(() => getFormatDateStr());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   // Habit pending retirement — drives the Keep-or-Vanish prompt.
@@ -730,7 +735,7 @@ export default function HabitsScreen() {
         }).length;
         
         const blockStrength = calculateGlobalStrength(blockHabits, strengthDay);
-        data.push({ type: 'header', id: `header-${block.id}`, block, total: blockHabits.length, completed, blockStrength });
+        data.push({ type: 'header', id: `header-${block.id}`, block, total: blockHabits.length, completed, blockStrength, canReorder: habitsIn(habits, block.id).length > 1 });
 
         blockHabits.forEach((h: Habit) => {
           // Pre-compute all derived values here — renderFlashListItem just reads them
@@ -749,7 +754,7 @@ export default function HabitsScreen() {
 
     if (data.length === 0) data.push({ type: 'empty', id: 'empty' });
     return data;
-  }, [scheduledHabits, selectedDateStr]);
+  }, [habits, scheduledHabits, selectedDateStr]);
 
   // Memoized storage list
   const storageActive = useMemo(() => habits.filter((h: Habit) => h.status === 'active'), [habits]);
@@ -913,6 +918,7 @@ export default function HabitsScreen() {
           <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '800', opacity: 0.5 }}>{percentText(item.blockStrength)}</Text>
           <View style={{ width: 1, height: 10, backgroundColor: theme.border, marginHorizontal: 4 }} />
           <Text style={{ color: accentColor, fontSize: 11, fontWeight: '900', opacity: 0.6 }}>{ratio(item.completed, item.total)}</Text>
+          {item.canReorder && <View style={{ marginLeft: 4 }}><ReorderButton theme={theme} onPress={() => setReorderBlock(item.block.id)} /></View>}
         </View>
       );
     }
@@ -1337,6 +1343,17 @@ export default function HabitsScreen() {
               />
             </View>
           </Animated.View>
+
+          {/* Every active habit of the block, also those not due on the selected day. */}
+          {reorderBlock && (
+            <ReorderSheet
+              title={tr('Change order')}
+              items={habitsIn(habits, reorderBlock).map(h => ({ id: h.id, label: h.title, icon: h.icon, color: h.color }))}
+              theme={theme}
+              onReorder={reorderHabits}
+              onClose={() => setReorderBlock(null)}
+            />
+          )}
 
           {jumpOpen && (
             <JumpToDay selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={() => setJumpOpen(false)} />

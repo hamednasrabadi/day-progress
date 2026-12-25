@@ -13,6 +13,7 @@ import { isDayConquered } from '../lib/habitScore';
 import { addDays, getFormatDateStr } from '../lib/days';
 import { canTickIntent, carriedCopy, carryIntent } from '../lib/intentRules';
 import { completionsOn } from '../lib/pactRules';
+import { reorderWithin } from '../lib/reorder';
 import { sanitizeStateSlice } from '../lib/sanitize';
 import { dropAllDrafts } from '../lib/noteDraft';
 import { tr } from '../lib/i18n';
@@ -517,6 +518,7 @@ export interface AppState {
   habits: Habit[];
   addOrUpdateHabit: (habit: Habit) => void;
   deleteHabit: (id: string) => void;
+  reorderHabits: (ids: string[]) => void;
   // Retire a habit: it leaves the active list but its earned score stays in the
   // grade, frozen at retiredAt. keep=false ("vanish") hides it from the Retired
   // screen AND removes it from the grade (delete-from-record). retiredAt is a
@@ -779,6 +781,8 @@ export interface AppState {
   deleteIntent: (id: string) => void;
   pushIntentToTomorrow: (id: string) => void;
   carryIntentToToday: (id: string) => void;
+  // The list itself holds the order: these ids trade places, the rest stay put.
+  reorderIntents: (ids: string[]) => void;
   shipIntentBackToToday: (id: string) => void;
   resetIntentPushCount: (id: string) => void;
   // Auto-completion helpers — called by the existing complete-task / complete-habit /
@@ -870,6 +874,7 @@ export const useAppStore = create<AppState>()(
             : [...s.habits, habit],
         };
       }),
+      reorderHabits: (ids) => set((s) => ({ habits: reorderWithin(s.habits, ids) })),
       deleteHabit: (id) => set((s) => {
         const habits = s.habits.filter(h => h.id !== id);
         // Keep the Pact consistent when one of its habits is deleted: drop that
@@ -1410,6 +1415,7 @@ export const useAppStore = create<AppState>()(
       resetIntentPushCount: (id) => set((s) => ({
         intents: s.intents.map(i => i.id === id ? { ...i, pushCount: 0 } : i),
       })),
+      reorderIntents: (ids) => set((s) => ({ intents: reorderWithin(s.intents, ids) })),
       carryIntentToToday: (id) => set((s) => {
         const now = Date.now();
         return { intents: carryIntent(s.intents, id, getFormatDateStr(), `int_${now}_${Math.random().toString(36).slice(2, 6)}`, now) };

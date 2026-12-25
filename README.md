@@ -44,8 +44,11 @@ Plus:
 - **Schedule types** - specific weekdays *or* interval-based ("every 3 days").
 - **Rest days**, **skipped days**, and **per-day completion notes**.
 - **"Day Conquered" celebration** - distinct full-screen "Eclipse" treatments, randomly selected so the reward never goes stale.
-- **The Pact** - a commitment ritual for habits, analogous to the Promise system in Tasks but less punishing.
-- **Intent** - a "what is today for?" prompt above the day, so it starts with a direction.
+- **A completion you can feel** - vibration, a small shake and a spark in the habit's color when the day's target is reached; "reduce motion" keeps the vibration alone.
+- **Day strip** - scrolls from 30 days back to 365 ahead, with a calendar jump and "Back to today". Habits can be changed today and up to 3 days back; other days are look-only.
+- **Your own order** - drag habits within a time block, and the day's intents, in a sheet opened from the section header.
+- **The Pact** - a commitment ritual for habits, analogous to the Promise system in Tasks but less punishing. When only the last tick is missing after the deadline, it asks before calling it expired.
+- **Intent** - a "what is today for?" prompt above the day, so it starts with a direction. An unfinished one from the past goes to today as a copy, and its own day keeps the record.
 - **Day rating** - an end-of-day "how did today go?" check-in that closes the day out.
 - **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab.
 - **Global settings live here** (the app's only settings surface): the **Light / Dark / Navy** theme picker, end-of-week day, and one-tap full backup / restore.
@@ -107,7 +110,7 @@ Under the hood it's a small data-driven engine (`lib/unlocks.ts` + `lib/unlockTr
 
 A few things worth pointing out for anyone reviewing the code:
 
-- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap), plus the translation check.
+- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap), the strength score, the Habits rules (days, Pact, intents, order, run against the real store in three time zones) and the Notes rules, plus the translation check.
 - **One theme system, three palettes.** `lib/timelineTheme.ts`'s `getTheme(themeMode)` is the single palette source; the React Navigation theme, the native window background, and every tab read from it, so a theme switch is coherent everywhere - and tab switches never flash the default white background.
 - **Single-source-of-truth scoring.** `lib/habitScore.ts` exists because the Challenges tab needs habit strength without importing the Habits tab - pulled out specifically to keep heavy UI imports off other tabs.
 - **Data-driven progressive unlock.** Feature gating is computed from store counters (`lib/unlocks.ts`), not branched per-screen, so adding a gate is a config change.

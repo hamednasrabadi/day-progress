@@ -43,6 +43,7 @@ import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle, dirIcon } from '../
 import { useAppStore, type Intent } from '../store/useAppStore';
 import { IntentComposer } from './IntentComposer';
 import { IntentRow } from './IntentRow';
+import { ReorderButton, ReorderSheet } from './ReorderSheet';
 import { addDays, dayToDate, diffInDays } from '../lib/days';
 import { canCarryIntent, canTickIntent, carriedCopy } from '../lib/intentRules';
 import { playSfx } from '../lib/sounds';
@@ -73,6 +74,7 @@ export function IntentPanel({
   const updateIntentLabel     = useAppStore(s => s.updateIntentLabel);
   const resetIntentPushCount  = useAppStore(s => s.resetIntentPushCount);
   const setChallenges         = useAppStore(s => s.setChallenges);
+  const reorderIntents        = useAppStore(s => s.reorderIntents);
 
   // ── Local sheet/prompt state (encapsulated so Habits never sees it) ──
   // `intentRethink` holds the id whose 3rd-push rethink prompt is open.
@@ -82,6 +84,7 @@ export function IntentPanel({
   const [intentEditId, setIntentEditId] = useState<string | null>(null);
   const [intentEditDraft, setIntentEditDraft] = useState('');
   // Inline drop confirmation (replaces the Timeline's CustomConfirmModal dep).
+  const [reordering, setReordering] = useState(false);
   const [confirmDrop, setConfirmDrop] = useState<{ id: string; label: string } | null>(null);
 
   // Keyboard-aware sheet padding — mirrors index.tsx's sheetBottomPadStyle so
@@ -98,14 +101,11 @@ export function IntentPanel({
   // Add days: today and any later one.
   const isActiveDay = !isPast;
 
-  // Intent items pinned to the SELECTED day — same filter + sort for every zone
-  // (incomplete first, then completed; oldest-first within each group).
+  // Intent items pinned to the SELECTED day: open ones first, then the ticked ones,
+  // each in the list's own order (new ones land last; ReorderSheet changes it).
   const selectedDayIntents = useMemo(() => {
     const mine = intents.filter(i => i.date === selectedDateStr);
-    return [...mine].sort((a, b) => {
-      if (a.completed !== b.completed) return a.completed ? 1 : -1;
-      return a.createdAt - b.createdAt;
-    });
+    return [...mine.filter(i => !i.completed), ...mine.filter(i => i.completed)];
   }, [intents, selectedDateStr]);
   const selectedDayIntentsDoneCount = useMemo(() => selectedDayIntents.filter(i => i.completed).length, [selectedDayIntents]);
 
@@ -155,13 +155,14 @@ export function IntentPanel({
           borderStyle: isTodaySelected || (isPast && !isOlderPast) ? 'solid' : 'dashed',
           backgroundColor: theme.surface, opacity: isOlderPast ? 0.85 : 1,
         }}>
-          <View style={{ marginBottom: isActiveDay ? 12 : 10 }}>
+          <View style={{ marginBottom: isActiveDay ? 12 : 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 }}>
               {isOlderPast ? tr('WAS INTENDED  ·  {done}/{total}', count)
                 : isPast ? tr('YESTERDAY  ·  {done}/{total}', count)
                 : count.total > 0 ? tr('{day}  ·  {done}/{total}', { day: dayTitle, ...count })
                 : dayTitle}
             </Text>
+            {isActiveDay && count.total - count.done > 1 && <ReorderButton theme={theme} onPress={() => setReordering(true)} />}
           </View>
           {/* Inline composer — the always-on add surface (promoted from the Lab
               "Inline composer" study). Pick a category, then type or tap. */}
@@ -197,6 +198,16 @@ export function IntentPanel({
             );
           })}
         </View>
+      )}
+
+      {reordering && (
+        <ReorderSheet
+          title={tr('Change order')}
+          items={selectedDayIntents.filter(i => !i.completed).map(i => ({ id: i.id, label: i.label }))}
+          theme={theme}
+          onReorder={reorderIntents}
+          onClose={() => setReordering(false)}
+        />
       )}
 
       {/* Add now happens inline via <IntentComposer> at the top of the active
