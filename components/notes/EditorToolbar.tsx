@@ -20,11 +20,15 @@ type Panel = 'color' | 'highlight' | null;
 
 type Tool = { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void };
 
-export function EditorToolbar({ theme, color, onColor, onEdit, onUndo, onRedo, canUndo, canRedo, onPhoto, onCamera, onRecord, recordingSeconds, highlightUnlocked }: {
-  theme: Theme;
-  color: string;
-  onColor: (color: string) => void;
-  onEdit: (edit: (text: string, selection: Selection) => TextEdit) => void;
+export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo, onPhoto, onCamera, onRecord, recordingSeconds }: {
+  theme: Pick<Theme, 'bg' | 'border' | 'textMain' | 'textSub' | 'danger'>;
+  /** Text tools and the note's colour. The diary page leaves them out. */
+  format?: {
+    onEdit: (edit: (text: string, selection: Selection) => TextEdit) => void;
+    color: string;
+    onColor: (color: string) => void;
+    highlightUnlocked: boolean;
+  };
   onUndo: () => void;
   onRedo: () => void;
   canUndo: boolean;
@@ -34,7 +38,6 @@ export function EditorToolbar({ theme, color, onColor, onEdit, onUndo, onRedo, c
   onRecord: () => void;
   /** Null while nothing is being recorded. */
   recordingSeconds: number | null;
-  highlightUnlocked: boolean;
 }) {
   const [panel, setPanel] = useState<Panel>(null);
   const showPanel = (next: Panel) => {
@@ -46,10 +49,10 @@ export function EditorToolbar({ theme, color, onColor, onEdit, onUndo, onRedo, c
     showPanel(panel === which ? null : which);
   };
   const applyHighlight = (name: string) => {
-    onEdit((text, selection) => toggleInline(text, selection, name === DEFAULT_HIGHLIGHT_COLOR ? '==' : `=={${name}}`, '=='));
+    format?.onEdit((text, selection) => toggleInline(text, selection, name === DEFAULT_HIGHLIGHT_COLOR ? '==' : `=={${name}}`, '=='));
     showPanel(null);
   };
-  const block = (kind: BlockKind) => onEdit((text, selection) => toggleBlock(text, selection, kind));
+  const block = (kind: BlockKind) => format?.onEdit((text, selection) => toggleBlock(text, selection, kind));
 
   const lines: Tool[] = [
     { icon: 'check-square', label: tr('Checklist'), onPress: () => block('check') },
@@ -71,10 +74,12 @@ export function EditorToolbar({ theme, color, onColor, onEdit, onUndo, onRedo, c
     </TouchableOpacity>
   );
 
+  const divider = <View style={[s.divider, { backgroundColor: theme.border }]} />;
+
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.bg }}>
-      {panel === 'color' && (
-        <ColorPicker horizontal maxSize={40} colors={PALETTE} value={color} onChange={(c) => { onColor(c); showPanel(null); }} ringColor={theme.textMain} borderColor={theme.border} style={{ paddingTop: 12, marginHorizontal: 20 }} />
+      {panel === 'color' && format && (
+        <ColorPicker horizontal maxSize={40} colors={PALETTE} value={format.color} onChange={(c) => { format.onColor(c); showPanel(null); }} ringColor={theme.textMain} borderColor={theme.border} style={{ paddingTop: 12, marginHorizontal: 20 }} />
       )}
       {panel === 'highlight' && (
         <View style={{ flexDirection: 'row', gap: 10, paddingTop: 12, marginHorizontal: 20, alignItems: 'center' }}>
@@ -95,40 +100,44 @@ export function EditorToolbar({ theme, color, onColor, onEdit, onUndo, onRedo, c
             <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 12, fontVariant: ['tabular-nums'] }}>{formatSeconds(recordingSeconds)}</Text>
           </TouchableOpacity>
         )}
-        <View style={[s.divider, { backgroundColor: theme.border }]} />
+        {divider}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 6, paddingEnd: 20, gap: 8, alignItems: 'center' }}>
           {/* The everyday ones come first: these fit without scrolling. */}
-          {lines.map(button)}
-          <View style={[s.divider, { backgroundColor: theme.border }]} />
+          {format && lines.map(button)}
+          {format && divider}
           {(recordingSeconds === null ? media : media.slice(0, 2)).map(button)}
-          <View style={[s.divider, { backgroundColor: theme.border }]} />
-          {button({ icon: 'type', label: tr('Heading'), onPress: () => block('heading') })}
-          {/* Feather has no quote icon: this is the quote as the reader draws it. */}
-          <TouchableOpacity onPress={() => block('quote')} accessibilityRole="button" accessibilityLabel={tr('Quote')} style={[s.tool, { gap: 4 }]}>
-            <View style={{ width: 3, height: 16, borderRadius: 1, backgroundColor: theme.textMain }} />
-            <View style={{ gap: 4 }}>
-              <View style={{ width: 11, height: 2, borderRadius: 1, backgroundColor: theme.textMain }} />
-              <View style={{ width: 7, height: 2, borderRadius: 1, backgroundColor: theme.textMain }} />
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => onEdit((text, selection) => toggleInline(text, selection, '**', '**'))} accessibilityRole="button" accessibilityLabel={tr('Bold')} style={s.tool}>
-            <Text style={{ width: 18, textAlign: 'center', fontWeight: '900', fontSize: 16, lineHeight: 18, color: theme.textMain }}>B</Text>
-          </TouchableOpacity>
-          {/* Absent until HIGHLIGHT_COLORS unlocks, then fades in. */}
-          {highlightUnlocked && (
-            <Animated.View entering={FadeIn.duration(300)}>
-              <TouchableOpacity onPress={() => togglePanel('highlight')} accessibilityRole="button" accessibilityLabel={tr('Highlight')} style={s.tool}>
-                <View style={{ paddingHorizontal: 4, borderRadius: 3, backgroundColor: hexToRgba(HIGHLIGHT_COLORS[DEFAULT_HIGHLIGHT_COLOR], HIGHLIGHT_ALPHA) }}>
-                  <Text style={{ fontWeight: '900', fontSize: 14, lineHeight: 18, color: theme.textMain }}>H</Text>
+          {format && (
+            <>
+              {divider}
+              {button({ icon: 'type', label: tr('Heading'), onPress: () => block('heading') })}
+              {/* Feather has no quote icon: this is the quote as the reader draws it. */}
+              <TouchableOpacity onPress={() => block('quote')} accessibilityRole="button" accessibilityLabel={tr('Quote')} style={[s.tool, { gap: 4 }]}>
+                <View style={{ width: 3, height: 16, borderRadius: 1, backgroundColor: theme.textMain }} />
+                <View style={{ gap: 4 }}>
+                  <View style={{ width: 11, height: 2, borderRadius: 1, backgroundColor: theme.textMain }} />
+                  <View style={{ width: 7, height: 2, borderRadius: 1, backgroundColor: theme.textMain }} />
                 </View>
               </TouchableOpacity>
-            </Animated.View>
+              <TouchableOpacity onPress={() => format.onEdit((text, selection) => toggleInline(text, selection, '**', '**'))} accessibilityRole="button" accessibilityLabel={tr('Bold')} style={s.tool}>
+                <Text style={{ width: 18, textAlign: 'center', fontWeight: '900', fontSize: 16, lineHeight: 18, color: theme.textMain }}>B</Text>
+              </TouchableOpacity>
+              {/* Absent until HIGHLIGHT_COLORS unlocks, then fades in. */}
+              {format.highlightUnlocked && (
+                <Animated.View entering={FadeIn.duration(300)}>
+                  <TouchableOpacity onPress={() => togglePanel('highlight')} accessibilityRole="button" accessibilityLabel={tr('Highlight')} style={s.tool}>
+                    <View style={{ paddingHorizontal: 4, borderRadius: 3, backgroundColor: hexToRgba(HIGHLIGHT_COLORS[DEFAULT_HIGHLIGHT_COLOR], HIGHLIGHT_ALPHA) }}>
+                      <Text style={{ fontWeight: '900', fontSize: 14, lineHeight: 18, color: theme.textMain }}>H</Text>
+                    </View>
+                  </TouchableOpacity>
+                </Animated.View>
+              )}
+              {divider}
+              <TouchableOpacity onPress={() => togglePanel('color')} accessibilityRole="button" accessibilityLabel={tr('Note color')} style={[s.tool, { gap: 8 }]}>
+                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: format.color }} />
+                <Feather name={panel === 'color' ? 'chevron-down' : 'chevron-up'} size={14} color={theme.textSub} />
+              </TouchableOpacity>
+            </>
           )}
-          <View style={[s.divider, { backgroundColor: theme.border }]} />
-          <TouchableOpacity onPress={() => togglePanel('color')} accessibilityRole="button" accessibilityLabel={tr('Note color')} style={[s.tool, { gap: 8 }]}>
-            <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: color }} />
-            <Feather name={panel === 'color' ? 'chevron-down' : 'chevron-up'} size={14} color={theme.textSub} />
-          </TouchableOpacity>
         </ScrollView>
       </View>
     </View>

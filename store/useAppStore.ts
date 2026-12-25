@@ -174,6 +174,10 @@ export interface NoteSnapshot {
   content: string;
   title?: string;
   savedAt: number;
+  // What was attached then, so a restored version finds its photos and memos.
+  // Versions from before this existed have neither.
+  imageUris?: string[];
+  audio?: AudioMemo[];
 }
 
 export interface Note {
@@ -1079,7 +1083,7 @@ export const useAppStore = create<AppState>()(
           let history = note.history || exists.history || [];
           const contentChanged = exists.content !== note.content || exists.title !== note.title;
           if (contentChanged && (exists.content || exists.title)) {
-            const snapshot: NoteSnapshot = { content: exists.content, title: exists.title, savedAt: Date.now() };
+            const snapshot: NoteSnapshot = { content: exists.content, title: exists.title, savedAt: Date.now(), imageUris: exists.imageUris, audio: exists.audio };
             history = [snapshot, ...history].slice(0, 3);
           }
           return {

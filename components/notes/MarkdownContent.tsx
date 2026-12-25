@@ -16,6 +16,7 @@ import { Text } from '../../lib/typography';
 import { Feather } from '@expo/vector-icons';
 import { HIGHLIGHT_ALPHA, resolveHighlightColor, lineDirectionText } from '../../lib/notesRichText';
 import { isRtl, rowFor, textAlignFor } from '../../lib/rtl';
+import { isMediaLine } from '../../lib/noteMedia';
 import { hexToRgba } from './shared';
 
 type Theme = {
@@ -101,7 +102,7 @@ function parseInline(content: string, accent: string, theme: Theme, highlight?: 
 }
 
 export const MarkdownContent = React.memo(function MarkdownContent({
-  text, theme, accent, size = 'page', color, highlight, onToggleCheckbox,
+  text, theme, accent, size = 'page', color, highlight, onToggleCheckbox, renderMediaLine,
 }: {
   text: string;
   theme: Theme;
@@ -113,13 +114,21 @@ export const MarkdownContent = React.memo(function MarkdownContent({
   highlight?: string;
   /** Gets the line number of the tapped checkbox. */
   onToggleCheckbox?: (lineIndex: number) => void;
+  /** Draws a line that places a photo or memo (lib/noteMedia). Without it such lines are left out. */
+  renderMediaLine?: (line: string) => React.ReactNode;
 }) {
   const S = SIZES[size];
   const baseColor = color || theme.textMain;
 
   return (
     <View>
-      {text.split('\n').map((line, i) => {
+      {text.split('\n').map((line, i, lines) => {
+        if (isMediaLine(line)) {
+          const media = renderMediaLine?.(line);
+          return media ? <View key={i} style={{ marginVertical: 10 }}>{media}</View> : null;
+        }
+        // The editor keeps an empty line next to media for its cursor; here it is only a gap.
+        if (!line.trim() && (isMediaLine(lines[i - 1] ?? '') || isMediaLine(lines[i + 1] ?? ''))) return null;
         const isChecked = /^\[[xX]\] /.test(line);
         const isCheckbox = isChecked || line.startsWith('[ ] ');
         const isBullet = line.startsWith('- ');

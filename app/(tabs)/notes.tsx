@@ -8,9 +8,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useFocusEffect } from "expo-router";
 import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
 import { DiaryView } from "../../components/notes/DiaryView";
-import { MarkdownContent } from "../../components/notes/MarkdownContent";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
-import { NoteAttachments } from "../../components/notes/NoteAttachments";
+import { NoteContent } from "../../components/notes/NoteContent";
 import { NoteEditor } from "../../components/notes/NoteEditor";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
@@ -22,7 +21,7 @@ import { getUnlockMoment } from "../../lib/capsule";
 import { entryDateOf, entryTime } from "../../lib/diaryDate";
 import { dropDraft, type NoteDraft } from "../../lib/noteDraft";
 import { deleteNotesForever, deleteUnusedMedia } from "../../lib/noteFiles";
-import { mediaUris } from "../../lib/noteMedia";
+import { mediaUris, withoutMedia } from "../../lib/noteMedia";
 import { recoverDrafts, scheduleCapsule } from "../../lib/noteSave";
 import { g2j } from "../../lib/shamsi";
 import {
@@ -523,7 +522,7 @@ export default function NotesScreen() {
       // SEARCH PATCH: Do not allow searching inside sealed capsules
       const matchesSearch = n.isSealed
         ? (tr('sealed object').includes(searchQuery.toLowerCase()))
-        : (n.content.toLowerCase().includes(searchQuery.toLowerCase()) || (n.title && n.title.toLowerCase().includes(searchQuery.toLowerCase())));
+        : (withoutMedia(n.content).toLowerCase().includes(searchQuery.toLowerCase()) || (n.title && n.title.toLowerCase().includes(searchQuery.toLowerCase())));
 
       if (!matchesSearch) return false;
       // Challenge-linked capsules (event-locked, no unlock date yet) are
@@ -693,7 +692,7 @@ export default function NotesScreen() {
 
   const handleShareNote = useCallback(async (note: Note) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const md = `${note.title ? `# ${note.title}\n\n` : ""}${note.content}`;
+    const md = `${note.title ? `# ${note.title}\n\n` : ""}${withoutMedia(note.content)}`;
     try {
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
@@ -717,7 +716,9 @@ export default function NotesScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const note = useAppStore.getState().notes.find(n => n.id === noteId);
     if (!note) return;
-    addOrUpdateNote({ ...note, content: snapshot.content, title: snapshot.title });
+    // Older versions did not note their attachments: then the current ones stay.
+    addOrUpdateNote({ ...note, content: snapshot.content, title: snapshot.title, imageUris: snapshot.imageUris ?? note.imageUris, audio: snapshot.audio ?? note.audio });
+    deleteUnusedMedia(mediaUris(note)); // the version this pushed out of History
     setViewingSnapshot(null);
     setHistoryNote(null);
     // Refresh the reader underneath with restored content
@@ -986,7 +987,7 @@ export default function NotesScreen() {
               const rnDateStr = formatDisplayDate(rnAnchorMs, calendarType);
               const rnTimeStr = rnTimeMs === null ? null : clockTime(new Date(rnTimeMs), undefined, { hour: "2-digit", minute: "2-digit" });
               const rnEditedStr = rn.updatedAt ? formatDisplayDate(rn.updatedAt, calendarType) : null;
-              const rnWords = rn.content.trim().split(/\s+/).filter(Boolean).length;
+              const rnWords = withoutMedia(rn.content).trim().split(/\s+/).filter(Boolean).length;
 
               return (
                 <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -1032,7 +1033,7 @@ export default function NotesScreen() {
                       <View style={{ width: 32, height: 3, backgroundColor: rn.color, borderRadius: 2, marginBottom: 24 }} />
 
                       {/* Rich text content */}
-                      <MarkdownContent text={rn.content} accent={rn.color || artAccent} color={theme.focusText} theme={theme} onToggleCheckbox={(lineIndex) => {
+                      <NoteContent note={rn} accent={rn.color || artAccent} theme={theme} player={{ activeAudioUri, setActiveAudioUri }} onOpenPhotos={setViewingImages} onToggleCheckbox={(lineIndex) => {
                         handleToggleCheckbox(rn.id, lineIndex);
                         // Refresh the reading note
                         setTimeout(() => {
@@ -1040,14 +1041,12 @@ export default function NotesScreen() {
                           if (updated) setReadingNote({ ...updated });
                         }, 50);
                       }} />
-
-                      <NoteAttachments note={rn} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} onOpenPhoto={(uris, index) => setViewingImages({ uris, index })} />
                     </ScrollView>
 
                     {/* Bottom toolbar */}
                     <SafeAreaView edges={["bottom"]} style={{ backgroundColor: theme.bg }}>
                       <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 24, paddingVertical: 14, flexDirection: "row", justifyContent: "space-around", alignItems: "center" }}>
-                        <TouchableOpacity onPress={() => { Clipboard.setStringAsync(`${rn.title ? rn.title + "\n" : ""}${rn.content}`); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }} hitSlop={15}>
+                        <TouchableOpacity onPress={() => { Clipboard.setStringAsync(`${rn.title ? rn.title + "\n" : ""}${withoutMedia(rn.content)}`); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }} hitSlop={15}>
                           <Feather name="copy" size={20} color={theme.textSub} />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => handleShareNote(rn)} hitSlop={15}>
@@ -1294,8 +1293,7 @@ export default function NotesScreen() {
                         
                         <View style={{ flexDirection: 'row', gap: 20 }}>
                             <View style={{ flex: 1 }}>
-                                <MarkdownContent text={readingCapsule.content} accent={theme.textMain} color={theme.focusText} theme={theme} />
-                                <NoteAttachments note={readingCapsule} theme={theme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} onOpenPhoto={(uris, index) => setViewingImages({ uris, index })} />
+                                <NoteContent note={readingCapsule} accent={theme.textMain} theme={theme} player={{ activeAudioUri, setActiveAudioUri }} onOpenPhotos={setViewingImages} />
                             </View>
                         </View>
                     </View>
@@ -1327,7 +1325,7 @@ export default function NotesScreen() {
                       <Text style={{ color: theme.textMain, fontSize: 32, fontWeight: "900", letterSpacing: -1, lineHeight: 38, marginBottom: 20 }}>{viewingSnapshot.title}</Text>
                     ) : null}
                     <View style={{ width: 32, height: 3, backgroundColor: artAccent, borderRadius: 2, marginBottom: 24, opacity: 0.5 }} />
-                    <MarkdownContent text={viewingSnapshot.content} accent={artAccent} color={theme.focusText} theme={theme} />
+                    <NoteContent note={viewingSnapshot} accent={artAccent} theme={theme} player={{ activeAudioUri, setActiveAudioUri }} onOpenPhotos={setViewingImages} />
                   </ScrollView>
                   <SafeAreaView edges={["bottom"]} style={{ backgroundColor: theme.bg }}>
                     <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 24, paddingVertical: 14, alignItems: "center" }}>
@@ -1414,7 +1412,7 @@ export default function NotesScreen() {
                           </TouchableOpacity>
                         </View>
                         {snap.title ? <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "900", marginBottom: 8, letterSpacing: -0.3 }} numberOfLines={1}>{snap.title}</Text> : null}
-                        <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, fontWeight: "500" }} numberOfLines={8}>{snap.content}</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, fontWeight: "500" }} numberOfLines={8}>{withoutMedia(snap.content)}</Text>
                         <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: "700", marginTop: 10, opacity: 0.5 }}>{tr('Tap to read full version')}</Text>
                       </TouchableOpacity>
                     );
@@ -1486,7 +1484,7 @@ export default function NotesScreen() {
                   <View key={n.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, borderLeftWidth: 4, borderLeftColor: n.color, flexDirection: "row", alignItems: "center" }}>
                     <View style={{ flex: 1, paddingRight: 16 }}>
                       <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "800" }} numberOfLines={1}>{n.title || tr('Untitled Thought')}</Text>
-                      <Text style={{ color: theme.textSub, fontSize: 12, marginTop: 4 }} numberOfLines={1}>{n.content}</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 12, marginTop: 4 }} numberOfLines={1}>{withoutMedia(n.content)}</Text>
                     </View>
                     <View style={{ flexDirection: "row", gap: 12 }}>
                       <TouchableOpacity onPress={() => updateNoteStatus(n.id, "active")} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="refresh-ccw" size={16} color={theme.success} /></TouchableOpacity>

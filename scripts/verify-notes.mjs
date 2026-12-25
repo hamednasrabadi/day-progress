@@ -19,7 +19,7 @@ if (!process.env.VERIFY_NOTES_ZONE) {
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { g2j, j2g, shamsiMonthLength } = await load('lib/shamsi.ts');
 const { compareEntries, daysAgo, daysSince, entryDateOf, entryTime, pickEntryDate, toYmd } = await load('lib/diaryDate.ts');
-const { mediaUris, unusedMedia } = await load('lib/noteMedia.ts');
+const { exportBody, mediaUris, moveMedia, openBody, placeMedia, removeMedia, replaceBlock, splitBody, unplacedMedia, unusedMedia, withoutMedia } = await load('lib/noteMedia.ts');
 const { dropAllDrafts, dropDraft, keepDraft, readDrafts } = await load('lib/noteDraft.ts');
 const { buildNote, emptyFields, fieldsOf } = await load('lib/noteFields.ts');
 const { changeEnd, record, redo, startHistory, typingGroup, undo } = await load('lib/editorHistory.ts');
@@ -147,6 +147,48 @@ const note = (imageUris, audio = []) => ({ imageUris, audio: audio.map((uri) => 
 check('files of a note', mediaUris(note(['/d/a.jpg'], ['/d/b.m4a'])), ['/d/a.jpg', '/d/b.m4a']);
 check('files of an old note', mediaUris({}), []);
 check('only unused files go', unusedMedia(['/d/a.jpg', '/d/b.m4a', '/d/c.jpg', '/d/c.jpg'], [note(['/d/a.jpg']), note([], ['/other/b.m4a'])]), ['/d/c.jpg']);
+
+// ─── Media inside the text ───
+const P = '![photo](a.jpg)';
+const Q = '![photo](b.jpg)';
+const V = '![voice](v.m4a)';
+const holder = note(['/d/a.jpg', '/d/b.jpg'], ['/d/v.m4a']);
+const [pa, pb, vo] = unplacedMedia('', holder);
+check('nothing placed yet', [pa.name, pb.name, vo.name, vo.kind], ['a.jpg', 'b.jpg', 'v.m4a', 'voice']);
+check('a plain note opens unchanged', openBody('x\n\ny', holder), 'x\n\ny');
+check('room for text around media', openBody(`${P}\n${Q}\nx\n${V}`, holder), `\n${P}\n\n${Q}\nx\n${V}\n`);
+check('opening twice changes nothing', openBody(openBody(`${P}\n${Q}`, holder), holder), openBody(`${P}\n${Q}`, holder));
+check('lines of lost files go', openBody('x\n![photo](gone.jpg)\ny', holder), 'x\ny');
+const place = (input, added = [pa]) => {
+  const [text, { start }] = at(input);
+  const r = placeMedia(text, added, start, holder);
+  check(`opened body stays valid: ${JSON.stringify(input)}`, openBody(r.content, holder), r.content);
+  return `${r.content.slice(0, r.cursor)}¦${r.content.slice(r.cursor)}`;
+};
+check('place in an empty note', place('¦'), `\n${P}\n¦`);
+check('place after the line', place('one tw¦o\nthree'), `one two\n${P}\n¦three`);
+check('place at the end', place('one¦'), `one\n${P}\n¦`);
+check('place above a line', place('one\n¦two'), `one\n${P}\n¦two`);
+check('place above the first line', place('¦one'), `\n${P}\n¦one`);
+check('place on an empty line', place('one\n¦\ntwo'), `one\n${P}\n¦two`);
+check('place two', place('one¦', [pa, vo]), `one\n${P}\n\n${V}\n¦`);
+check('place after a photo', place(`x\n${Q}\n¦`), `x\n${Q}\n\n${P}\n¦`);
+const body = `one\n${P}\ntwo\n${V}\n`;
+const blocks = splitBody(body, holder);
+check('blocks', blocks.map((b) => (b.kind === 'text' ? b.text : b.media.name)), ['one', 'a.jpg', 'two', 'v.m4a', '']);
+check('block offsets', blocks.filter((b) => b.kind === 'text').map((b) => body.slice(b.start, b.start + b.text.length)), ['one', 'two', '']);
+check('typing in the middle block', replaceBlock(body, blocks[2], 'two!'), `one\n${P}\ntwo!\n${V}\n`);
+check('typing in the last block', replaceBlock(body, blocks[4], 'end'), `one\n${P}\ntwo\n${V}\nend`);
+check('move up', moveMedia(body, 'a.jpg', 'up', holder), `\n${P}\none\ntwo\n${V}\n`);
+check('move down', moveMedia(body, 'a.jpg', 'down', holder), `one\ntwo\n${P}\n\n${V}\n`);
+check('top cannot go up', moveMedia(`\n${P}\none`, 'a.jpg', 'up', holder), `\n${P}\none`);
+check('bottom cannot go down', moveMedia(body, 'v.m4a', 'down', holder), body);
+const gone = removeMedia({ title: 't', content: body, imageUris: holder.imageUris, audio: holder.audio }, 'a.jpg');
+check('remove', [gone.content, gone.imageUris, gone.audio.length, gone.title], [`one\ntwo\n${V}\n`, ['/d/b.jpg'], 1, 't']);
+check('below the text', unplacedMedia(body, holder).map((m) => m.name), ['b.jpg']);
+check('words only', [withoutMedia(body), withoutMedia('a ![photo](a.jpg) b'), stripAllMarkdown(body)], ['one\ntwo\n', 'a ![photo](a.jpg) b', 'one\ntwo\n']);
+check('export', exportBody(body, note(['/d/a.jpg'], ['/d/v.m4a'])), 'one\n![](../media/a.jpg)\ntwo\n[v.m4a](../media/v.m4a)\n');
+check('old versions keep their files', unusedMedia(['/d/a.jpg', '/d/z.jpg'], [{ ...note([]), history: [note(['/d/a.jpg'])] }]), ['/d/z.jpg']);
 
 // ─── Saving a page ───
 const page = { id: 'n1', diary: false, locked: false };

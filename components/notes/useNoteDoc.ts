@@ -1,24 +1,42 @@
 /**
  * The words and attachments of the page being written, with undo / redo and the
  * cursor. Toolbar edits, list continuation and undo place the cursor themselves.
+ * Selections are offsets in the whole content; NoteBody maps them to its inputs.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { NativeSyntheticEvent, TextInputKeyPressEventData, TextInputSelectionChangeEventData } from 'react-native';
 import { changeEnd, record, redo, startHistory, typingGroup, undo, type History } from '../../lib/editorHistory';
 import { continueList, type Selection, type TextEdit } from '../../lib/markdownEdit';
 import type { NoteFields } from '../../lib/noteFields';
+import { moveMedia, openBody, placeMedia, removeMedia, splitBody, unplacedMedia, type Media } from '../../lib/noteMedia';
+import type { AudioMemo } from '../../store/useAppStore';
 
 export type NoteDoc = Pick<NoteFields, 'title' | 'content' | 'imageUris' | 'audio'>;
 
+/** The selection inside one stretch of text. One that would touch a photo's line moves to the text after it. */
+function cursorInText({ start, end }: Selection, page: NoteDoc): Selection {
+  const texts = splitBody(page.content, page).flatMap((b) => (b.kind === 'text' ? [b] : []));
+  if (texts.some((b) => start >= b.start && end <= b.start + b.text.length)) return { start, end };
+  const at = (texts.find((b) => b.start + b.text.length >= end) ?? texts[texts.length - 1]).start;
+  return { start: at, end: at };
+}
+
 export function useNoteDoc(initial: () => NoteDoc) {
-  const [history, setHistory] = useState<History<NoteDoc>>(() => startHistory(initial()));
+  const [history, setHistory] = useState<History<NoteDoc>>(() => {
+    const page = initial();
+    return startHistory({ ...page, content: openBody(page.content, page) });
+  });
   const doc = history.present;
-  const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
+  const [selection, setSelection] = useState<Selection>({ start: doc.content.length, end: doc.content.length });
 
   // The input owns its cursor. This is set for the one render that moves it.
-  const [placed, setPlaced] = useState<Selection | undefined>();
+  // `focus` opens the keyboard there: after adding a photo or memo, writing goes on.
+  const [placed, setPlaced] = useState<(Selection & { focus: boolean }) | undefined>();
   useEffect(() => { if (placed) setPlaced(undefined); }, [placed]);
-  const placeCursor = (next: Selection) => { setSelection(next); setPlaced(next); };
+  const placeCursor = (next: Selection, page: NoteDoc, focus = false) => {
+    const inText = cursorInText(next, page);
+    setSelection(inText);
+    setPlaced({ ...inText, focus });
+  };
 
   /** `group` joins quick changes of one kind into one undo step; see lib/editorHistory. */
   const change = (patch: Partial<NoteDoc> | ((doc: NoteDoc) => Partial<NoteDoc>), group: string | null = null) => {
@@ -31,18 +49,19 @@ export function useNoteDoc(initial: () => NoteDoc) {
     setHistory(to);
     if (to.present.content !== doc.content) {
       const at = changeEnd(doc.content, to.present.content);
-      placeCursor({ start: at, end: at });
+      placeCursor({ start: at, end: at }, to.present);
     }
   };
 
   const applyEdit = ({ text, selection: next }: TextEdit) => {
     if (text !== doc.content) change({ content: text });
-    placeCursor(next);
+    placeCursor(next, { ...doc, content: text });
   };
 
   // Key presses arrive before the text changes, so this is where Enter was pressed.
   const enterAt = useRef<number | null>(null);
-  const typeContent = (text: string) => {
+  /** `text` is the whole content after typing, `cursor` where the typing ended. */
+  const typeContent = (text: string, cursor: number) => {
     const at = enterAt.current;
     enterAt.current = null;
     if (text === doc.content) return;
@@ -50,25 +69,54 @@ export function useNoteDoc(initial: () => NoteDoc) {
     if (continued) { applyEdit(continued); return; }
     change({ content: text }, typingGroup('content', doc.content, text));
     // Some keyboards report the cursor late, and Enter needs it right away.
-    const typedTo = changeEnd(doc.content, text);
-    setSelection({ start: typedTo, end: typedTo });
+    setSelection({ start: cursor, end: cursor });
+  };
+
+  /** The page with new photos or a memo at the cursor. Also used to save one that is still being recorded. */
+  const withMedia = (page: NoteDoc, added: { imageUris?: string[]; audio?: AudioMemo[] }) => {
+    const next = { ...page, imageUris: [...page.imageUris, ...(added.imageUris ?? [])], audio: [...page.audio, ...(added.audio ?? [])] };
+    const known = new Set([...page.imageUris, ...page.audio.map((memo) => memo.uri)]);
+    const media = unplacedMedia('', next).filter((m) => !known.has(m.kind === 'photo' ? m.uri : m.memo.uri));
+    const placed = placeMedia(page.content, media, selection.end, next);
+    return { doc: { ...next, content: placed.content }, cursor: placed.cursor };
+  };
+
+  // The picker and the recorder answer later: they must see the page as it is then.
+  const live = useRef({ doc, withMedia });
+  useEffect(() => { live.current = { doc, withMedia }; });
+  const addMedia = (added: { imageUris?: string[]; audio?: AudioMemo[] }) => {
+    const next = live.current.withMedia(live.current.doc, added);
+    change(next.doc);
+    placeCursor({ start: next.cursor, end: next.cursor }, next.doc, true);
   };
 
   return {
     doc,
+    blocks: splitBody(doc.content, doc),
+    selection,
+    placed,
+    setSelection,
+    pressKey: (key: string, at: Selection) => { enterAt.current = key === 'Enter' && at.start === at.end ? at.start : null; },
+    typeContent,
     change,
     setTitle: (title: string) => { if (title !== doc.title) change({ title }, typingGroup('title', doc.title, title)); },
-    edit: (edit: (text: string, selection: Selection) => TextEdit) => applyEdit(edit(doc.content, selection)),
+    edit: (edit: (text: string, selection: Selection) => TextEdit) => applyEdit(edit(doc.content, cursorInText(selection, doc))),
     undo: () => travel(undo(history)),
     redo: () => travel(redo(history)),
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
-    contentInput: {
-      value: doc.content,
-      onChangeText: typeContent,
-      selection: placed,
-      onSelectionChange: (e: NativeSyntheticEvent<TextInputSelectionChangeEventData>) => setSelection(e.nativeEvent.selection),
-      onKeyPress: (e: NativeSyntheticEvent<TextInputKeyPressEventData>) => { enterAt.current = e.nativeEvent.key === 'Enter' && selection.start === selection.end ? selection.start : null; },
-    },
+    addMedia,
+    /** The current page with a last memo, for saving. */
+    docWith: (memo: AudioMemo | null): NoteDoc => (memo ? live.current.withMedia(live.current.doc, { audio: [memo] }).doc : live.current.doc),
+    moveMedia: (name: string, direction: 'up' | 'down') => change({ content: moveMedia(doc.content, name, direction, doc) }),
+    /** Give an attachment from below the text a place at its end. */
+    placeAtEnd: (media: Media) => change({ content: placeMedia(doc.content, [media], doc.content.length, doc).content }),
+    removeMedia: (name: string) => change((page) => {
+      const next = removeMedia(page, name);
+      return { ...next, content: openBody(next.content, next) };
+    }),
+    renameMemo: (id: string, name: string) => change((page) => ({ audio: page.audio.map((memo) => (memo.id === id ? { ...memo, name } : memo)) }), `name:${id}`),
   };
 }
+
+export type NotePage = ReturnType<typeof useNoteDoc>;

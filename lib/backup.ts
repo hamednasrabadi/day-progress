@@ -263,29 +263,30 @@ export const TAB_GROUPS: BackupTab[] = [
 const NOTE_KEYS_WITH_MEDIA = ['notesRegular', 'notesCapsules', 'notesPrivate', 'notesDiary'] as const;
 const baseName = (uri: string) => uri.split('/').pop() || uri;
 
+/** Every place in the payload that lists media: the notes and their old versions. */
+function mediaHolders(payload: BackupPayload): any[] {
+  return NOTE_KEYS_WITH_MEDIA
+    .flatMap((k) => (Array.isArray((payload as any)[k]) ? (payload as any)[k] : []))
+    .flatMap((n: any) => [n, ...(Array.isArray(n?.history) ? n.history : [])])
+    .filter(Boolean);
+}
+
 function collectMediaUris(payload: BackupPayload): string[] {
   const set = new Set<string>();
-  for (const k of NOTE_KEYS_WITH_MEDIA) {
-    const arr = (payload as any)[k];
-    if (!Array.isArray(arr)) continue;
-    for (const n of arr) {
-      if (Array.isArray(n?.imageUris)) for (const u of n.imageUris) { if (typeof u === 'string') set.add(u); }
-      if (Array.isArray(n?.audio)) for (const m of n.audio) { if (typeof m?.uri === 'string') set.add(m.uri); }
-    }
+  for (const n of mediaHolders(payload)) {
+    if (Array.isArray(n.imageUris)) for (const u of n.imageUris) { if (typeof u === 'string') set.add(u); }
+    if (Array.isArray(n.audio)) for (const m of n.audio) { if (typeof m?.uri === 'string') set.add(m.uri); }
   }
   return Array.from(set);
 }
 
 // Rewrite note media URIs to the freshly-extracted local files (map: basename →
-// new uri). URIs we couldn't extract are left untouched.
+// new uri). URIs we couldn't extract are left untouched. File names stay the same,
+// so the lines that place media inside the text keep working.
 function remapNoteMedia(payload: BackupPayload, map: Record<string, string>): void {
-  for (const k of NOTE_KEYS_WITH_MEDIA) {
-    const arr = (payload as any)[k];
-    if (!Array.isArray(arr)) continue;
-    for (const n of arr) {
-      if (Array.isArray(n?.imageUris)) n.imageUris = n.imageUris.map((u: string) => map[baseName(u)] || u);
-      if (Array.isArray(n?.audio)) n.audio = n.audio.map((m: any) => (m?.uri && map[baseName(m.uri)] ? { ...m, uri: map[baseName(m.uri)] } : m));
-    }
+  for (const n of mediaHolders(payload)) {
+    if (Array.isArray(n.imageUris)) n.imageUris = n.imageUris.map((u: string) => map[baseName(u)] || u);
+    if (Array.isArray(n.audio)) n.audio = n.audio.map((m: any) => (m?.uri && map[baseName(m.uri)] ? { ...m, uri: map[baseName(m.uri)] } : m));
   }
 }
 
@@ -304,20 +305,16 @@ const mediaFileExists = async (uri: string): Promise<boolean> => {
 // the restored note. ZIP path only — a .json restore bundles nothing, and on
 // a same-device restore its refs point at live files we must not strip.
 async function scrubMissingNoteMedia(payload: BackupPayload): Promise<void> {
-  for (const k of NOTE_KEYS_WITH_MEDIA) {
-    const arr = (payload as any)[k];
-    if (!Array.isArray(arr)) continue;
-    for (const n of arr) {
-      if (Array.isArray(n?.imageUris) && n.imageUris.length > 0) {
-        const kept: string[] = [];
-        for (const u of n.imageUris) { if (typeof u === 'string' && await mediaFileExists(u)) kept.push(u); }
-        if (kept.length !== n.imageUris.length) n.imageUris = kept;
-      }
-      if (Array.isArray(n?.audio) && n.audio.length > 0) {
-        const kept: any[] = [];
-        for (const m of n.audio) { if (typeof m?.uri === 'string' && await mediaFileExists(m.uri)) kept.push(m); }
-        if (kept.length !== n.audio.length) n.audio = kept;
-      }
+  for (const n of mediaHolders(payload)) {
+    if (Array.isArray(n.imageUris) && n.imageUris.length > 0) {
+      const kept: string[] = [];
+      for (const u of n.imageUris) { if (typeof u === 'string' && await mediaFileExists(u)) kept.push(u); }
+      if (kept.length !== n.imageUris.length) n.imageUris = kept;
+    }
+    if (Array.isArray(n.audio) && n.audio.length > 0) {
+      const kept: any[] = [];
+      for (const m of n.audio) { if (typeof m?.uri === 'string' && await mediaFileExists(m.uri)) kept.push(m); }
+      if (kept.length !== n.audio.length) n.audio = kept;
     }
   }
 }

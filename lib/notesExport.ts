@@ -15,8 +15,8 @@
  *
  * Each .md file carries YAML-style frontmatter (date, type, title, mood,
  * etc.) followed by the markdown body. Media files referenced by an entry
- * are linked in frontmatter using `../media/filename` so the markdown is
- * portable — open in Obsidian's "open vault" mode and it just works.
+ * are linked in frontmatter, and in the text where they were placed, using
+ * `../media/filename` so the markdown is portable — open in Obsidian's "open vault" mode and it just works.
  *
  * jszip generates the archive in-memory as base64, then we write that to
  * documentDirectory and hand it off to Sharing. No native zip lib needed,
@@ -29,6 +29,7 @@ import JSZip from 'jszip';
 import type { Note } from '../store/useAppStore';
 import { isStillSealed } from './capsule';
 import { entryDateOf, entryTime } from './diaryDate';
+import { exportBody } from './noteMedia';
 import { errorText, tr } from './i18n';
 
 function pad(n: number): string {
@@ -94,7 +95,7 @@ function renderNoteMarkdown(note: Note): string {
     lines.push(`# ${note.title}`);
     lines.push('');
   }
-  lines.push(note.content || '');
+  lines.push(exportBody(note.content || '', note));
   lines.push('');
 
   return lines.join('\n');

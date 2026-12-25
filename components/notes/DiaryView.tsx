@@ -20,12 +20,13 @@ import { SERIF, Text } from '../../lib/typography';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
-import type { Note, CalendarSystem } from '../../store/useAppStore';
+import type { AudioMemo, Note, CalendarSystem } from '../../store/useAppStore';
 import { MarkdownContent } from './MarkdownContent';
 import { AudioPlayer } from './AudioPlayer';
 import { formatDisplayDate, moodById, shortDate } from './shared';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
+import { isMediaLine, mediaAt, unplacedMedia, withoutMedia, type Media } from '../../lib/noteMedia';
 import { compareEntries, daysSince, entryDateOf, entryTime } from '../../lib/diaryDate';
 import { IS_FA, tr } from '../../lib/i18n';
 import { WEEKDAYS, clockTime, withWeekday } from '../../lib/i18n/dates';
@@ -55,6 +56,28 @@ function longToday(cal: CalendarSystem): string {
   return withWeekday(WEEKDAYS[new Date().getDay()], formatDisplayDate(Date.now(), cal, false));
 }
 
+/**
+ * The start of an entry for the timeline: its first four lines, with the photos and
+ * memos placed among them. The others go below the text.
+ */
+function previewOf(note: Note): { items: (string | Media)[]; shown: Set<string>; more: boolean; single: boolean } {
+  const items: (string | Media)[] = [];
+  const shown = new Set<string>();
+  const total = stripAllMarkdown(note.content).trim().split('\n').length;
+  let lines = 0;
+  for (const line of note.content.trim().split('\n')) {
+    const media = mediaAt(line, note);
+    if (lines === 4 && !media) break;
+    if (media) { items.push(media); shown.add(media.name); continue; }
+    const words = stripAllMarkdown(line);
+    // Empty lines next to media are only there for the editor's cursor.
+    if (isMediaLine(line) || (!words.trim() && typeof items[items.length - 1] !== 'string')) continue;
+    items.push(words);
+    lines++;
+  }
+  return { items, shown, more: total > 4, single: lines === 1 };
+}
+
 export function DiaryView({
   notes, isDarkMode, calSystem, onOpen, onLongPress, onCreate,
   activeAudioUri, setActiveAudioUri, searchQuery,
@@ -81,10 +104,17 @@ export function DiaryView({
   const sorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const base = q
-      ? notes.filter(n => (n.title ?? '').toLowerCase().includes(q) || (n.content ?? '').toLowerCase().includes(q))
+      ? notes.filter(n => (n.title ?? '').toLowerCase().includes(q) || withoutMedia(n.content ?? '').toLowerCase().includes(q))
       : notes;
     return [...base].sort(compareEntries);
   }, [notes, searchQuery]);
+
+  const voice = (memo: AudioMemo) => (
+    <>
+      {memo.name ? <Text numberOfLines={1} style={{ color: C.sub, fontSize: 11, fontWeight: '700', marginBottom: 6 }}>{memo.name}</Text> : null}
+      <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={warmTheme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
+    </>
+  );
 
   // "On This Day" — entries on this calendar date in previous years. Computed
   // BEFORE the empty-state early return so the hook count is stable.
@@ -156,7 +186,7 @@ export function DiaryView({
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 4 }}>
               {onThisDay.map(({ note, yearsAgo }) => {
                 const titleRtl = isRtl(lineDirectionText(note.title || ''));
-                const snippet = ((note.content || '').split('\n').find(l => l.trim()) || '').replace(/==\{[^}]+\}/g, '').replace(/[*=]/g, '').slice(0, 120);
+                const snippet = (withoutMedia(note.content || '').split('\n').find(l => l.trim()) || '').replace(/==\{[^}]+\}/g, '').replace(/[*=]/g, '').slice(0, 120);
                 const snippetRtl = isRtl(lineDirectionText(snippet));
                 return (
                   <Pressable key={note.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpen(note); }}
@@ -185,8 +215,11 @@ export function DiaryView({
             const time = entryTime(note);
             const prevHeader = idx > 0 ? formatHeaderDate(entryDateOf(sorted[idx - 1]), calSystem) : null;
             const showHeader = headerLabel !== prevHeader;
-            const hasImages = (note.imageUris?.length ?? 0) > 0;
-            const hasAudio = (note.audio?.length ?? 0) > 0;
+            const preview = previewOf(note);
+            // In a search the text is shown whole and without media, so all of it goes below.
+            const rest = unplacedMedia('', note).filter((media) => searchQuery.trim() || !preview.shown.has(media.name));
+            const restPhotos = rest.flatMap((media) => (media.kind === 'photo' ? [media.uri] : []));
+            const restMemos = rest.flatMap((media) => (media.kind === 'voice' ? [media.memo] : []));
             const m = moodById(note.mood);
             return (
               <View key={note.id} style={{ marginBottom: 22 }}>
@@ -215,54 +248,36 @@ export function DiaryView({
                       <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 19, marginBottom: note.content ? 6 : 0, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }} numberOfLines={2}>{note.title}</Text>
                     );
                   })() : null}
-                  {note.content ? (
-                    searchQuery.trim() ? (
-                      <MarkdownContent text={note.content} theme={warmTheme} accent={C.accent} size="list" highlight={searchQuery} />
-                    ) : (() => {
-                      // Per-PARAGRAPH direction, mirroring RichTextContent in
-                      // notes.tsx: one Text per source line, each judging its
-                      // own direction. The old single-Text preview took its
-                      // direction from the first line only, so an entry that
-                      // opened with an English line dragged every Persian
-                      // paragraph under it to LTR-left. Budget mirrors the
-                      // Notes cards (first 4 source lines + "…"), with a
-                      // per-paragraph wrap cap so one long paragraph can't
-                      // flood the timeline; a single-paragraph entry keeps
-                      // the old 4-visual-line preview exactly.
-                      const lines = stripAllMarkdown(note.content).trim().split('\n');
-                      const display = lines.slice(0, 4);
-                      const hasMore = lines.length > 4;
-                      const single = display.length === 1;
+                  {searchQuery.trim() ? (
+                    <MarkdownContent text={note.content} theme={warmTheme} accent={C.accent} size="list" highlight={searchQuery} />
+                  ) : preview.items.map((item, i) => {
+                    if (typeof item !== 'string') {
                       return (
-                        <View>
-                          {display.map((line, li) => {
-                            const lineRtl = isRtl(lineDirectionText(line));
-                            return (
-                              <Text key={li} numberOfLines={single ? 4 : 2} style={{ fontFamily: SERIF, color: C.ink, fontSize: 16, lineHeight: 25, textAlign: textAlignFor(lineRtl), writingDirection: lineRtl ? 'rtl' : 'ltr' }}>{line}</Text>
-                            );
-                          })}
-                          {hasMore ? (
-                            <Text style={{ fontFamily: SERIF, color: C.faint, fontSize: 16, lineHeight: 22, textAlign: textAlignFor(isRtl(lineDirectionText(display[0] || ''))) }}>…</Text>
-                          ) : null}
+                        <View key={i} style={{ marginVertical: 8 }}>
+                          {item.kind === 'photo'
+                            ? <Image source={{ uri: item.uri }} contentFit="cover" style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: C.line }} />
+                            : voice(item.memo)}
                         </View>
                       );
-                    })()
+                    }
+                    // Each paragraph judges its own direction, so an English first line does
+                    // not pull the Persian ones after it to the left.
+                    const lineRtl = isRtl(lineDirectionText(item));
+                    return <Text key={i} numberOfLines={preview.single ? 4 : 2} style={{ fontFamily: SERIF, color: C.ink, fontSize: 16, lineHeight: 25, textAlign: textAlignFor(lineRtl), writingDirection: lineRtl ? 'rtl' : 'ltr' }}>{item}</Text>;
+                  })}
+                  {preview.more && !searchQuery.trim() ? (
+                    <Text style={{ fontFamily: SERIF, color: C.faint, fontSize: 16, lineHeight: 22, textAlign: textAlignFor(isRtl(lineDirectionText(note.content))) }}>…</Text>
                   ) : null}
-                  {hasImages && (
+                  {restPhotos.length > 0 && (
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 12 }}>
-                      {note.imageUris!.map((uri, i) => (
-                        <Image key={`${uri}-${i}`} source={{ uri }} contentFit="cover" style={{ width: 120, height: 120, borderRadius: 12, backgroundColor: C.line }} />
+                      {restPhotos.map((uri) => (
+                        <Image key={uri} source={{ uri }} contentFit="cover" style={{ width: 120, height: 120, borderRadius: 12, backgroundColor: C.line }} />
                       ))}
                     </ScrollView>
                   )}
-                  {hasAudio && (
+                  {restMemos.length > 0 && (
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, marginTop: 12 }}>
-                      {note.audio!.map((memo) => (
-                        <View key={memo.id} style={{ minWidth: 160 }}>
-                          {memo.name ? <Text numberOfLines={1} style={{ color: C.sub, fontSize: 11, fontWeight: '700', marginBottom: 6, maxWidth: 220 }}>{memo.name}</Text> : null}
-                          <AudioPlayer uri={memo.uri} durationStr={memo.duration} theme={warmTheme} activeAudioUri={activeAudioUri} setActiveAudioUri={setActiveAudioUri} />
-                        </View>
-                      ))}
+                      {restMemos.map((memo) => <View key={memo.id} style={{ minWidth: 160 }}>{voice(memo)}</View>)}
                     </ScrollView>
                   )}
                 </Pressable>

@@ -64,6 +64,8 @@ export function stripAllMarkdown(text: string): string {
   if (!text) return text;
   return stripInlineMarkdown(text)
     .split('\n')
+    // Lines that place a photo or memo (lib/noteMedia) have no words.
+    .filter(line => !/^!\[(?:photo|voice)\]\([^()\s]+\)$/.test(line))
     .map(line => {
       if (line.startsWith('# ')) return line.slice(2);
       if (line.startsWith('- ') || line.startsWith('> ')) return line.slice(2);
