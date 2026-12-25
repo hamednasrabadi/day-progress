@@ -13,9 +13,17 @@
  * read-the-store-directly pattern as SettingsModal — avoids prop-drilling a
  * dozen actions through Habits.)
  *
- * Today + tomorrow are editable; past days render a read-only mirror — the past
- * is a record. Linked intents still auto-tick when their source (task / habit /
- * challenge) is completed from its own tab, even retroactively.
+ * Which day allows what:
+ *
+ *   Day              Add   Tick   Arrow
+ *   2+ days ago      no    no     copy to today
+ *   Yesterday        no    yes    copy to today   (you may have just forgotten to tick it)
+ *   Today            yes   yes    move to tomorrow
+ *   Any later day    yes   no     move to today
+ *
+ * The past is a record: an intent carried to today stays on its own day, marked
+ * "Moved to today" and closed (rules in lib/intentRules.ts). Linked intents still
+ * auto-tick when their source is completed from its own tab, even retroactively.
  *
  * One deliberate deviation from the Timeline original: the drop confirmation is
  * a small inline modal here rather than index.tsx's local `CustomConfirmModal`
@@ -32,39 +40,17 @@ import { Feather } from '@expo/vector-icons';
 import type { Theme } from '../lib/timelineTheme';
 import { hexToRgba } from '../lib/timelineTheme';
 import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle, dirIcon } from '../lib/rtl';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, type Intent } from '../store/useAppStore';
 import { IntentComposer } from './IntentComposer';
-import { canTickIntent } from '../lib/intentRules';
+import { IntentRow } from './IntentRow';
+import { addDays, dayToDate, diffInDays } from '../lib/days';
+import { canCarryIntent, canTickIntent, carriedCopy } from '../lib/intentRules';
 import { playSfx } from '../lib/sounds';
 import { num, tr } from '../lib/i18n';
-import { WEEKDAYS_SHORT } from '../lib/i18n/dates';
+import { WEEKDAYS_SHORT, dayLabel } from '../lib/i18n/dates';
 
 // Matches the Timeline original — intent labels stay short and directive.
 const INTENT_LABEL_MAX = 200;
-
-// Add N days to a YYYY-MM-DD string, returning YYYY-MM-DD. Used to derive
-// "real tomorrow" from today so the editable window is keyed to the actual
-// next day, not a selection artifact. Runs on UTC day-numbers (the same trick
-// as getFormatDateStr / diffInDays in the habits tab) so a DST-shortened
-// local day can never skip or repeat a date.
-function addDaysStr(dateStr: string, n: number): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
-// Weekday labels for a YYYY-MM-DD string, used to title the +2 / +3 day chips
-// (e.g. "WED") and the add-modal copy (e.g. "Wed"). They follow the UI language, so
-// the label is predictable regardless of device locale — the Habits day strip
-// renders Gregorian weekday abbreviations the same way. UTC construction for
-// the same DST-proofing as addDaysStr above.
-function weekdayAbbr(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return WEEKDAYS_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()].toUpperCase();
-}
-function weekdayTitle(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return WEEKDAYS_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-}
 
 export function IntentPanel({
   theme, isDarkMode, selectedDateStr, todayStr, insetsBottom,
@@ -81,7 +67,9 @@ export function IntentPanel({
   const toggleIntent          = useAppStore(s => s.toggleIntent);
   const deleteIntent          = useAppStore(s => s.deleteIntent);
   const pushIntentToTomorrow  = useAppStore(s => s.pushIntentToTomorrow);
+  const carryIntentToToday    = useAppStore(s => s.carryIntentToToday);
   const shipIntentBackToToday = useAppStore(s => s.shipIntentBackToToday);
+  const calendarType          = useAppStore(s => s.calendarType);
   const updateIntentLabel     = useAppStore(s => s.updateIntentLabel);
   const resetIntentPushCount  = useAppStore(s => s.resetIntentPushCount);
   const setChallenges         = useAppStore(s => s.setChallenges);
@@ -103,30 +91,12 @@ export function IntentPanel({
     paddingBottom: (Math.max(insetsBottom, 16) + 16) * (1 - kbAnim.progress.value),
   }));
 
-  // ── Selected-day classification ──
-  // Editable window = TODAY + the next 3 days (4 total). Each zone has its own
-  // capabilities:
-  //
-  //   Zone            Add   Check   Move
-  //   2+ days ago      no    no     none            (frozen record)
-  //   Yesterday        no    yes    push -> today   (one-day grace)
-  //   Today            yes   yes    push -> tomorrow
-  //   +1 / +2 / +3     yes   yes    pull <- today
-  //
-  // Yesterday is checkable (you may have just forgotten to tick it — the same
-  // grace the Habits grid gives) and pushable into today, but you can't ADD to
-  // it. Push is always a single "+1 day" hop (yesterday->today, today->tomorrow);
-  // pull always lands on today. Anything older than yesterday is frozen history.
-  const yesterdayDateStr = useMemo(() => addDaysStr(todayStr, -1), [todayStr]);
-  const tomorrowDateStr  = useMemo(() => addDaysStr(todayStr, 1), [todayStr]);
-  const windowEndStr     = useMemo(() => addDaysStr(todayStr, 3), [todayStr]);
-
-  const isTodaySelected     = selectedDateStr === todayStr;
-  const isFutureInWindow    = selectedDateStr > todayStr && selectedDateStr <= windowEndStr;
-  const isYesterdaySelected = selectedDateStr === yesterdayDateStr;
-  const isOlderPast         = selectedDateStr < yesterdayDateStr;
-  // "Active" = the add + check + move days (today and the 3 future days).
-  const isActiveDay = isTodaySelected || isFutureInWindow;
+  // ── Selected-day classification ── (what each day allows: see the top of the file)
+  const isTodaySelected = selectedDateStr === todayStr;
+  const isPast          = selectedDateStr < todayStr;
+  const isOlderPast     = diffInDays(selectedDateStr, todayStr) > 1;
+  // Add days: today and any later one.
+  const isActiveDay = !isPast;
 
   // Intent items pinned to the SELECTED day — same filter + sort for every zone
   // (incomplete first, then completed; oldest-first within each group).
@@ -139,23 +109,35 @@ export function IntentPanel({
   }, [intents, selectedDateStr]);
   const selectedDayIntentsDoneCount = useMemo(() => selectedDayIntents.filter(i => i.completed).length, [selectedDayIntents]);
 
-  // Header label / empty-state word for the active block.
-  const activeDayLabel = isTodaySelected ? tr('TODAY')
-    : selectedDateStr === tomorrowDateStr ? tr('TOMORROW')
-    : weekdayAbbr(selectedDateStr);
-  const activeDayWord = isTodaySelected ? tr('today')
-    : selectedDateStr === tomorrowDateStr ? tr('tomorrow')
-    : weekdayTitle(selectedDateStr);
+  // Name of the selected day, for the header and the empty line: a weekday while
+  // that is unambiguous, a date from a week ahead.
+  const isTomorrowSelected = selectedDateStr === addDays(todayStr, 1);
+  const dayName = diffInDays(todayStr, selectedDateStr) < 7
+    ? WEEKDAYS_SHORT[dayToDate(selectedDateStr).getDay()]
+    : dayLabel(selectedDateStr, calendarType);
+  const dayTitle = isTodaySelected ? tr('TODAY') : isTomorrowSelected ? tr('TOMORROW') : dayName.toUpperCase();
+  const count = { done: selectedDayIntentsDoneCount, total: selectedDayIntents.length };
 
   // ── Handlers ──
-  // Push wraps the store action with the rethink-prompt check. set() is
-  // synchronous in Zustand, so reading back gives the just-pushed value.
-  const handlePushIntent = useCallback((id: string) => {
+  // Moving forward counts as a push; at the third the rethink prompt opens. set() is
+  // synchronous in Zustand, so reading back gives the just-pushed item, or for a past
+  // one its copy.
+  const pushForward = useCallback((id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    pushIntentToTomorrow(id);
-    const updated = useAppStore.getState().intents.find(i => i.id === id);
-    if (updated && updated.pushCount >= 3) setIntentRethink(id);
-  }, [pushIntentToTomorrow]);
+    if (isPast) carryIntentToToday(id); else pushIntentToTomorrow(id);
+    const { intents: after } = useAppStore.getState();
+    const item = after.find(i => i.id === id);
+    const pushed = item && (carriedCopy(item, after) ?? item);
+    if (pushed && !pushed.completed && pushed.pushCount >= 3) setIntentRethink(pushed.id);
+  }, [isPast, carryIntentToToday, pushIntentToTomorrow]);
+
+  const tick = useCallback((item: Intent) => {
+    // A day ahead can be planned, not ticked. Same buzz as a habit card there.
+    if (!canTickIntent(item, useAppStore.getState().intents, todayStr)) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    playSfx('check');
+    toggleIntent(item.id);
+  }, [toggleIntent, todayStr]);
 
   const requestDrop = useCallback((id: string) => {
     const item = useAppStore.getState().intents.find(i => i.id === id);
@@ -166,263 +148,52 @@ export function IntentPanel({
 
   return (
     <>
-      {/* ── INTENT (today + next 3 days) ── the calm entry's first question.
-           Each row is a checkbox + label + (optional) source-type icon.
-           Long-press → detail/drop. Today's un-done items push to tomorrow;
-           future items pull back to today; 3rd push fires the rethink prompt. */}
-      {isActiveDay && (
+      {(isActiveDay || selectedDayIntents.length > 0) && (
         <View style={{
           marginBottom: 18, paddingHorizontal: 14, paddingVertical: 12,
           borderRadius: 14, borderWidth: 1, borderColor: theme.border,
-          borderStyle: isTodaySelected ? 'solid' : 'dashed',
-          backgroundColor: theme.surface,
+          borderStyle: isTodaySelected || (isPast && !isOlderPast) ? 'solid' : 'dashed',
+          backgroundColor: theme.surface, opacity: isOlderPast ? 0.85 : 1,
         }}>
-          <View style={{ marginBottom: 12 }}>
+          <View style={{ marginBottom: isActiveDay ? 12 : 10 }}>
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 }}>
-              {selectedDayIntents.length > 0
-                ? tr('{day}  ·  {done}/{total}', { day: activeDayLabel, done: selectedDayIntentsDoneCount, total: selectedDayIntents.length })
-                : activeDayLabel}
+              {isOlderPast ? tr('WAS INTENDED  ·  {done}/{total}', count)
+                : isPast ? tr('YESTERDAY  ·  {done}/{total}', count)
+                : count.total > 0 ? tr('{day}  ·  {done}/{total}', { day: dayTitle, ...count })
+                : dayTitle}
             </Text>
           </View>
           {/* Inline composer — the always-on add surface (promoted from the Lab
               "Inline composer" study). Pick a category, then type or tap. */}
-          <View style={{ marginBottom: selectedDayIntents.length > 0 ? 14 : 0 }}>
-            <IntentComposer theme={theme} isDarkMode={isDarkMode} targetDate={selectedDateStr} maxLabelLen={INTENT_LABEL_MAX} />
-          </View>
-          {selectedDayIntents.length === 0 ? (
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', fontStyle: 'italic', opacity: 0.7, marginTop: 2 }}>
-              {isTodaySelected ? tr('Nothing set yet.') : tr('Nothing set for {activeDayWord} yet.', { activeDayWord })}
-            </Text>
-          ) : (
-            selectedDayIntents.map((it, idx) => {
-              const sourceIcon: keyof typeof Feather.glyphMap | null =
-                it.sourceType === 'task' ? 'check-square'
-                : it.sourceType === 'habit' ? 'target'
-                : it.sourceType === 'challenge' ? 'flag'
-                : null;
-              const isLast = idx === selectedDayIntents.length - 1;
-              return (
-                <TouchableOpacity
-                  key={it.id}
-                  activeOpacity={0.7}
-                  onLongPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    setIntentDetailId(it.id);
-                  }}
-                  delayLongPress={400}
-                  onPress={() => {
-                    // A day ahead can be planned, not ticked. Same buzz as a habit card there.
-                    if (!canTickIntent(it, todayStr)) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('check'); toggleIntent(it.id);
-                  }}
-                  style={{
-                    flexDirection: 'row', alignItems: 'center', gap: 10,
-                    paddingVertical: 9,
-                    borderBottomWidth: isLast ? 0 : 1,
-                    borderBottomColor: theme.border,
-                  }}
-                >
-                  {/* Checkbox — square so it visually contrasts the round dots used elsewhere */}
-                  <View style={{
-                    width: 18, height: 18, borderRadius: 5,
-                    borderWidth: 1.5, borderColor: it.completed ? theme.textMain : theme.border,
-                    backgroundColor: it.completed ? theme.textMain : 'transparent',
-                    alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    {it.completed && <Feather name="check" size={11} color={theme.bg} />}
-                  </View>
-                  {/* Label — strikethrough + dimmed once done. */}
-                  <Text
-                    numberOfLines={2}
-                    style={[{
-                      flex: 1, color: it.completed ? theme.textSub : theme.textMain,
-                      fontSize: 13.5, fontWeight: '600', lineHeight: 18,
-                      textDecorationLine: it.completed ? 'line-through' : 'none',
-                      opacity: it.completed ? 0.55 : 1,
-                    }, rtlTextStyle(it.label)]}
-                  >
-                    {it.label}
-                  </Text>
-                  {/* Carried-over chip — only when this item has been pushed at least once. */}
-                  {it.pushCount > 0 && !it.completed && (
-                    <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: hexToRgba('#F59E0B', 0.12) }}>
-                      <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>
-                        ↑{num(it.pushCount)}
-                      </Text>
-                    </View>
-                  )}
-                  {/* Source-type icon — quiet textSub, only when linked. */}
-                  {sourceIcon && (
-                    <Feather name={sourceIcon} size={11} color={theme.textSub} style={{ opacity: 0.65 }} />
-                  )}
-                  {/* Push / pull — icon-only (the day context is in the header).
-                      Today's un-done items: arrow-right pushes to tomorrow.
-                      Future un-done items: arrow-left pulls back to today (the
-                      store rewinds one push when an item is pulled forward). */}
-                  {!it.completed && it.date === todayStr && (
-                    <TouchableOpacity
-                      onPress={(e) => { e.stopPropagation?.(); handlePushIntent(it.id); }}
-                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                      style={{ paddingHorizontal: 4, paddingVertical: 2 }}
-                    >
-                      <Feather name={dirIcon('arrow-right')} size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
-                    </TouchableOpacity>
-                  )}
-                  {!it.completed && isFutureInWindow && (
-                    <TouchableOpacity
-                      onPress={(e) => { e.stopPropagation?.(); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); shipIntentBackToToday(it.id); }}
-                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                      style={{ paddingHorizontal: 4, paddingVertical: 2 }}
-                    >
-                      <Feather name={dirIcon('arrow-left')} size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-              );
-            })
+          {isActiveDay && (
+            <View style={{ marginBottom: count.total > 0 ? 14 : 0 }}>
+              <IntentComposer theme={theme} isDarkMode={isDarkMode} targetDate={selectedDateStr} maxLabelLen={INTENT_LABEL_MAX} />
+            </View>
           )}
-        </View>
-      )}
-
-      {/* ── YESTERDAY (grace) ── one-day window to tick a forgotten intent or
-           push an unfinished one into today. Check-off + push only — no add, no
-           edit. Mirrors the back-fill grace the Habits grid gives yesterday. */}
-      {isYesterdaySelected && selectedDayIntents.length > 0 && (
-        <View style={{
-          marginBottom: 18, paddingHorizontal: 14, paddingVertical: 12,
-          borderRadius: 14, borderWidth: 1, borderColor: theme.border,
-          backgroundColor: theme.surface,
-        }}>
-          <View style={{ marginBottom: 10 }}>
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 }}>
-              {tr('YESTERDAY  ·  {done}/{total}', { done: selectedDayIntentsDoneCount, total: selectedDayIntents.length })}
+          {count.total === 0 && (
+            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', fontStyle: 'italic', opacity: 0.7, marginTop: 2 }}>
+              {isTodaySelected ? tr('Nothing set yet.') : tr('Nothing set for {activeDayWord} yet.', { activeDayWord: isTomorrowSelected ? tr('tomorrow') : dayName })}
             </Text>
-          </View>
+          )}
           {selectedDayIntents.map((it, idx) => {
-            const sourceIcon: keyof typeof Feather.glyphMap | null =
-              it.sourceType === 'task' ? 'check-square'
-              : it.sourceType === 'habit' ? 'target'
-              : it.sourceType === 'challenge' ? 'flag'
-              : null;
-            const isLast = idx === selectedDayIntents.length - 1;
+            const copy = isPast ? carriedCopy(it, intents) : undefined;
+            const arrow = isPast
+              ? (canCarryIntent(it, intents, todayStr) ? { icon: dirIcon('arrow-right'), label: tr('Move to today'), onPress: () => pushForward(it.id) } : undefined)
+              : it.completed ? undefined
+              : isTodaySelected ? { icon: dirIcon('arrow-right'), label: tr('Move to tomorrow'), onPress: () => pushForward(it.id) }
+              : { icon: dirIcon('arrow-left'), label: tr('Move to today'), onPress: () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); shipIntentBackToToday(it.id); } };
             return (
-              <TouchableOpacity
+              <IntentRow
                 key={it.id}
-                activeOpacity={0.7}
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('check'); toggleIntent(it.id); }}
-                style={{
-                  flexDirection: 'row', alignItems: 'center', gap: 10,
-                  paddingVertical: 9,
-                  borderBottomWidth: isLast ? 0 : 1,
-                  borderBottomColor: theme.border,
-                }}
-              >
-                {/* Checkbox — tappable: yesterday's grace lets you tick a day you
-                    forgot to close, same as the Habits grid. */}
-                <View style={{
-                  width: 18, height: 18, borderRadius: 5,
-                  borderWidth: 1.5, borderColor: it.completed ? theme.textMain : theme.border,
-                  backgroundColor: it.completed ? theme.textMain : 'transparent',
-                  alignItems: 'center', justifyContent: 'center',
-                }}>
-                  {it.completed && <Feather name="check" size={11} color={theme.bg} />}
-                </View>
-                <Text
-                  numberOfLines={2}
-                  style={[{
-                    flex: 1, color: it.completed ? theme.textSub : theme.textMain,
-                    fontSize: 13.5, fontWeight: '600', lineHeight: 18,
-                    textDecorationLine: it.completed ? 'line-through' : 'none',
-                    opacity: it.completed ? 0.55 : 1,
-                  }, rtlTextStyle(it.label)]}
-                >
-                  {it.label}
-                </Text>
-                {it.pushCount > 0 && !it.completed && (
-                  <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: hexToRgba('#F59E0B', 0.12) }}>
-                    <Text style={{ color: '#F59E0B', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 }}>↑{num(it.pushCount)}</Text>
-                  </View>
-                )}
-                {sourceIcon && (
-                  <Feather name={sourceIcon} size={11} color={theme.textSub} style={{ opacity: 0.65 }} />
-                )}
-                {/* Push yesterday's unfinished intent into today (a single +1-day
-                    hop). No check-off-after-the-fact for the date itself — the
-                    discipline rule — but you can still carry the work forward. */}
-                {!it.completed && (
-                  <TouchableOpacity
-                    onPress={(e) => { e.stopPropagation?.(); handlePushIntent(it.id); }}
-                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                    style={{ paddingHorizontal: 4, paddingVertical: 2 }}
-                  >
-                    <Feather name={dirIcon('arrow-right')} size={15} color={theme.textSub} style={{ opacity: 0.75 }} />
-                  </TouchableOpacity>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-
-      {/* ── PAST INTENTS (read-only) ── 2+ days ago: mirror what was intended.
-           Visible only — no toggle, no push, no edit, no delete. The past is a
-           record. Linked intents can still be retroactively ticked by completing
-           the underlying source from its own tab. */}
-      {isOlderPast && selectedDayIntents.length > 0 && (
-        <View style={{
-          marginBottom: 18, paddingHorizontal: 14, paddingVertical: 12,
-          borderRadius: 14, borderWidth: 1, borderColor: theme.border,
-          borderStyle: 'dashed', backgroundColor: theme.surface,
-          opacity: 0.85,
-        }}>
-          <View style={{ marginBottom: 10 }}>
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.8 }}>
-              {tr('WAS INTENDED  ·  {done}/{total}', { done: selectedDayIntentsDoneCount, total: selectedDayIntents.length })}
-            </Text>
-          </View>
-          {selectedDayIntents.map((it, idx) => {
-            const sourceIcon: keyof typeof Feather.glyphMap | null =
-              it.sourceType === 'task' ? 'check-square'
-              : it.sourceType === 'habit' ? 'target'
-              : it.sourceType === 'challenge' ? 'flag'
-              : null;
-            const isLast = idx === selectedDayIntents.length - 1;
-            return (
-              <View
-                key={it.id}
-                style={{
-                  flexDirection: 'row', alignItems: 'center', gap: 10,
-                  paddingVertical: 9,
-                  borderBottomWidth: isLast ? 0 : 1,
-                  borderBottomColor: theme.border,
-                }}
-              >
-                {/* Static checkbox visual — same shape as today's, no tap target.
-                    2+ days old is a frozen record: no toggle, no push. */}
-                <View style={{
-                  width: 18, height: 18, borderRadius: 5,
-                  borderWidth: 1.5, borderColor: it.completed ? theme.textMain : theme.border,
-                  backgroundColor: it.completed ? theme.textMain : 'transparent',
-                  alignItems: 'center', justifyContent: 'center',
-                  opacity: 0.85,
-                }}>
-                  {it.completed && <Feather name="check" size={11} color={theme.bg} />}
-                </View>
-                <Text
-                  numberOfLines={2}
-                  style={[{
-                    flex: 1, color: it.completed ? theme.textSub : theme.textMain,
-                    fontSize: 13.5, fontWeight: '600', lineHeight: 18,
-                    textDecorationLine: it.completed ? 'line-through' : 'none',
-                    opacity: it.completed ? 0.55 : 0.85,
-                  }, rtlTextStyle(it.label)]}
-                >
-                  {it.label}
-                </Text>
-                {sourceIcon && (
-                  <Feather name={sourceIcon} size={11} color={theme.textSub} style={{ opacity: 0.5 }} />
-                )}
-              </View>
+                item={it}
+                theme={theme}
+                isLast={idx === count.total - 1}
+                faded={isOlderPast}
+                movedTo={copy && (copy.date === todayStr ? tr('Moved to today') : tr('Moved to {date}', { date: dayLabel(copy.date, calendarType) }))}
+                arrow={arrow}
+                onPress={isOlderPast || copy ? undefined : () => tick(it)}
+                onLongPress={isActiveDay ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setIntentDetailId(it.id); } : undefined}
+              />
             );
           })}
         </View>

@@ -118,4 +118,30 @@ reset(-1);
 store().toggleIntent('i');
 check('yesterday can', [intents()[0].completed, store().habits[0].history.length], [true, 3]);
 
+// ─── A past intent goes to today and stays on its day ───
+const row = (i) => [i.id.startsWith('int_') ? 'copy' : i.id, diffInDays(TODAY, i.date), i.completed, i.pushCount, !!i.carriedToId];
+const begin = (...list) => useAppStore.setState({ intents: list, habits: [], tasks: [{ id: 't', text: 't', completed: false, status: 'active' }] });
+begin(intent('old', -5, { pushCount: 1 }));
+store().carryIntentToToday('old');
+check('copied, the original stays', intents().map(row), [['old', -5, false, 1, true], ['copy', 0, false, 2, false]]);
+check('where it first came from', intents()[1].pushedFromDate, day(-5));
+store().carryIntentToToday('old');
+check('a second tap makes no second copy', intents().length, 2);
+store().toggleIntent('old');
+check('the original is closed', intents()[0].completed, false);
+store().pushIntentToTomorrow(intents()[1].id);
+check('the copy moves on to tomorrow', intents().map(row), [['old', -5, false, 1, true], ['copy', 1, false, 3, false]]);
+store().deleteIntent(intents()[1].id);
+store().carryIntentToToday('old');
+check('without its copy it can go again', intents().map(row), [['old', -5, false, 1, true], ['copy', 0, false, 2, false]]);
+const task = { sourceType: 'task', sourceId: 't' };
+begin(intent('mon', -3, task), intent('tue', -2, task), intent('now', 0, task));
+store().carryIntentToToday('mon'); store().carryIntentToToday('tue');
+check('the same task is not listed twice', intents().map((i) => [i.id, i.carriedToId]), [['mon', 'now'], ['tue', 'now'], ['now', undefined]]);
+store().autoCheckIntentsForTask('t');
+check('finishing it today leaves the past as it was', intents().map((i) => i.completed), [false, false, true]);
+begin(intent('did', -1, { completed: true }), intent('today', 0), intent('next', 4));
+for (const id of ['did', 'today', 'next', 'nobody']) store().carryIntentToToday(id);
+check('nothing else can be carried', intents().length, 3);
+
 process.exit(failures.length ? 1 : 0);

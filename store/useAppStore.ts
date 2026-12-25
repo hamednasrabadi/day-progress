@@ -10,8 +10,8 @@ import { ALL_FEATURE_IDS } from '../lib/unlocks';
 // Runtime-only edge (habitScore imports just the Habit *type* from here, which
 // is erased at compile time — no circular dependency at runtime).
 import { isDayConquered } from '../lib/habitScore';
-import { getFormatDateStr } from '../lib/days';
-import { canTickIntent } from '../lib/intentRules';
+import { addDays, getFormatDateStr } from '../lib/days';
+import { canTickIntent, carriedCopy, carryIntent } from '../lib/intentRules';
 import { completionsOn } from '../lib/pactRules';
 import { sanitizeStateSlice } from '../lib/sanitize';
 import { dropAllDrafts } from '../lib/noteDraft';
@@ -401,8 +401,8 @@ export type DiaryEntry = {
 // so when the source advances, the intent auto-checks itself — no double
 // bookkeeping. Custom items (no link) are checked manually.
 //
-// Push semantics: if today ends and the intent isn't done, the user can push
-// it to tomorrow. pushCount tracks the consecutive-pushes streak; at 3 we
+// Push semantics: today's undone intent can be MOVED to tomorrow; a past one is
+// COPIED to today and stays on its day as a record (carriedToId). pushCount tracks the consecutive-pushes streak; at 3 we
 // surface a "rethink this" prompt because chronic deferral usually means the
 // item itself needs to change, not be deferred again. pushedFromDate keeps
 // the original date so the history is recoverable.
@@ -416,6 +416,7 @@ export type Intent = {
   sourceId?: string;        // task id / habit id / challenge id when linked
   pushedFromDate?: string;  // earliest date in the chain (set on first push)
   pushCount: number;        // consecutive push count; resets on completion or rethink
+  carriedToId?: string;     // on a past intent: the copy made for a later day
   createdAt: number;        // ms timestamp
 };
 
@@ -777,6 +778,7 @@ export interface AppState {
   updateIntentLabel: (id: string, label: string) => void;
   deleteIntent: (id: string) => void;
   pushIntentToTomorrow: (id: string) => void;
+  carryIntentToToday: (id: string) => void;
   shipIntentBackToToday: (id: string) => void;
   resetIntentPushCount: (id: string) => void;
   // Auto-completion helpers — called by the existing complete-task / complete-habit /
@@ -1335,7 +1337,7 @@ export const useAppStore = create<AppState>()(
         // pushCount is preserved across check/uncheck (only the rethink prompt's
         // Keep action resets it). Unlinked intents just flip.
         const intent = s.intents.find(i => i.id === id);
-        if (!intent || !canTickIntent(intent, getFormatDateStr())) return {};
+        if (!intent || !canTickIntent(intent, s.intents, getFormatDateStr())) return {};
         const done = !intent.completed;
         const intents = s.intents.map(i => i.id === id ? { ...i, completed: done } : i);
         if (!intent.sourceType || !intent.sourceId) return { intents };
@@ -1408,35 +1410,21 @@ export const useAppStore = create<AppState>()(
       resetIntentPushCount: (id) => set((s) => ({
         intents: s.intents.map(i => i.id === id ? { ...i, pushCount: 0 } : i),
       })),
+      carryIntentToToday: (id) => set((s) => {
+        const now = Date.now();
+        return { intents: carryIntent(s.intents, id, getFormatDateStr(), `int_${now}_${Math.random().toString(36).slice(2, 6)}`, now) };
+      }),
       pushIntentToTomorrow: (id) => set((s) => ({
-        intents: s.intents.map(i => {
-          if (i.id !== id) return i;
-          // Compute "tomorrow" relative to the intent's CURRENT date, not today's
-          // wall-clock — pushing a yesterday-leftover-item forward shouldn't skip
-          // dates. If the intent's date is in the past, push to today; otherwise
-          // push one day forward.
-          const today = (() => {
-            const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-          })();
-          let next: string;
-          if (i.date < today) {
-            next = today;
-          } else {
-            const [yy, mm, dd] = i.date.split('-').map(Number);
-            const d = new Date(yy, mm - 1, dd + 1);
-            next = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-          }
-          return {
-            ...i,
-            date: next,
-            pushCount: (i.pushCount ?? 0) + 1,
-            pushedFromDate: i.pushedFromDate ?? i.date,
-          };
-        }),
+        intents: s.intents.map(i => i.id === id ? {
+          ...i,
+          date: addDays(i.date, 1),
+          pushCount: (i.pushCount ?? 0) + 1,
+          pushedFromDate: i.pushedFromDate ?? i.date,
+        } : i),
       })),
       autoCheckIntentsForTask: (taskId) => set((s) => ({
         intents: s.intents.map(i =>
-          i.sourceType === 'task' && i.sourceId === taskId && !i.completed
+          i.sourceType === 'task' && i.sourceId === taskId && !i.completed && !carriedCopy(i, s.intents)
             ? { ...i, completed: true } : i
         ),
       })),
@@ -1446,7 +1434,7 @@ export const useAppStore = create<AppState>()(
         if (!habit || completionsOn(habit, dateStr) < habit.targetCount) return {};
         return {
           intents: s.intents.map(i =>
-            i.sourceType === 'habit' && i.sourceId === habitId && i.date === dateStr && !i.completed
+            i.sourceType === 'habit' && i.sourceId === habitId && i.date === dateStr && !i.completed && !carriedCopy(i, s.intents)
               ? { ...i, completed: true } : i
           ),
         };
