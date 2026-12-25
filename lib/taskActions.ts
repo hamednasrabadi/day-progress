@@ -38,6 +38,7 @@ export function saveTask(id: string, fields: Partial<Task>) {
   const before = store().tasks.find(t => t.id === id);
   // Counted when the promise is made, not on every save. Taking it back clears its marks.
   if (fields.promised && !before?.promised) store().recordPromiseMade();
+  if (!fields.promised && before?.promiseKeptAt) store().takeBackKeptPromise(before.promiseKeptAt);
   changeTask(id, {
     ...fields, ...(before ? afterDateChange(before, fields, getFormatDateStr()) : {}),
     // Its old place means nothing in another folder.

@@ -4,6 +4,7 @@
  */
 import * as Haptics from 'expo-haptics';
 import { create } from 'zustand';
+import { logProgress } from '../../lib/challengeLog';
 import { elapsedMs, endSession, extendSession, isTimeUp, pauseSession, resumeSession } from '../../lib/deepWork';
 import { cancelDeepWorkAlerts, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
 import { getFormatDateStr } from '../../lib/days';
@@ -142,8 +143,7 @@ function tickTarget(intent: DeepWorkIntent, id: string) {
   const reached = Math.min(challenge.target, challenge.current + 1);
   const achieved = reached >= challenge.target && challenge.deadState === 'active';
   store.setChallenges(store.challenges.map(c => c.id === id ? {
-    ...c, current: reached, lastLoggedAt: Date.now(), logDates: [...(c.logDates || []), today],
-    ledger: [...(c.ledger || []), makeLedgerEntry(reached - c.current, 'deepwork')],
+    ...logProgress(c, makeLedgerEntry(reached - c.current, 'deepwork')),
     ...(achieved ? { deadState: 'achieved' as const, achievedAt: Date.now() } : {}),
   } : c));
   store.autoCheckIntentsForChallenge(id, today);

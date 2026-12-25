@@ -155,7 +155,8 @@ export function finishTask(t: Task, now: number): FinishedTask {
   return { keptPromise, task: { ...t, completed: true, completedAt: now, progress: 100, lastTouchedAt: now, ...(keptPromise ? { promiseKeptAt: now } : {}) } };
 }
 
-export const reopenTask = (t: Task): Task => ({ ...t, completed: false, completedAt: undefined, progress: progressOf(t.subTasks) });
+/** Un-ticking. A promise it kept is open again: done or not, it is answered the next time. */
+export const reopenTask = (t: Task): Task => ({ ...t, completed: false, completedAt: undefined, promiseKeptAt: undefined, progress: progressOf(t.subTasks) });
 
 /** When a task's reminder should ring, or null when it has none. */
 export function reminderAt(t: Task): number | null {

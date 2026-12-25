@@ -28,6 +28,9 @@ import { playSfx } from '../../lib/sounds';
 import Reanimated, { useSharedValue, useAnimatedProps, useAnimatedStyle, withTiming, withDelay, withSequence, withSpring, withRepeat, cancelAnimation, interpolate, Easing as ReEasing, runOnJS, FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { useAppStore, Task, Habit, CalendarSystem, Challenge, Achievement, AchievementId, Milestone, NoteEntry, DeadState, ChallengeUrgency, UrgencyStyle, NarratorTone, Note, ChallengeLink, LedgerEntry, LedgerSource, Stake, StakeKind, inferChallengeCadence, makeLedgerEntry } from '../../store/useAppStore';
+import { logProgress, tidyLedger } from '../../lib/challengeLog';
+import { getFormatDateStr } from '../../lib/days';
+import { useMinute } from '../../lib/useMinute';
 import { calculateGlobalStrength } from '../../lib/habitScore';
 import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
@@ -1244,8 +1247,7 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
   const frac = metCount / 4;
   // Sovereign trigger — overreaching ALL FOUR conditions awakens the hidden theme. Deep
   // work + habit bank from the requirement; tasks + promises only accrue past the 4/4 gate
-  // snapshot. All four latch (monotonic counters + peak strength), so this fires when the
-  // last one crosses. Permanent once set.
+  // snapshot. It fires when the last one crosses and is permanent once set.
   const allOverreached = conds.every((c) => !c.locked && c.over >= 1);
   const setSovereignAwakened = useAppStore((s) => s.setSovereignAwakened);
   // Arm the overreach gate the first moment all four conditions are met — snapshotting
@@ -1258,6 +1260,7 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
     if (!overreachGate && allMet) {
       armSovereignOverreach({ tasks: tasksDone, promise: promisesKept });
     }
+  // How full the ring and each bar are drawn, 0 to 1.
   }, [overreachGate, allMet, tasksDone, promisesKept, armSovereignOverreach]);
   const size = 132, stroke = 6, r = (size - stroke) / 2, circ = 2 * Math.PI * r;
 
@@ -1268,41 +1271,29 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
   const [ceremony, setCeremony] = useState(false);
   const [sovereignCeremony, setSovereignCeremony] = useState(false);
 
-  // Mount sweep: the ring arc draws 0 → n/4 while each row's bar fills with a
-  // per-row stagger. useNativeDriver:false — we animate the SVG stroke offset
-  // and layout widths (percentage strings).
+  // The first time, everything fills from empty, row after row. After that each moves
+  // from where it was to where it is now, back as well as forward: an un-ticked task,
+  // a promise taken back or a missed habit is seen leaving the bar.
+  const filled = conds.map(c => (c.locked ? 0 : c.pct));
+  const swept = useRef(false);
   useEffect(() => {
-    const sweep = Animated.parallel([
-      Animated.timing(ringAnim, { toValue: 1, duration: 1000, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
-      Animated.stagger(90, barAnims.map(a => Animated.timing(a, { toValue: 1, duration: 850, delay: 150, easing: Easing.out(Easing.cubic), useNativeDriver: false }))),
+    const first = !swept.current;
+    const to = (value: Animated.Value, toValue: number, duration: number, delay = 0) =>
+      Animated.timing(value, { toValue, duration, delay, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    const move = Animated.parallel([
+      to(ringAnim, frac, first ? 1000 : 700),
+      ...barAnims.map((bar, i) => to(bar, filled[i], first ? 850 : 700, first ? 150 + i * 90 : 0)),
     ]);
-    sweep.start();
-    return () => sweep.stop();
-  }, []);
+    move.start(({ finished }) => { if (finished) swept.current = true; });
+    return () => move.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `filled` is a new array each time; its values are what counts
+  }, [frac, ...filled]);
 
-  // Count the focal number up in step with the ring sweep.
+  // The number in the middle counts along with the ring.
   useEffect(() => {
-    let last = -1;
-    const id = ringAnim.addListener(({ value }) => {
-      const n = Math.round(value * metCount);
-      if (n !== last) { last = n; setDisplayCount(n); }
-    });
+    const id = ringAnim.addListener(({ value }) => setDisplayCount(Math.round(value * 4)));
     return () => ringAnim.removeListener(id);
-  }, [metCount]);
-
-  // The listener above only fires while ringAnim is animating — i.e. during the
-  // one-time mount sweep. Once it rests at 1 it never fires again, so a later
-  // metCount change (the user meets/un-meets a condition on another tab, then
-  // returns to this freezeOnBlur tab) moves the ring + bars but leaves the focal
-  // number stale until an app restart remounts the screen. Snap the number to
-  // the true count on any real change; the mount count-up still plays first.
-  const prevMet = useRef(metCount);
-  useEffect(() => {
-    if (prevMet.current !== metCount) {
-      prevMet.current = metCount;
-      setDisplayCount(metCount);
-    }
-  }, [metCount]);
+  }, [ringAnim]);
 
   // Tapping the earned button confirms it (the button morphs to "UNLOCKED"),
   // then hands off to the full-screen ceremony, which opens the gate when done.
@@ -1338,7 +1329,7 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
               <AnimatedCircle
                 cx={size / 2} cy={size / 2} r={r} stroke={ringColor} strokeWidth={stroke} fill="none" strokeLinecap="round"
                 strokeDasharray={`${circ}`}
-                strokeDashoffset={ringAnim.interpolate({ inputRange: [0, 1], outputRange: [circ, circ * (1 - frac)] })}
+                strokeDashoffset={ringAnim.interpolate({ inputRange: [0, 1], outputRange: [circ, 0] })}
               />
             </Svg>
             <Text style={{ fontSize: 40, fontWeight: '900', color: theme.textMain, fontVariant: ['tabular-nums'] }}>{num(displayCount)}<Text style={{ fontSize: 18, fontWeight: '800', color: theme.textSub }}>{IS_FA ? ' از ۴' : ' / 4'}</Text></Text>
@@ -1367,7 +1358,7 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
                   <View style={{ height: 8, justifyContent: 'center' }}>
                     {!c.locked && allMet && c.over > 0 && <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${c.over * 100}%`, backgroundColor: hexToRgba(SOVEREIGN_ACCENT, 0.18), borderRadius: 4 }} />}
                     <View style={{ height: 2, backgroundColor: hexToRgba(theme.textMain, isDark ? 0.1 : 0.08), overflow: 'hidden' }}>
-                      {!c.locked && <Animated.View style={{ height: '100%', width: barAnims[i].interpolate({ inputRange: [0, 1], outputRange: ['0%', `${c.pct * 100}%`] }), backgroundColor: col }} />}
+                      {!c.locked && <Animated.View style={{ height: '100%', width: barAnims[i].interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: col }} />}
                       {!c.locked && allMet && c.over > 0 && <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${c.over * 100}%`, backgroundColor: SOVEREIGN_ACCENT }} />}
                     </View>
                     {!c.locked && allMet && c.over > 0 && c.over < 1 && <View style={{ position: 'absolute', left: `${c.over * 100}%`, top: '50%', width: 4, height: 4, borderRadius: 2, marginLeft: -2, marginTop: -2, backgroundColor: SOVEREIGN_ACCENT_SOFT }} />}
@@ -1411,11 +1402,9 @@ const LockGate = ({ onUnlock, theme }: { onUnlock: () => void; theme: any }) => 
   // live list, so deleting/sweeping a done task no longer reverts this gate's
   // progress; only un-checking a task lowers it. (Was: tasks.filter(...).length.)
   const tasksDone = useAppStore(s => s.tasksCompletedCount ?? 0);
-  const habitScore = useMemo(() => {
-    const d = new Date();
-    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return calculateGlobalStrength(allHabits, todayStr);
-  }, [allHabits]);
+  // Strength also drops by itself, on a day a habit was missed: follow the date too.
+  const today = getFormatDateStr(new Date(useMinute()));
+  const habitScore = useMemo(() => calculateGlobalStrength(allHabits, today), [allHabits, today]);
   const promisesKept = promiseStats.keptTotal;
   // Peak-ever strength for the Sovereign overreach — bump the stored peak from the current
   // value, and pass the higher of the two down (so a later dip can't lower the over-fraction).
@@ -2034,7 +2023,7 @@ const LEDGER_SOURCE_LABEL: Record<LedgerSource, string> = { manual: '', bulk: ''
 const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
   ledger: LedgerEntry[]; theme: any; calSystem: CalendarSystem; color: string;
 }) => {
-  const entries = useMemo(() => [...(ledger || [])].sort((a, b) => b.ts - a.ts), [ledger]);
+  const entries = useMemo(() => tidyLedger(ledger).reverse(), [ledger]);
   if (entries.length === 0) return null;
   const MAX = 20;
   const shown = entries.slice(0, MAX);
@@ -3372,15 +3361,8 @@ export default function ChallengesScreen() {
     const was = challenge.current >= challenge.target;
     const next = Math.max(0, Math.min(challenge.target, challenge.current + amount));
     const now = Date.now();
-    const todayStr = todayDateStr();
-    const existingLogs: string[] = (challenge as any).logDates || [];
-    const newLogDates = existingLogs.includes(todayStr) ? existingLogs : [...existingLogs, todayStr];
-    // Ledger: record the delta actually applied (clamping at 0/target can make
-    // it smaller than `amount`); a no-op change writes nothing.
-    const appliedDelta = next - challenge.current;
-    const newLedger = appliedDelta !== 0
-      ? [...(challenge.ledger || []), makeLedgerEntry(appliedDelta, source)]
-      : (challenge.ledger || []);
+    // What was really applied: at 0 or at the target it can be less than `amount`.
+    const logged = logProgress(challenge, makeLedgerEntry(next - challenge.current, source));
 
     if (!was && next >= challenge.target) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -3388,7 +3370,7 @@ export default function ChallengesScreen() {
       const currentAchs = useAppStore.getState().achievements as Achievement[];
       const isFirst = !currentAchs.some(a => a.id === 'first_blood' && a.unlockedAt);
       const wasRes = !!(challenge.wasResurrected || challenge.deadState === 'resurrected');
-      const updated = checkDeadTransition({ ...challenge, current: next, lastLoggedAt: now, wasResurrected: wasRes || undefined, logDates: newLogDates, ledger: newLedger } as any);
+      const updated = checkDeadTransition({ ...logged, wasResurrected: wasRes || undefined });
       saveChallenges(currentChallenges.map(c => c.id === (updated as any).id ? updated : c), true);
       setDetailChallengeId(prev => prev === challengeId ? null : prev);
 
@@ -3410,13 +3392,13 @@ export default function ChallengesScreen() {
       if (achievementIds.length > 0) handleAchievementQueue(achievementIds);
     } else {
       if (source === 'manual') playSfx('tap');
-      const updated = checkDeadTransition({ ...challenge, current: next, lastLoggedAt: now, logDates: newLogDates, ledger: newLedger } as any);
+      const updated = checkDeadTransition(logged);
       saveChallenges(currentChallenges.map(c => c.id === (updated as any).id ? updated : c));
 
       const hr = new Date().getHours();
       const achievementIds: AchievementId[] = [];
       if (hr >= 0 && hr < 4) achievementIds.push('insomniac');
-      const consecutiveDays = consecutiveDaysEndingToday(newLogDates);
+      const consecutiveDays = consecutiveDaysEndingToday(logged.logDates ?? []);
       if (consecutiveDays >= 7) achievementIds.push('obsessive');
       if (achievementIds.length > 0) handleAchievementQueue(achievementIds);
     }
@@ -3483,7 +3465,7 @@ export default function ChallengesScreen() {
   }, []);
   const handleMarkIncomplete = useCallback((c: Challenge) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    saveChallenges((useAppStore.getState().challenges as Challenge[]).map(x => x.id === c.id ? { ...x, deadState: 'active' as DeadState, achievedAt: undefined, current: Math.max(0, c.current - 1) } : x), true);
+    saveChallenges((useAppStore.getState().challenges as Challenge[]).map(x => x.id === c.id ? { ...logProgress(x, makeLedgerEntry(-Math.min(1, x.current), 'manual')), deadState: 'active' as DeadState, achievedAt: undefined } : x), true);
   }, []);
 
   // ─── DATA PREP ───

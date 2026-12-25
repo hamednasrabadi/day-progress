@@ -4,9 +4,8 @@
  */
 import React, { useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import { isTimeUp, remainingMs } from '../../lib/deepWork';
-import { cancelDeepWorkAlerts, isDeepWorkAlert, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
+import { cancelDeepWorkAlerts, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
 import { useAppStore } from '../../store/useAppStore';
 import { getTheme } from '../tasks/shared';
 import { DeepWorkPicker } from './DeepWorkPicker';
@@ -24,11 +23,6 @@ export function DeepWorkHost() {
     // Ended while the app was closed: ask about it now. Still running: the strip shows it.
     const left = useAppStore.getState().activeDeepWork;
     if (left && (left.endedAt || isTimeUp(left, Date.now()))) openSession();
-    // iPhone taps arrive here; Android's come through notifee, in app/_layout.tsx.
-    const taps = Notifications.addNotificationResponseReceivedListener(({ notification }) => {
-      if (isDeepWorkAlert(notification.request.identifier)) openSession();
-    });
-    return () => taps.remove();
   }, []);
 
   useEffect(() => {

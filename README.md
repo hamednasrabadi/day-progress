@@ -113,7 +113,7 @@ Under the hood it's a small data-driven engine (`lib/unlocks.ts` + `lib/unlockTr
 
 A few things worth pointing out for anyone reviewing the code:
 
-- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap), the strength score, the Habits rules (days, Pact, intents, order, run against the real store in three time zones) the Notes rules, and Tasks and Deep Work, plus the translation check.
+- **Versioned schema migrations.** The Zustand store carries a `migrate` function (currently **v9**) that reshapes persisted MMKV data across releases: renaming unlock keys, backfilling new challenge fields (cadence / links / ledger), stripping cut slices (Timeline, standalone reminders), and converting the old `isDarkMode` boolean into the 3-way `themeMode`. `npm run verify` guards it - plain-Node checks for the migration transform and the task-recurrence date math (month rollover, day-31 clamp, year wrap), the strength score, the Habits rules (days, Pact, intents, order, run against the real store in three time zones), the Notes rules, Tasks and Deep Work, and Challenges (the unlock bar, the history, notification routes), plus the translation check.
 - **One theme system, three palettes.** `lib/timelineTheme.ts`'s `getTheme(themeMode)` is the single palette source; the React Navigation theme, the native window background, and every tab read from it, so a theme switch is coherent everywhere - and tab switches never flash the default white background.
 - **Single-source-of-truth scoring.** `lib/habitScore.ts` exists because the Challenges tab needs habit strength without importing the Habits tab - pulled out specifically to keep heavy UI imports off other tabs.
 - **Data-driven progressive unlock.** Feature gating is computed from store counters (`lib/unlocks.ts`), not branched per-screen, so adding a gate is a config change.
@@ -178,6 +178,8 @@ day-progress/
 │   ├── deepWork.ts                  # the Deep Work clock (pure)
 │   ├── capsule.ts                   # sealed-note unlock math (shared by UI + export)
 │   ├── unlocks.ts                   # progressive-unlock engine (features, thresholds)
+│   ├── challengeLog.ts              # a challenge's history, slips left out (pure)
+│   ├── notificationTaps.ts          # opens what a tapped notification is about
 │   ├── unlockTriggers.ts            # evaluates unlock conditions from store counters
 │   ├── weeklyReview.ts              # end-of-week review window logic
 │   ├── challengeChain.ts            # challenge chain / streak logic

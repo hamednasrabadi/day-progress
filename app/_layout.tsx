@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, AppStateStatus, Modal, View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Text } from '../lib/typography';
-import { Stack } from 'expo-router';
+import { Stack, router, useRootNavigationState } from 'expo-router';
 import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
 import * as SystemUI from 'expo-system-ui';
@@ -27,13 +27,13 @@ import { ensureAppChannels } from '../lib/notifChannels';
 import { useAppStore } from '../store/useAppStore';
 import { Whisper } from '../components/Whisper';
 import { DeepWorkHost } from '../components/deepwork/DeepWorkHost';
-import { openSession } from '../components/deepwork/session';
+import { closeDeepWork, openSession } from '../components/deepwork/session';
 import { GrowthIntro } from '../components/GrowthIntro';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getTheme } from '../lib/timelineTheme';
 import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlocked, FEATURE_IDS } from '../lib/unlocks';
 import { useUnlockTriggers } from '../lib/unlockTriggers';
-import { isDeepWorkAlert } from '../lib/deepWorkNotifications';
+import { listenForTaps, notificationTapped, openTapsWith } from '../lib/notificationTaps';
 import { autoSweep } from '../lib/taskActions';
 import { watchTaskReminders } from '../lib/taskNotifications';
 import { syncLayoutDirection, tr } from '../lib/i18n';
@@ -55,7 +55,7 @@ Notifications.setNotificationHandler({
 // even when the app is fully dead. Only one registration across the whole app —
 // previously duplicated in the tabs layout, removed from there.
 notifee.onBackgroundEvent(async ({ type, detail }) => {
-  if (type === EventType.PRESS && isDeepWorkAlert(detail.notification?.id)) openSession();
+  if (type === EventType.PRESS) notificationTapped(detail.notification?.id);
   if (type === EventType.ACTION_PRESS || type === EventType.DISMISSED) {
     if (detail.notification?.id) {
       await notifee.cancelNotification(detail.notification.id);
@@ -70,6 +70,19 @@ export default function RootLayout() {
   // effect, not at module scope: this file also loads headless for background
   // notification events, where a reload would be wrong.
   useEffect(() => { syncLayoutDirection(); }, []);
+
+  // Tapping a notification opens what it is about, once there is a navigator to open it in.
+  const canNavigate = !!useRootNavigationState()?.key;
+  useEffect(() => listenForTaps(), []);
+  useEffect(() => {
+    if (!canNavigate) return;
+    return openTapsWith((target) => {
+      if (target === 'deep-work') { openSession(); return; }
+      // The full-screen timer would hide the tab; it goes on in its strip.
+      closeDeepWork();
+      router.navigate(target);
+    });
+  }, [canNavigate]);
 
   // Task reminders follow the tasks, whichever screen changed them.
   useEffect(() => watchTaskReminders(), []);
@@ -225,12 +238,10 @@ export default function RootLayout() {
       if (initial?.notification?.android?.category === 'alarm') {
         setActiveAlarm(initial.notification);
       }
-      if (isDeepWorkAlert(initial?.notification?.id)) openSession();
     });
 
     // Case 2: User is actively using the app when the alarm fires.
     const unsubscribe = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS && isDeepWorkAlert(detail.notification?.id)) openSession();
       if (
         type === EventType.DELIVERED &&
         detail.notification?.android?.category === 'alarm'

@@ -28,6 +28,7 @@ import { FlashList } from '@shopify/flash-list';
 import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { PALETTE, DEFAULT_COLOR } from '../../lib/palette';
+import { HABIT_CHANNEL_ID } from '../../lib/notifChannels';
 import { ColorPicker } from '../../components/ColorPicker';
 import { useAppStore, Habit, HabitStatus, TimeBlock, Note } from '../../store/useAppStore';
 import { calculateGlobalStrength, calculateStrengthScore, isHabitScheduledOn, scoreDay } from '../../lib/habitScore';
@@ -104,6 +105,8 @@ const UI_DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 // Ignored on iOS. Apply to every TextInput that can receive Persian/Arabic input.
 const persianSafeInputStyle = { includeFontPadding: false as const };
 
+// Without a pressAction, tapping the notification does nothing at all on Android.
+const HABIT_ALERT = { channelId: HABIT_CHANNEL_ID, pressAction: { id: 'default' } };
 const getNextTriggerTimestamp = (h: number, m: number) => {
   const now = new Date(); const target = new Date(); target.setHours(h, m, 0, 0);
   if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
@@ -415,7 +418,7 @@ export default function HabitsScreen() {
               id: `habit_reminder_${h.id}`,
               title: tr('Reminder: {title}', { title: h.title }),
               body: tr('Time to get it done! ({todayCount}/{targetCount})', { todayCount, targetCount: h.targetCount }),
-              android: { channelId: `notif_pop_v4` },
+              android: HABIT_ALERT,
               ios: { sound: `pop.wav` }
             }, { type: TriggerType.TIMESTAMP, timestamp: getNextTriggerTimestamp(hrs, mins), alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } });
           }
@@ -445,7 +448,7 @@ export default function HabitsScreen() {
           await notifee.createTriggerNotification({
             id: `habit_streak_warn_${today.replace(/-/g, '')}`,
             title, body,
-            android: { channelId: `notif_pop_v4` },
+            android: HABIT_ALERT,
             ios: { sound: `pop.wav` },
           }, { type: TriggerType.TIMESTAMP, timestamp: target.getTime(), alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } });
         }
@@ -473,7 +476,7 @@ export default function HabitsScreen() {
             await notifee.createTriggerNotification({
               id: `habit_pact_deadline_${stamp}`,
               title, body,
-              android: { channelId: `notif_pop_v4` },
+              android: HABIT_ALERT,
               ios: { sound: `pop.wav` },
             }, { type: TriggerType.TIMESTAMP, timestamp: target.getTime(), alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } });
           }

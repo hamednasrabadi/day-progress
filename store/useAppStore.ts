@@ -14,6 +14,7 @@ import { addDays, getFormatDateStr } from '../lib/days';
 import { canTickIntent, carriedCopy, carryIntent } from '../lib/intentRules';
 import { completionsOn } from '../lib/pactRules';
 import { reorderWithin } from '../lib/reorder';
+import { addToLedger } from '../lib/challengeLog';
 import { finishTask, reopenTask } from '../lib/taskRules';
 import { sanitizeStateSlice } from '../lib/sanitize';
 import { dropAllDrafts } from '../lib/noteDraft';
@@ -137,11 +138,8 @@ export type Task = {
   // promise is either still active or was kept.
   promised?: boolean;
   promiseBrokenAt?: number | null;
-  // Stamp set when a promised task is completed before its deadline.
-  // Mirrors `completedAt` but only fires once and only when the promise
-  // was kept — so the monthly aggregate doesn't double-count uncompletes/
-  // re-completes, and re-promising a completed-then-reopened task can't
-  // accidentally inflate the Kept counter.
+  // Set when a promised task is completed, counting it as kept. Un-ticking the task
+  // or taking the promise back clears it and the count goes back down.
   promiseKeptAt?: number;
   // ── Today ── see isInToday in lib/taskRules.ts.
   inToday?: boolean;    // put there by hand; stays until done or taken out
@@ -526,9 +524,17 @@ function withTaskDone(s: AppState, id: string) {
   };
 }
 
+// A kept promise that is undone stops counting, also this month if it was kept in it.
+function withoutKeptPromise(s: AppState, keptAt: number): { promiseStats: PromiseStats } {
+  const stats = sameMonthStats(s.promiseStats);
+  const thisMonth = getFormatDateStr(new Date(keptAt)).slice(0, 7) === stats.monthKey;
+  return { promiseStats: { ...stats, keptTotal: Math.max(0, stats.keptTotal - 1), monthlyKept: Math.max(0, stats.monthlyKept - (thisMonth ? 1 : 0)) } };
+}
+
 function withTaskReopened(s: AppState, id: string) {
+  const keptAt = s.tasks.find(t => t.id === id && t.completed)?.promiseKeptAt;
   const tasks = s.tasks.map(t => t.id === id && t.completed ? reopenTask(t) : t);
-  return { tasks, tasksCompletedCount: Math.max(0, (s.tasksCompletedCount ?? 0) + completedTaskDelta(s.tasks, tasks)) };
+  return { ...(keptAt ? withoutKeptPromise(s, keptAt) : {}), tasks, tasksCompletedCount: Math.max(0, (s.tasksCompletedCount ?? 0) + completedTaskDelta(s.tasks, tasks)) };
 }
 
 // ─── APP STATE INTERFACE ───
@@ -626,6 +632,7 @@ export interface AppState {
   promiseStats: PromiseStats;
   recordPromiseMade: () => void;
   recordPromiseBroken: () => void;
+  takeBackKeptPromise: (keptAt: number) => void;
   syncPromiseMonth: () => void;
 
   // ── Notes ──
@@ -1087,6 +1094,7 @@ export const useAppStore = create<AppState>()(
         const stats = sameMonthStats(s.promiseStats);
         return { promiseStats: { ...stats, brokenTotal: stats.brokenTotal + 1, monthlyBroken: stats.monthlyBroken + 1 } };
       }),
+      takeBackKeptPromise: (keptAt) => set((s) => withoutKeptPromise(s, keptAt)),
 
       // ── Notes ──
       notes: DEFAULT_NOTES,
@@ -1512,7 +1520,7 @@ export const useAppStore = create<AppState>()(
             links: persistedLink
               ? (c.links || []).map(l => l.habitId === habitId ? { ...l, lastAdvancedDate: dateStr } : l)
               : c.links,
-            ledger: [...(c.ledger || []), makeLedgerEntry(appliedDelta, 'habit')],
+            ledger: addToLedger(c.ledger, makeLedgerEntry(appliedDelta, 'habit')),
             ...(isAchieved ? { deadState: 'achieved' as DeadState, achievedAt: Date.now() } : {}),
           };
         });
