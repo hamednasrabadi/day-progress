@@ -2,7 +2,7 @@
  * Watches the running session and shows whichever Deep Work screen is open. Mounted
  * once, at the root, so a session goes on over every tab.
  */
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { isTimeUp, remainingMs } from '../../lib/deepWork';
 import { cancelDeepWorkAlerts, restoreDeepWorkAlerts, scheduleDeepWorkAlerts } from '../../lib/deepWorkNotifications';
@@ -18,6 +18,9 @@ export function DeepWorkHost() {
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
   const session = useAppStore(s => s.activeDeepWork);
   const { view, celebrating, opened, target } = useDeepWorkUi();
+  // The session asked about last: its sheet is still leaving when the session is already gone.
+  const [asked, setAsked] = useState(session?.startedAt);
+  if (session && session.startedAt !== asked) setAsked(session.startedAt);
 
   useEffect(() => {
     // Ended while the app was closed: ask about it now. Still running: the strip shows it.
@@ -50,7 +53,7 @@ export function DeepWorkHost() {
     <>
       <DeepWorkPicker key={opened} visible={view === 'picker'} preset={target} theme={theme} />
       {session ? <FocusScreen visible={view === 'focus'} session={session} celebrating={celebrating} /> : null}
-      <ReflectionSheet key={session?.startedAt ?? 'none'} visible={view === 'reflection'} session={session} theme={theme} />
+      <ReflectionSheet key={asked ?? 'none'} visible={view === 'reflection'} session={session} theme={theme} />
     </>
   );
 }

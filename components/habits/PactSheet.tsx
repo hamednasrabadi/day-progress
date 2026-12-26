@@ -3,7 +3,7 @@
  * habit, the past, ending it. Going from one to the other changes the page of the sheet, never
  * the window. The rules are lib/pactRules. Mount it only while it is open.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ import { hexToRgba, type Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Habit } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
+import type { SheetHandle } from '../motion/Sheet';
 import { SheetModal } from '../tasks/shared';
 import { timeLeftText, type PactStatus } from './PactCard';
 
@@ -44,6 +45,7 @@ function advice(pact: Pact, status: PactStatus, today: string): string | null {
 
 export function PactSheet({ theme, today, onWhisper, onClose }: { theme: Theme; today: string; onWhisper: (text: string) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const sheet = useRef<SheetHandle>(null);
   const habits = useAppStore(s => s.habits);
   const pact = useAppStore(s => s.pact);
   const pactHistory = useAppStore(s => s.pactHistory);
@@ -65,14 +67,14 @@ export function PactSheet({ theme, today, onWhisper, onClose }: { theme: Theme; 
   /** Every change of the Pact ends here: save, say it in one line, close. */
   const commit = (next: Pact | undefined, line: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    sheet.current?.close();
     setPact(next);
-    onClose();
     onWhisper(line);
   };
 
   const title = page === 'past' ? tr('Pact History') : page === 'end' ? tr('Dissolve The Pact') : page === 'pick' ? (pact ? tr('Add to The Pact') : tr('Start The Pact')) : tr('The Pact');
   return (
-    <SheetModal visible onClose={back ?? onClose} theme={theme} maxHeight="88%" bottom={insets.bottom}>
+    <SheetModal ref={sheet} visible onClose={onClose} onBack={back ?? undefined} theme={theme} maxHeight="88%" bottom={insets.bottom}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 24, marginBottom: 6 }}>
         {back && (
           <TouchableOpacity onPress={back} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Back')}>
@@ -80,7 +82,7 @@ export function PactSheet({ theme, today, onWhisper, onClose }: { theme: Theme; 
           </TouchableOpacity>
         )}
         <Text style={{ flex: 1, color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{title}</Text>
-        <TouchableOpacity onPress={onClose} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Close')}>
+        <TouchableOpacity onPress={() => sheet.current?.close()} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Close')}>
           <Feather name="x" size={20} color={theme.textSub} />
         </TouchableOpacity>
       </View>

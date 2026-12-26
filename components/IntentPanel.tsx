@@ -32,10 +32,10 @@
  */
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Modal, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
+import { Modal, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
 import { Text, TextInput } from '../lib/typography';
-import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import { useAnimatedStyle } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { Theme } from '../lib/timelineTheme';
@@ -44,6 +44,7 @@ import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle, dirIcon } from '../
 import { useAppStore, type Intent } from '../store/useAppStore';
 import { IntentComposer } from './IntentComposer';
 import { IntentRow } from './IntentRow';
+import { Sheet } from './motion/Sheet';
 import { ReorderButton, ReorderSheet } from './ReorderSheet';
 import { addDays, dayToDate, diffInDays } from '../lib/days';
 import { canCarryIntent, canTickIntent, carriedCopy } from '../lib/intentRules';
@@ -319,79 +320,71 @@ export const IntentPanel = React.memo(function IntentPanel({
 
       {/* ── INTENT EDIT MODAL ── label-only edit launched from the detail sheet.
           Source link is preserved (only the label changes). */}
-      {intentEditId && (
-        <Modal visible transparent animationType="slide" onRequestClose={() => setIntentEditId(null)}>
-          <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-            <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setIntentEditId(null)} />
-            <Animated.View style={[{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 16, paddingBottom: Math.max(insetsBottom, 12) + 16, paddingHorizontal: 24 }, sheetBottomPadStyle]}>
-              <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-              <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }}>{tr('Edit intent.')}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 18 }}>
-                {tr('Keep it short and directive.')}
-              </Text>
-              {/* Input + overlay counter — counter floats over the input's
-                  bottom-right so the keyboard can't hide it. maxHeight caps
-                  growth so the input scrolls internally instead of pushing the
-                  buttons under the keyboard. */}
-              <View style={{ position: 'relative', marginBottom: 14 }}>
-                <TextInput
-                  value={intentEditDraft}
-                  onChangeText={setIntentEditDraft}
-                  placeholder={tr("What's the intent?")}
-                  placeholderTextColor={theme.textSub}
-                  multiline
-                  autoFocus
-                  maxLength={INTENT_LABEL_MAX}
-                  style={[{
-                    backgroundColor: theme.bg,
-                    color: theme.textMain, padding: 14, paddingRight: 50, borderRadius: 12,
-                    minHeight: 92, maxHeight: 160, fontSize: 15, fontWeight: '500', lineHeight: 21,
-                    textAlignVertical: 'top', borderWidth: 1, borderColor: theme.border,
-                  }, persianSafeInputStyle, rtlInputStyle(intentEditDraft)]}
-                />
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute', bottom: 6, right: 6,
-                    paddingHorizontal: 6, paddingVertical: 2,
-                    borderRadius: 6,
-                    backgroundColor: hexToRgba(theme.surface, 0.92),
-                  }}
-                >
-                  <Text style={{
-                    color: INTENT_LABEL_MAX - intentEditDraft.length <= 20 ? '#F43F5E' : theme.textSub,
-                    fontSize: 10, fontWeight: '800',
-                  }}>
-                    {num(INTENT_LABEL_MAX - intentEditDraft.length)}
-                  </Text>
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <TouchableOpacity
-                  onPress={() => { setIntentEditId(null); setIntentEditDraft(''); }}
-                  style={{ flex: 1, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
-                >
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Cancel')}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  disabled={!intentEditDraft.trim()}
-                  onPress={() => {
-                    const text = intentEditDraft.trim();
-                    if (!text || !intentEditId) return;
-                    updateIntentLabel(intentEditId, text);
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                    setIntentEditId(null);
-                    setIntentEditDraft('');
-                  }}
-                  style={{ flex: 2, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, alignItems: 'center', opacity: intentEditDraft.trim() ? 1 : 0.4 }}
-                >
-                  <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Save')}</Text>
-                </TouchableOpacity>
-              </View>
-            </Animated.View>
-          </KeyboardAvoidingView>
-        </Modal>
-      )}
+      <Sheet visible={!!intentEditId} onClose={() => setIntentEditId(null)} theme={theme} dim={0.65} avoidKeyboard gripGap={18} style={[{ paddingBottom: Math.max(insetsBottom, 12) + 16, paddingHorizontal: 24 }, sheetBottomPadStyle]}>
+        <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }}>{tr('Edit intent.')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 18 }}>
+          {tr('Keep it short and directive.')}
+        </Text>
+        {/* Input + overlay counter — counter floats over the input's
+            bottom-right so the keyboard can't hide it. maxHeight caps
+            growth so the input scrolls internally instead of pushing the
+            buttons under the keyboard. */}
+        <View style={{ position: 'relative', marginBottom: 14 }}>
+          <TextInput
+            value={intentEditDraft}
+            onChangeText={setIntentEditDraft}
+            placeholder={tr("What's the intent?")}
+            placeholderTextColor={theme.textSub}
+            multiline
+            autoFocus
+            maxLength={INTENT_LABEL_MAX}
+            style={[{
+              backgroundColor: theme.bg,
+              color: theme.textMain, padding: 14, paddingRight: 50, borderRadius: 12,
+              minHeight: 92, maxHeight: 160, fontSize: 15, fontWeight: '500', lineHeight: 21,
+              textAlignVertical: 'top', borderWidth: 1, borderColor: theme.border,
+            }, persianSafeInputStyle, rtlInputStyle(intentEditDraft)]}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute', bottom: 6, right: 6,
+              paddingHorizontal: 6, paddingVertical: 2,
+              borderRadius: 6,
+              backgroundColor: hexToRgba(theme.surface, 0.92),
+            }}
+          >
+            <Text style={{
+              color: INTENT_LABEL_MAX - intentEditDraft.length <= 20 ? '#F43F5E' : theme.textSub,
+              fontSize: 10, fontWeight: '800',
+            }}>
+              {num(INTENT_LABEL_MAX - intentEditDraft.length)}
+            </Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <TouchableOpacity
+            onPress={() => { setIntentEditId(null); setIntentEditDraft(''); }}
+            style={{ flex: 1, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
+          >
+            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Cancel')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            disabled={!intentEditDraft.trim()}
+            onPress={() => {
+              const text = intentEditDraft.trim();
+              if (!text || !intentEditId) return;
+              updateIntentLabel(intentEditId, text);
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              setIntentEditId(null);
+              setIntentEditDraft('');
+            }}
+            style={{ flex: 2, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, alignItems: 'center', opacity: intentEditDraft.trim() ? 1 : 0.4 }}
+          >
+            <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Save')}</Text>
+          </TouchableOpacity>
+        </View>
+      </Sheet>
 
       {/* ── INTENT RETHINK PROMPT ── fires after the 3rd consecutive push. Three
           days running deferred — the moment to ask whether the answer is still

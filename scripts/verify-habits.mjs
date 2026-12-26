@@ -46,9 +46,7 @@ const { isHabitScheduledOn } = await load('lib/habitScore.ts');
 const { canCarryIntent } = await load('lib/intentRules.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
 const { flushStore, storage, useAppStore } = await load('store/useAppStore.ts');
-const { nightLine, ringLine } = await load('lib/easterEggs.ts');
 const { LEAVE_MS, arriveRows, leaveRow, useRowMotion } = await load('lib/rowMotion.ts');
-const FULL = "It's full. There is nothing left to press.";
 
 const failures = [];
 const check = (label, got, expected) => {
@@ -320,15 +318,6 @@ check('intents of one day, the other day stays', ids(intents()), 'rqp');
 const saved = JSON.parse(JSON.stringify({ habits: store().habits, intents: [intent('old', -5, { carriedToId: 'new' }), intent('new', 0)] }));
 useAppStore.setState(sanitizeStateSlice(saved));
 check('order and the "moved" mark survive a backup', [ids(store().habits), canCarryIntent(intents()[0], intents(), TODAY)], ['bXaYcn', false]);
-
-// ─── A line for whoever opens the app in the middle of the night ───
-const at = (hour, minute = 0, date = 26) => new Date(2026, 11, date, hour, minute);
-check('only from 2 to 5', [0, 1, 2, 3, 4, 5, 12, 23].map((h) => !!nightLine(at(h, 59), undefined, TODAY)), [false, false, true, true, true, false, false, false]);
-check('once a night', [nightLine(at(3), TODAY, TODAY), !!nightLine(at(3), day(-1), TODAY)], [null, true]);
-check('another one the next night', [2, 3, 4].some((h) => nightLine(at(h), undefined, TODAY) === nightLine(at(h, 0, 27), undefined, TODAY)), false);
-const lines = Array.from({ length: 12 }, () => ringLine(0.4));
-check('the ring never repeats itself', [lines.some((line, i) => line === lines[i + 1]), new Set(lines).size], [false, 6]);
-check('a full ring has its own line, once', [ringLine(1), ringLine(1) === FULL], [FULL, false]);
 
 // ─── The Tasks list waits for a card that leaves, the data never does ───
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));

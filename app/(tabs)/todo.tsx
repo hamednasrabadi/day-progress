@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ChainSheet } from '../../components/tasks/ChainSheet';
+import { CleanSlateLight, cleanSlate, type Touch } from '../../components/tasks/CleanSlate';
 import { DeleteProjectModal } from '../../components/tasks/DeleteProjectModal';
 import { FeedRowView, FolderPanel, type FeedActions } from '../../components/tasks/FeedRowView';
 import { OrderSheet, type OrderRequest } from '../../components/tasks/OrderSheet';
@@ -47,7 +48,7 @@ import { askForNotifications } from '../../lib/reminders';
 import { playSfx } from '../../lib/sounds';
 import { addStep, archiveProject, archiveTask, autoSweep, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, undoSweep, wakeRestingTasks } from '../../lib/taskActions';
 import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
-import { promiseDeadlinePassed } from '../../lib/taskRules';
+import { clearsTheDay, promiseDeadlinePassed } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { FEATURE_IDS, isUnlocked, useIsUnlocked } from '../../lib/unlocks';
 import { useMinute } from '../../lib/useMinute';
@@ -64,13 +65,15 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
 
 type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string; sectionId?: string };
 
-const checkTask = (id: string) => {
+const checkTask = (id: string, at?: Touch) => {
   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   const store = useAppStore.getState();
   if (store.tasks.find(t => t.id === id)?.completed) { leaveRow(id, 'reopened', () => store.reopenTask(id)); playSfx('undo'); return; }
   const isVoid = store.tasks.find(t => t.id === id)?.text === ' ';
   const done = leaveRow(id, 'done', () => store.completeTask(id));
   if (!done) return;
+  const archived = new Set(store.projects.filter(p => p.status === 'archived').map(p => p.id));
+  if (clearsTheDay(id, store.tasks, useAppStore.getState().tasks, getFormatDateStr(), t => !!t.projectId && archived.has(t.projectId))) cleanSlate(at);
   playSfx(done.keptPromise ? 'success' : 'complete');
   if (isVoid) whisperOnce('the_void', tr('You created nothing. The system accepted it. Some days are like that.'), 400);
   else if (!done.repeats && useAppStore.getState().tasks.filter(t => t.completed && t.completedAt).length >= 50) whisperOnce('fifty_tasks', tr("50 down. You're not just planning anymore."), 450);
@@ -321,6 +324,7 @@ export default function TodoScreen() {
               keyboardShouldPersistTaps="always"
               ListHeaderComponent={<ToolTiles theme={theme} adhdCount={adhdPool.length} onAdhd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setAdhdVisible(true); }} />}
             />
+            <CleanSlateLight theme={theme} />
           </View>
           <View>
             {swept.length ? <UndoBar key={swept[0].id} message={tr(swept.length === 1 ? '{count} task moved to the archive' : '{count} tasks moved to the archive', { count: swept.length })} theme={theme} onUndo={() => { arriveRows(() => { undoSweep(swept); return swept.map(t => t.id); }); playSfx('undo'); forgetSwept(); }} onGone={forgetSwept} /> : null}

@@ -8,6 +8,7 @@ import { g2j } from '../../lib/shamsi';
 import { lateBy } from '../../lib/taskRules';
 import { getTheme as baseTheme, hexToRgba, type Theme as BaseTheme, type ThemeMode } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
+import { Sheet, type SheetHandle } from '../motion/Sheet';
 import type { CalendarSystem, Task, UrgencyLevel } from '../../store/useAppStore';
 
 export { hexToRgba };
@@ -61,17 +62,7 @@ export const ConfirmModal = ({ title, message, label, onConfirm, onCancel, theme
   </Modal>
 );
 
-/** The dim background and rounded sheet every bottom sheet here uses. */
-export const SheetModal = ({ visible, onClose, theme, children, maxHeight = '80%', bottom }: {
-  visible: boolean; onClose: () => void; theme: BaseTheme; children: React.ReactNode; maxHeight?: `${number}%`; bottom: number;
-}) => (
-  <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-    <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' }}>
-      <TouchableOpacity style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} activeOpacity={1} onPress={onClose} />
-      <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 16, paddingBottom: Math.max(bottom, 16) + 8, maxHeight }}>
-        <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 16 }} />
-        {children}
-      </View>
-    </View>
-  </Modal>
-);
+/** The bottom sheet of the Tasks and Habits tabs: components/motion/Sheet with their look. */
+export const SheetModal = ({ maxHeight = '80%', bottom, ...sheet }: {
+  ref?: React.Ref<SheetHandle>; visible: boolean; onClose: () => void; onBack?: () => void; theme: BaseTheme; children: React.ReactNode; maxHeight?: `${number}%`; bottom: number;
+}) => <Sheet {...sheet} style={{ paddingBottom: Math.max(bottom, 16) + 8, maxHeight }} />;

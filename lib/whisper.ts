@@ -6,10 +6,7 @@
 import { create } from 'zustand';
 import { useAppStore } from '../store/useAppStore';
 
-/** A small drawing over the words: the sun of the day's ring, the moon of a late night. */
-export type WhisperMark = 'sun' | 'moon';
-
-export const useWhisper = create<{ text: string | null; mark?: WhisperMark }>(() => ({ text: null }));
+export const useWhisper = create<{ text: string | null }>(() => ({ text: null }));
 
 const GAP_MS = 10000;
 let lastSaid = 0;
@@ -23,12 +20,11 @@ export function hushWhisper() {
   useWhisper.setState({ text: null });
 }
 
-/** `now` is for an answer to a tap: it is never dropped. */
-export function whisper(text: string, { now = false, mark }: { now?: boolean; mark?: WhisperMark } = {}) {
-  if (!now && Date.now() - lastSaid < GAP_MS) return;
+export function whisper(text: string) {
+  if (Date.now() - lastSaid < GAP_MS) return;
   lastSaid = Date.now();
   clearTimeout(hiding);
-  useWhisper.setState({ text, mark });
+  useWhisper.setState({ text });
   hiding = setTimeout(hushWhisper, readingTime(text));
 }
 

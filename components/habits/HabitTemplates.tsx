@@ -10,6 +10,7 @@ import { HABIT_TEMPLATES, TEMPLATE_CATEGORIES, type HabitTemplate, type Template
 import { hexToRgba, type Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import type { Habit } from '../../store/useAppStore';
+import { GlidePills } from '../motion/GlidePills';
 
 /** Morning templates in the morning, evening ones at night. */
 const categoryNow = (hour: number): TemplateCategory => (hour < 11 ? 'morning' : hour < 18 ? 'focus' : 'evening');
@@ -21,16 +22,13 @@ export function HabitTemplates({ habits, theme, onAdd, onEdit }: {
   const has = (t: HabitTemplate) => habits.some(h => h.status === 'active' && h.title === t.title);
   return (
     <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 24 }} style={{ marginHorizontal: -24, marginBottom: 14, flexGrow: 0 }}>
-        {TEMPLATE_CATEGORIES.map(({ id, label }) => {
-          const on = id === category;
-          return (
-            <TouchableOpacity key={id} onPress={() => { Haptics.selectionAsync(); setCategory(id); }} accessibilityRole="tab" accessibilityState={{ selected: on }}
-              style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 100, borderWidth: 1, borderColor: on ? theme.textMain : theme.border, backgroundColor: on ? theme.textMain : 'transparent' }}>
-              <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 13, fontWeight: '800' }}>{label}</Text>
-            </TouchableOpacity>
-          );
-        })}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24 }} style={{ marginHorizontal: -24, marginBottom: 14, flexGrow: 0 }}>
+        <GlidePills
+          ids={TEMPLATE_CATEGORIES.map(({ id }) => id)} value={category} onPress={id => { Haptics.selectionAsync(); setCategory(id); }}
+          style={{ gap: 8 }} chip={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 100, borderWidth: 1 }} off={{ borderColor: theme.border }} on={theme.textMain}
+        >
+          {(id, on) => <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 13, fontWeight: '800' }}>{TEMPLATE_CATEGORIES.find(c => c.id === id)?.label}</Text>}
+        </GlidePills>
       </ScrollView>
       {HABIT_TEMPLATES.filter(t => t.category === category).map((t, i) => {
         const added = has(t);

@@ -4,11 +4,11 @@
  * finger. The handle lifts a row at once; the rest of the row after a short hold, so
  * the list still scrolls. Each drop is saved.
  */
-import React, { useCallback, useState } from 'react';
-import { Modal, Platform, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { Platform, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue,
   useFrameCallback, useSharedValue, withSpring, withTiming, type SharedValue,
@@ -18,6 +18,7 @@ import { tr } from '../lib/i18n';
 import { rtlTextStyle } from '../lib/rtl';
 import { hexToRgba, type Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
+import { Sheet, type SheetHandle } from './motion/Sheet';
 
 export type ReorderItem = { id: string; label: string; icon?: keyof typeof Feather.glyphMap; color?: string; /** A line between groups. It is dragged like any row. */ separator?: boolean };
 /** A small button under the title, such as going back to the automatic order. */
@@ -118,6 +119,7 @@ export function ReorderSheet({ title, items, theme, actions = [], onReorder, onC
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const sheet = useRef<SheetHandle>(null);
   const windowHeight = useWindowDimensions().height;
   // The rows as they were on opening: from here on `order` decides where each one sits.
   const [rows] = useState(items);
@@ -168,36 +170,29 @@ export function ReorderSheet({ title, items, theme, actions = [], onReorder, onC
   });
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      {/* A Modal is its own window on Android: gestures need a root inside it. */}
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-        <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={onClose} />
-        <View style={{ backgroundColor: theme.bg, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: SIDE, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
-          <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 16 }} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4 }}>{title}</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={12} accessibilityRole="button">
-              <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Done')}</Text>
+    <Sheet ref={sheet} visible onClose={onClose} theme={theme} ground={theme.bg} dim={0.65} style={{ maxHeight: '100%', paddingHorizontal: SIDE, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+        <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4 }}>{title}</Text>
+        <TouchableOpacity onPress={() => sheet.current?.close()} hitSlop={12} accessibilityRole="button">
+          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Done')}</Text>
+        </TouchableOpacity>
+      </View>
+      {actions.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10, marginBottom: 14 }}>
+          {actions.map(({ icon, label, onPress }) => (
+            <TouchableOpacity key={label} onPress={onPress} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Feather name={icon} size={13} color={theme.textSub} />
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{label}</Text>
             </TouchableOpacity>
-          </View>
-          {actions.length ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10, marginBottom: 14 }}>
-              {actions.map(({ icon, label, onPress }) => (
-                <TouchableOpacity key={label} onPress={onPress} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                  <Feather name={icon} size={13} color={theme.textSub} />
-                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null}
-          <Animated.ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{ height, flexGrow: 0, marginHorizontal: -SIDE }} contentContainerStyle={{ height: rows.length * ROW }}>
-            {rows.map((item, index) => (
-              <Row key={item.id} item={item} index={index} theme={theme} order={order} drag={drag} scroll={scroll} onLift={lift} onDrop={drop} onStep={stepBy} />
-            ))}
-          </Animated.ScrollView>
+          ))}
         </View>
-      </GestureHandlerRootView>
-    </Modal>
+      ) : null}
+      <Animated.ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{ height, flexGrow: 0, marginHorizontal: -SIDE }} contentContainerStyle={{ height: rows.length * ROW }}>
+        {rows.map((item, index) => (
+          <Row key={item.id} item={item} index={index} theme={theme} order={order} drag={drag} scroll={scroll} onLift={lift} onDrop={drop} onStep={stepBy} />
+        ))}
+      </Animated.ScrollView>
+    </Sheet>
   );
 }
 

@@ -1,5 +1,5 @@
 /** Linking tasks that go one after another: tap them in order. Mount it only while it is open. */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -9,10 +9,12 @@ import { saveChain } from '../../lib/taskActions';
 import { chainMembers, isLive } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Project, type Task } from '../../store/useAppStore';
+import type { SheetHandle } from '../motion/Sheet';
 import { SheetModal, rtlTextStyle, type Theme } from './shared';
 
 export function ChainSheet({ task, projects, theme, onClose }: { task: Task; projects: Project[]; theme: Theme; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const sheet = useRef<SheetHandle>(null);
   const tasks = useAppStore(s => s.tasks);
   // Finished tasks keep their numbers at the front; only what is still open can be rearranged.
   const members = useMemo(() => task.chainId ? chainMembers(tasks, task.chainId) : [], [tasks, task.chainId]);
@@ -39,11 +41,11 @@ export function ChainSheet({ task, projects, theme, onClose }: { task: Task; pro
   const save = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     saveChain([...done, ...picked], task.chainId);
-    onClose();
+    sheet.current?.close();
   };
 
   return (
-    <SheetModal visible onClose={onClose} theme={theme} maxHeight="85%" bottom={insets.bottom}>
+    <SheetModal ref={sheet} visible onClose={onClose} theme={theme} maxHeight="85%" bottom={insets.bottom}>
       <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
         <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Chain')}</Text>
         <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19, marginTop: 4 }}>{tr('Tap tasks in the order you will do them. Each one waits for the one before it.')}</Text>

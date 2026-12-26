@@ -13,6 +13,8 @@ import { NoteEditor, type NextPage } from "../../components/notes/NoteEditor";
 import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { WhisperToast } from "../../components/WhisperToast";
+import { GlidePills } from "../../components/motion/GlidePills";
+import { SHEET } from "../../lib/springs";
 import { whisper } from "../../lib/whisper";
 import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
 import { rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon } from "../../lib/rtl";
@@ -59,6 +61,13 @@ import { SHAMSI_MONTHS_SHORT, WEEKDAYS_SHORT, gregorianDate, monthDay, withWeekd
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
 }
+
+/** The filters that aren't folders, after the divider. */
+const SPECIAL_FILTERS: Record<string, { label: string; icon: "feather" | "clock" | "lock" } | undefined> = {
+  $SYS_REVIEWS: { label: groupLabel(REVIEW_GROUP), icon: "feather" },
+  $SYS_CAPSULES: { label: tr('Capsules'), icon: "clock" },
+  $SYS_LOCKED: { label: tr('Locked'), icon: "lock" },
+};
 
 const getDaysUntil = (ms: number) => Math.ceil((ms - Date.now()) / 86400000);
 
@@ -782,31 +791,28 @@ export default function NotesScreen() {
 
           {!diaryMode && (
           <View style={{ paddingHorizontal: 20, marginBottom: 15 }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: "center" }}>
-              {["$SYS_ALL", ...uniqueGroups].map((id) => {
-                const isSelected = activeFilter === id;
-                const isSystem = id.startsWith("$");
-                return (
-                  <TouchableOpacity key={id} onPress={() => handleFilterPress(id)} onLongPress={isSystem ? undefined : () => handleGroupLongPress(id)} delayLongPress={500} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: isSelected ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border }}>
-                    <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 12, textTransform: isSystem ? "uppercase" : "capitalize" }}>{id === "$SYS_ALL" ? tr('All') : groupLabel(id)}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-              <View style={{ width: 1, height: 20, backgroundColor: theme.border, marginHorizontal: 2 }} />
-              {[ ...(hasReviews || activeFilter === "$SYS_REVIEWS" ? [{ id: "$SYS_REVIEWS", label: groupLabel(REVIEW_GROUP), icon: "feather" as const }] : []), { id: "$SYS_CAPSULES", label: tr('Capsules'), icon: "clock" as const }, { id: "$SYS_LOCKED", label: tr('Locked'), icon: "lock" as const } ].map(({ id, label, icon }) => {
-                const isSelected = activeFilter === id;
-                // Purple dot when a capsule has unlocked but isn't opened yet —
-                // the user's only quiet signal that "a message from the past is
-                // here" (we deliberately keep this off the crowded Timeline).
-                const showReadyDot = id === "$SYS_CAPSULES" && readyCapsules.length > 0;
-                return (
-                  <TouchableOpacity key={id} onPress={() => handleFilterPress(id)} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: isSelected ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border, flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Feather name={icon} size={10} color={isSelected ? theme.bg : theme.textSub} />
-                    <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 12, textTransform: "uppercase" }}>{label}</Text>
-                    {showReadyDot && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: artAccent, marginLeft: 1 }} />}
-                  </TouchableOpacity>
-                );
-              })}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <GlidePills
+                ids={["$SYS_ALL", ...uniqueGroups, null, ...(hasReviews || activeFilter === "$SYS_REVIEWS" ? ["$SYS_REVIEWS"] : []), "$SYS_CAPSULES", "$SYS_LOCKED"]}
+                value={activeFilter} onPress={handleFilterPress} onLongPress={(id) => { if (!id.startsWith("$")) handleGroupLongPress(id); }}
+                divider={<View style={{ width: 1, height: 20, backgroundColor: theme.border, marginHorizontal: 2 }} />}
+                style={{ gap: 8 }} chip={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 6 }}
+                off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
+              >
+                {(id, on) => {
+                  const special = SPECIAL_FILTERS[id];
+                  const color = on ? theme.bg : theme.textSub;
+                  return (
+                    <>
+                      {special ? <Feather name={special.icon} size={10} color={color} /> : null}
+                      <Text style={{ color, fontWeight: "800", fontSize: 12, textTransform: id.startsWith("$") ? "uppercase" : "capitalize" }}>{special ? special.label : id === "$SYS_ALL" ? tr('All') : groupLabel(id)}</Text>
+                      {/* A capsule has unlocked but isn't opened yet: the only quiet signal that a
+                          message from the past is here (deliberately kept off the Timeline). */}
+                      {id === "$SYS_CAPSULES" && readyCapsules.length > 0 ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: artAccent, marginLeft: 1 }} /> : null}
+                    </>
+                  );
+                }}
+              </GlidePills>
             </ScrollView>
           </View>
           )}
@@ -1146,7 +1152,7 @@ export default function NotesScreen() {
           <PhotoViewer photos={viewingImages} onClose={() => setViewingImages(null)} />
           {confirmModal && <ConfirmModal {...confirmModal} theme={theme} onCancel={() => setConfirmModal(null)} />}
 
-          <BottomSheetModal ref={storageSheetRef} snapPoints={["100%"]} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
+          <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} snapPoints={["100%"]} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
               <Text style={{ fontSize: 28, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>{tr('Storage.')}</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
@@ -1155,12 +1161,13 @@ export default function NotesScreen() {
               </View>
             </View>
             <View style={{ paddingHorizontal: 24, marginBottom: 20 }}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                {(["archived", "trash", "capsules"] as const).map((t) => (
-                  <TouchableOpacity key={t} onPress={() => setStorageTab(t)} style={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, backgroundColor: storageTab === t ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border }}>
-                    <Text style={{ color: storageTab === t ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 13, textTransform: "capitalize" }}>{tr(t)}</Text>
-                  </TouchableOpacity>
-                ))}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <GlidePills
+                  ids={["archived", "trash", "capsules"] as const} value={storageTab} onPress={setStorageTab} style={{ gap: 10 }}
+                  chip={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1 }} off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
+                >
+                  {(t, on) => <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 13, textTransform: "capitalize" }}>{tr(t)}</Text>}
+                </GlidePills>
               </ScrollView>
             </View>
             <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>

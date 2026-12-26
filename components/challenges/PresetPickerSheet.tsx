@@ -39,6 +39,8 @@ import {
 } from '../../lib/challengePresets';
 import { num, tr } from '../../lib/i18n';
 
+import { SHEET } from '../../lib/springs';
+import { GlidePills } from '../motion/GlidePills';
 import { EmptyState } from '../EmptyState';
 type Theme = {
   bg: string;
@@ -112,6 +114,7 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
   return (
     <BottomSheetModal
       ref={ref}
+      animationConfigs={SHEET}
       snapPoints={['92%']}
       backdropComponent={renderBackdrop}
       backgroundStyle={{ backgroundColor: theme.surface, borderRadius: 32 }}
@@ -146,33 +149,15 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
             <GHScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 20, gap: 8, alignItems: 'center' }}
+              contentContainerStyle={{ paddingHorizontal: 20, alignItems: 'center' }}
             >
-              {activeCategories.map(cat => {
-                const isActive = cat.id === effectiveCat;
-                return (
-                  <TouchableOpacity
-                    key={cat.id}
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      setActiveCat(cat.id);
-                      setExpandedId(null);
-                    }}
-                    style={{
-                      paddingHorizontal: 14,
-                      paddingVertical: 8,
-                      borderRadius: 100,
-                      backgroundColor: isActive ? theme.textMain : 'transparent',
-                      borderWidth: 1,
-                      borderColor: isActive ? theme.textMain : theme.border,
-                    }}
-                  >
-                    <Text style={{ color: isActive ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '800', letterSpacing: 0.3 }}>
-                      {cat.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+              <GlidePills
+                ids={activeCategories.map(c => c.id)} value={effectiveCat}
+                onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setActiveCat(id); setExpandedId(null); }}
+                style={{ gap: 8 }} chip={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 100, borderWidth: 1 }} off={{ borderColor: theme.border }} on={theme.textMain}
+              >
+                {(id, on) => <Text style={{ color: on ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '800', letterSpacing: 0.3 }}>{activeCategories.find(c => c.id === id)?.label}</Text>}
+              </GlidePills>
             </GHScrollView>
           </View>
 

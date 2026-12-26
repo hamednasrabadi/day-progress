@@ -1,5 +1,5 @@
 /** Every kept session, newest first. Mount it only while it is open. */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -9,10 +9,12 @@ import { gregorianDate } from '../../lib/i18n/dates';
 import { Text } from '../../lib/typography';
 import { useAppStore } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
+import type { SheetHandle } from '../motion/Sheet';
 import { ConfirmModal, SheetModal, hexToRgba, type ConfirmRequest, type Theme } from '../tasks/shared';
 
 export function HistorySheet({ theme, onClose }: { theme: Theme; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const sheet = useRef<SheetHandle>(null);
   const deepWorkSessions = useAppStore(s => s.deepWorkSessions);
   const deleteDeepWorkSession = useAppStore(s => s.deleteDeepWorkSession);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -23,7 +25,7 @@ export function HistorySheet({ theme, onClose }: { theme: Theme; onClose: () => 
   const totalM = Math.floor((totalMs % 3600000) / 60000);
   const totalLabel = totalH > 0 ? tr('{totalH}h {totalM}m', { totalH, totalM }) : tr('{totalM}m', { totalM });
   return (
-    <SheetModal visible onClose={onClose} theme={theme} maxHeight="88%" bottom={insets.bottom}>
+    <SheetModal ref={sheet} visible onClose={onClose} theme={theme} maxHeight="88%" bottom={insets.bottom}>
       <View style={{ paddingHorizontal: 24, marginBottom: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <View>
           <Text style={{ color: theme.textMain, fontSize: 24, fontWeight: '900', letterSpacing: -0.6 }}>{tr('History')}</Text>
@@ -31,7 +33,7 @@ export function HistorySheet({ theme, onClose }: { theme: Theme; onClose: () => 
             {tr(sorted.length === 1 ? '{count} session · {totalLabel} total' : '{count} sessions · {totalLabel} total', { count: sorted.length, totalLabel })}
           </Text>
         </View>
-        <TouchableOpacity onPress={onClose} hitSlop={15}><Feather name="x" size={22} color={theme.textSub} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => sheet.current?.close()} hitSlop={15}><Feather name="x" size={22} color={theme.textSub} /></TouchableOpacity>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
         {sorted.length === 0 ? (

@@ -5,19 +5,17 @@
  */
 import React from 'react';
 import { Pressable } from 'react-native';
-import { Feather } from '@expo/vector-icons';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { hexToRgba, type Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
 import { hushWhisper, useWhisper } from '../lib/whisper';
 
 export function WhisperToast({ theme, bottom }: {
-  theme: Pick<Theme, 'surface' | 'border' | 'textMain' | 'textSub' | 'accent' | 'freeze' | 'isDark'>;
+  theme: Pick<Theme, 'surface' | 'border' | 'textMain' | 'accent' | 'isDark'>;
   /** Room for what stands at the bottom of this tab. */
   bottom: number;
 }) {
   const text = useWhisper(s => s.text);
-  const mark = useWhisper(s => s.mark);
   if (!text) return null;
   return (
     <Animated.View
@@ -36,7 +34,6 @@ export function WhisperToast({ theme, bottom }: {
           shadowColor: '#000', shadowOpacity: theme.isDark ? 0.4 : 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6,
         }}
       >
-        {mark ? <Feather name={mark} size={15} color={mark === 'sun' ? theme.freeze : theme.textSub} style={{ alignSelf: 'center', marginBottom: 4 }} /> : null}
         <Text style={{ color: theme.textMain, fontSize: 14, lineHeight: 22, fontWeight: '500', textAlign: 'center' }}>{text}</Text>
       </Pressable>
     </Animated.View>

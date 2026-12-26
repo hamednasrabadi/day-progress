@@ -8,7 +8,7 @@ import { Feather } from '@expo/vector-icons';
 import {
   StyleSheet, View, ScrollView, TouchableOpacity, Pressable, Dimensions,
   Platform, Modal, Animated, Easing, Keyboard,
-  StatusBar, TouchableWithoutFeedback, LayoutAnimation, UIManager, BackHandler, Switch
+  StatusBar, LayoutAnimation, UIManager, BackHandler, Switch
 } from 'react-native';
 import { NativeTextInput, Text, TextInput, uiFont } from '../../lib/typography';
 import { GestureHandlerRootView, ScrollView as GHScrollView, Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -39,6 +39,10 @@ import { SovereignUnlockButton } from '../../components/SovereignUnlockButton';
 import { SovereignCeremony } from '../../components/SovereignCeremony';
 import { useTappedItem } from '../../lib/tappedItem';
 import { ChallengePreset, CHALLENGE_PRESETS } from '../../lib/challengePresets';
+import { SHEET } from '../../lib/springs';
+import { Expand, PagePart, placeOf, type ExpandHandle, type Place } from '../../components/motion/Expand';
+import { GlidePills } from '../../components/motion/GlidePills';
+import { Sheet } from '../../components/motion/Sheet';
 import { settleChallenge } from '../../lib/challengeState';
 import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
 import { DOT, IS_FA, IS_RTL, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
@@ -87,6 +91,8 @@ const ICONS: (keyof typeof Feather.glyphMap)[] = [
 // open the calendar and count days. Tapping a chip stamps the deadline
 // at end-of-day N days from now; the chip stays selected so the user
 // can see at a glance which preset they chose.
+/** The last minute of the day `days` from now. */
+const endOfDayIn = (days: number) => { const d = new Date(); d.setHours(23, 59, 0, 0); d.setDate(d.getDate() + days); return d.getTime(); };
 const DEADLINE_QUICK_PICKS: { label: string; days: number }[] = [
   { label: tr('1 week'),   days: 7 },
   { label: tr('2 weeks'),  days: 14 },
@@ -663,8 +669,11 @@ const ROSTER_LO = 0.10, ROSTER_HI = 0.80; // BOLD alpha range
 // press feedback, and the prototype's TAP-TO-LOG (+1) interaction. The top card
 // is the "hero" and gets a gentle breathing wash + a slow light sheen. Tap to
 // log progress; long-press opens the full detail view (which holds Edit).
-const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBump, onOpen }: {
-  challenge: Challenge; theme: any; calSystem: CalendarSystem; index: number; hero: boolean; onBump: () => void; onOpen: () => void;
+const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, still, onBump, onOpen }: {
+  challenge: Challenge; theme: any; calSystem: CalendarSystem; index: number; hero: boolean;
+  /** Drawn as it stands, without coming in: the face of the page that opens from it. */
+  still?: boolean;
+  onBump: () => void; onOpen: (place: Place | null) => void;
 }) => {
   const c = challenge;
   const pct = Math.min(1, c.current / c.target);
@@ -678,7 +687,8 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
   const metaCol = done ? c.color : knife ? theme.danger : hexToRgba(theme.textMain, isDark ? 0.74 : 0.82);
   const meta = `${rosterStatus(c, chain)}${done ? '' : `${DOT}${rosterDeadline(c, calSystem)}`}`;
 
-  const fill = useSharedValue(0);   // 0→pct, drives the bar + the counting %
+  const card = useRef<View>(null);
+  const fill = useSharedValue(still ? pct : 0);   // 0→pct, drives the bar + the counting %
   const press = useSharedValue(0);  // finger-down scale
   const pop = useSharedValue(0);    // kick on each log
   const breathe = useSharedValue(0);
@@ -688,6 +698,7 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
+      if (still) return;
       fill.value = withDelay(index * 70 + 120, withTiming(pct, { duration: 800, easing: ReEasing.out(ReEasing.cubic) }));
       if (hero) {
         breathe.value = withRepeat(withSequence(
@@ -718,11 +729,11 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
 
   return (
     <Reanimated.View
-      entering={FadeInDown.delay(index * 70).springify().damping(15).stiffness(140)}
-      exiting={FadeOut.duration(280)} layout={LinearTransition.springify().damping(26).stiffness(110)}
+      entering={still ? undefined : FadeInDown.delay(index * 70).springify().damping(15).stiffness(140)}
+      exiting={still ? undefined : FadeOut.duration(280)} layout={LinearTransition.springify().damping(26).stiffness(110)}
       style={{ marginBottom: 10 }}
     >
-      <Pressable onPress={onBump} onLongPress={onOpen} delayLongPress={300}
+      <Pressable ref={card} onPress={onBump} onLongPress={() => placeOf(card, onOpen)} delayLongPress={300}
         onPressIn={() => { press.value = withTiming(1, { duration: 90 }); }}
         onPressOut={() => { press.value = withTiming(0, { duration: 170 }); }}
       >
@@ -761,7 +772,7 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, onBum
       </Pressable>
     </Reanimated.View>
   );
-}, (p, n) => p.challenge === n.challenge && p.theme === n.theme && p.calSystem === n.calSystem && p.index === n.index && p.hero === n.hero);
+}, (p, n) => p.challenge === n.challenge && p.theme === n.theme && p.calSystem === n.calSystem && p.index === n.index && p.hero === n.hero && p.still === n.still);
 
 const CompletionBurst = ({ color, visible }: { color: string; visible: boolean }) => {
   const anims = useRef(Array.from({ length: 12 }, () => new Animated.Value(0))).current;
@@ -1587,75 +1598,72 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
       : l));
   };
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlayBottom}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
-        <View style={[styles.bottomSheet, { backgroundColor: theme.surface, borderColor: theme.border, paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
-          <View style={[styles.modalDragHandle, { backgroundColor: theme.border }]} />
-          <Text style={[styles.modalSectionTitle, { color: theme.textMain }]}>{tr('Link Habits')}</Text>
-          <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 20, lineHeight: 19 }}>{tr('Completing a linked habit can advance this challenge. Choose whether it does, and by how much.')}</Text>
-          <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
-            {active.length === 0 ? (
-              <EmptyState compact scene="links" title={tr('No active habits yet.')} body={tr('Add a habit first, then link it here.')} theme={theme} />
-            ) : active.map(h => {
-              const link = linkFor(h.id);
-              const isLinked = !!link;
-              return (
-                <View key={h.id} style={{ borderRadius: 12, borderWidth: 1, marginBottom: 8, backgroundColor: isLinked ? h.color + '18' : theme.bg, borderColor: isLinked ? h.color : theme.border, overflow: 'hidden' }}>
-                  {/* Header — tap to link / unlink the habit. */}
-                  <TouchableOpacity onPress={() => toggleLink(h.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
-                    <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: h.color + '25', justifyContent: 'center', alignItems: 'center' }}>
-                      <Feather name={h.icon as any} size={15} color={h.color} />
-                    </View>
-                    <Text style={{ color: isLinked ? theme.textMain : theme.textSub, fontWeight: '700', flex: 1, fontSize: 14 }}>{h.title}</Text>
-                    <View style={[styles.linkCheckbox, { borderColor: isLinked ? h.color : theme.border, backgroundColor: isLinked ? h.color : 'transparent' }]}>
-                      {isLinked && <Feather name="check" size={10} color="#FFF" />}
-                    </View>
-                  </TouchableOpacity>
-                  {/* Config — only for linked habits. Auto-advance toggle, then an
-                      increment stepper when auto-advance is on. */}
-                  {isLinked && link ? (
-                    <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 10 }}>
-                      <View style={{ height: 1, backgroundColor: theme.border, opacity: 0.6 }} />
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }}>{tr('Auto-advance on completion')}</Text>
-                        <Switch value={link.autoAdvance} onValueChange={(v) => setAuto(h.id, v)} trackColor={{ true: h.color }} thumbColor="#FFF" />
-                      </View>
-                      {link.autoAdvance ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Advances by')}</Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                            <TouchableOpacity onPress={() => bumpIncrement(h.id, -1)} disabled={link.increment <= 1} style={{ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', alignItems: 'center', opacity: link.increment <= 1 ? 0.4 : 1 }}>
-                              <Feather name="minus" size={14} color={theme.textMain} />
-                            </TouchableOpacity>
-                            <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', minWidth: 28, textAlign: 'center' }}>{num(link.increment)}</Text>
-                            <TouchableOpacity onPress={() => bumpIncrement(h.id, 1)} disabled={link.increment >= LINK_INCREMENT_MAX} style={{ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', alignItems: 'center', opacity: link.increment >= LINK_INCREMENT_MAX ? 0.4 : 1 }}>
-                              <Feather name="plus" size={14} color={theme.textMain} />
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      ) : (
-                        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', opacity: 0.8, fontStyle: 'italic' }}>{tr('Linked for reference — won’t move this challenge.')}</Text>
-                      )}
-                    </View>
-                  ) : null}
+    <Sheet visible={visible} onClose={onClose} theme={theme} gripGap={20} style={{ paddingHorizontal: 24, maxHeight: '100%', paddingBottom: Math.max(insets.bottom, 20) + 16 }}>
+      <Text style={[styles.modalSectionTitle, { color: theme.textMain }]}>{tr('Link Habits')}</Text>
+      <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 20, lineHeight: 19 }}>{tr('Completing a linked habit can advance this challenge. Choose whether it does, and by how much.')}</Text>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+        {active.length === 0 ? (
+          <EmptyState compact scene="links" title={tr('No active habits yet.')} body={tr('Add a habit first, then link it here.')} theme={theme} />
+        ) : active.map(h => {
+          const link = linkFor(h.id);
+          const isLinked = !!link;
+          return (
+            <View key={h.id} style={{ borderRadius: 12, borderWidth: 1, marginBottom: 8, backgroundColor: isLinked ? h.color + '18' : theme.bg, borderColor: isLinked ? h.color : theme.border, overflow: 'hidden' }}>
+              {/* Header — tap to link / unlink the habit. */}
+              <TouchableOpacity onPress={() => toggleLink(h.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
+                <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: h.color + '25', justifyContent: 'center', alignItems: 'center' }}>
+                  <Feather name={h.icon as any} size={15} color={h.color} />
                 </View>
-              );
-            })}
-            <View style={{ height: 20 }} />
-          </ScrollView>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10 }}>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.textSub, fontWeight: '800' }}>{tr('Cancel')}</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => { if (challenge) { onSave(challenge.id, links); onClose(); } }} style={[styles.saveBtn, { backgroundColor: theme.textMain }]}><Text style={[styles.saveBtnText, { color: theme.bg }]}>{tr('Save Links')}</Text></TouchableOpacity>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+                <Text style={{ color: isLinked ? theme.textMain : theme.textSub, fontWeight: '700', flex: 1, fontSize: 14 }}>{h.title}</Text>
+                <View style={[styles.linkCheckbox, { borderColor: isLinked ? h.color : theme.border, backgroundColor: isLinked ? h.color : 'transparent' }]}>
+                  {isLinked && <Feather name="check" size={10} color="#FFF" />}
+                </View>
+              </TouchableOpacity>
+              {/* Config — only for linked habits. Auto-advance toggle, then an
+                  increment stepper when auto-advance is on. */}
+              {isLinked && link ? (
+                <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 10 }}>
+                  <View style={{ height: 1, backgroundColor: theme.border, opacity: 0.6 }} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }}>{tr('Auto-advance on completion')}</Text>
+                    <Switch value={link.autoAdvance} onValueChange={(v) => setAuto(h.id, v)} trackColor={{ true: h.color }} thumbColor="#FFF" />
+                  </View>
+                  {link.autoAdvance ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Advances by')}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                        <TouchableOpacity onPress={() => bumpIncrement(h.id, -1)} disabled={link.increment <= 1} style={{ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', alignItems: 'center', opacity: link.increment <= 1 ? 0.4 : 1 }}>
+                          <Feather name="minus" size={14} color={theme.textMain} />
+                        </TouchableOpacity>
+                        <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '900', minWidth: 28, textAlign: 'center' }}>{num(link.increment)}</Text>
+                        <TouchableOpacity onPress={() => bumpIncrement(h.id, 1)} disabled={link.increment >= LINK_INCREMENT_MAX} style={{ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', alignItems: 'center', opacity: link.increment >= LINK_INCREMENT_MAX ? 0.4 : 1 }}>
+                          <Feather name="plus" size={14} color={theme.textMain} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : (
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', opacity: 0.8, fontStyle: 'italic' }}>{tr('Linked for reference — won’t move this challenge.')}</Text>
+                  )}
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+        <View style={{ height: 20 }} />
+      </ScrollView>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10 }}>
+        <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.textSub, fontWeight: '800' }}>{tr('Cancel')}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => { if (challenge) { onSave(challenge.id, links); onClose(); } }} style={[styles.saveBtn, { backgroundColor: theme.textMain }]}><Text style={[styles.saveBtnText, { color: theme.bg }]}>{tr('Save Links')}</Text></TouchableOpacity>
+      </View>
+    </Sheet>
   );
 };
 
-const ReviewModal = ({ visible, challenge, theme, insets, calSystem, onResurrect, onBury, onClose }: { visible: boolean; challenge: Challenge | null; theme: any; insets: { bottom: number }; calSystem: CalendarSystem; onResurrect: (id: string, ts: number) => void; onBury: (id: string) => void; onClose: () => void; }) => {
+const ReviewModal = ({ visible, challenge: asked, theme, insets, calSystem, onResurrect, onBury, onClose }: { visible: boolean; challenge: Challenge | null; theme: any; insets: { bottom: number }; calSystem: CalendarSystem; onResurrect: (id: string, ts: number) => void; onBury: (id: string) => void; onClose: () => void; }) => {
   const [newTs, setNewTs] = useState<number | undefined>();
+  // The one asked about last stays on the sheet while it leaves.
+  const [challenge, setChallenge] = useState(asked);
+  if (asked && asked !== challenge) setChallenge(asked);
   // Bring-back is once per challenge, and never from the graveyard. `isPermanent`
   // hides the Resurrect button when the goal already used its one life
   // (resurrectedBefore — survives burial) OR is already buried. A buried goal
@@ -1669,47 +1677,41 @@ const ReviewModal = ({ visible, challenge, theme, insets, calSystem, onResurrect
   const titleRtl = isRtl(challenge.title);
   const isDark = theme.isDark;
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlayBottom}>
-        <TouchableWithoutFeedback onPress={onClose}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-        <View style={[styles.bottomSheet, { backgroundColor: theme.surface, borderColor: theme.border, maxHeight: '92%', paddingBottom: Math.max(insets.bottom, 20) }]}>
-          <View style={[styles.modalDragHandle, { backgroundColor: theme.border }]} />
-          <View style={{ marginBottom: 22 }}>
-            <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{isPermanent ? tr('This one didn’t make it.') : tr('The deadline passed. Your call.')}</Text>
-          </View>
-          <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
-            {/* What happened — its own quiet words, the stake you set, how far it got. */}
-            <View style={{ backgroundColor: theme.bg, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 18, marginBottom: 20 }}>
-              <Text style={{ color: theme.textSub, fontSize: 13.5, fontWeight: '500', fontStyle: 'italic', lineHeight: 20, marginBottom: 14 }}>{msg.text}</Text>
-              {challenge.punishment ? (
-                <Text style={{ color: '#F59E0B', fontSize: 12, fontWeight: '700', marginBottom: 14 }}>{tr('On the line: {punishment}', { punishment: challenge.punishment })}</Text>
-              ) : null}
-              <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
-                <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: theme.textSub, borderRadius: 2 }} />
-              </View>
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
-            </View>
-            {!isPermanent && (
-              <>
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 12 }}>{tr('BRING IT BACK — PICK A NEW DEADLINE')}</Text>
-                <CalendarPicker value={newTs} onChange={setNewTs} theme={theme} calSystem={calSystem} />
-                <TouchableOpacity disabled={!newTs} onPress={() => { if (newTs) { onResurrect(challenge.id, newTs); onClose(); } }} style={[styles.saveBtn, { backgroundColor: newTs ? L3_COLOR : theme.border, alignItems: 'center', marginTop: 14, marginBottom: 12, paddingVertical: 16 }]}>
-                  <Text style={{ color: newTs ? '#FFF' : theme.textSub, fontWeight: '800', fontSize: 15 }}>{tr('Resurrect')}</Text>
-                  <Text style={{ color: newTs ? 'rgba(255,255,255,0.65)' : theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('One more attempt.')}</Text>
-                </TouchableOpacity>
-              </>
-            )}
-            {!buried && (
-              <TouchableOpacity onPress={() => { onBury(challenge.id); onClose(); }} style={[styles.saveBtn, { backgroundColor: hexToRgba(L1_COLOR, isDark ? 0.08 : 0.06), borderWidth: 1, borderColor: hexToRgba(L1_COLOR, 0.22), alignItems: 'center', paddingVertical: 16, marginBottom: 20 }]}>
-                <Text style={{ color: L1_COLOR, fontWeight: '800', fontSize: 15 }}>{tr('Bury it')}</Text>
-                <Text style={{ color: hexToRgba(L1_COLOR, 0.5), fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('Move to the graveyard — remembered, not gone.')}</Text>
-              </TouchableOpacity>
-            )}
-          </ScrollView>
-        </View>
+    <Sheet visible={visible} onClose={onClose} theme={theme} gripGap={20} style={{ paddingHorizontal: 24, maxHeight: '92%', paddingBottom: Math.max(insets.bottom, 20) }}>
+      <View style={{ marginBottom: 22 }}>
+        <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{isPermanent ? tr('This one didn’t make it.') : tr('The deadline passed. Your call.')}</Text>
       </View>
-    </Modal>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+        {/* What happened — its own quiet words, the stake you set, how far it got. */}
+        <View style={{ backgroundColor: theme.bg, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 18, marginBottom: 20 }}>
+          <Text style={{ color: theme.textSub, fontSize: 13.5, fontWeight: '500', fontStyle: 'italic', lineHeight: 20, marginBottom: 14 }}>{msg.text}</Text>
+          {challenge.punishment ? (
+            <Text style={{ color: '#F59E0B', fontSize: 12, fontWeight: '700', marginBottom: 14 }}>{tr('On the line: {punishment}', { punishment: challenge.punishment })}</Text>
+          ) : null}
+          <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
+            <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: theme.textSub, borderRadius: 2 }} />
+          </View>
+          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
+        </View>
+        {!isPermanent && (
+          <>
+            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 12 }}>{tr('BRING IT BACK — PICK A NEW DEADLINE')}</Text>
+            <CalendarPicker value={newTs} onChange={setNewTs} theme={theme} calSystem={calSystem} />
+            <TouchableOpacity disabled={!newTs} onPress={() => { if (newTs) { onResurrect(challenge.id, newTs); onClose(); } }} style={[styles.saveBtn, { backgroundColor: newTs ? L3_COLOR : theme.border, alignItems: 'center', marginTop: 14, marginBottom: 12, paddingVertical: 16 }]}>
+              <Text style={{ color: newTs ? '#FFF' : theme.textSub, fontWeight: '800', fontSize: 15 }}>{tr('Resurrect')}</Text>
+              <Text style={{ color: newTs ? 'rgba(255,255,255,0.65)' : theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('One more attempt.')}</Text>
+            </TouchableOpacity>
+          </>
+        )}
+        {!buried && (
+          <TouchableOpacity onPress={() => { onBury(challenge.id); onClose(); }} style={[styles.saveBtn, { backgroundColor: hexToRgba(L1_COLOR, isDark ? 0.08 : 0.06), borderWidth: 1, borderColor: hexToRgba(L1_COLOR, 0.22), alignItems: 'center', paddingVertical: 16, marginBottom: 20 }]}>
+            <Text style={{ color: L1_COLOR, fontWeight: '800', fontSize: 15 }}>{tr('Bury it')}</Text>
+            <Text style={{ color: hexToRgba(L1_COLOR, 0.5), fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('Move to the graveyard — remembered, not gone.')}</Text>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
+    </Sheet>
   );
 };
 
@@ -2057,13 +2059,15 @@ const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
 // log strip, description, milestones, and dated notes (add here, edit
 // recent ones, but remove only via the add/edit sheet).
 const ChallengeDetailView = ({
-  challenge, theme, calSystem, insets, onClose, onEdit, onTrash, onProgress,
+  challenge, theme, calSystem, insets, from, onClose, onEdit, onTrash, onProgress,
   onCustomLog, onToggleMilestone, onAddNote, onEditNote, onRemoveNote,
 }: {
   challenge: Challenge | null;
   theme: any;
   calSystem: CalendarSystem;
   insets: { bottom: number };
+  from: Place | null;
+  /** Once the page is back in its card. */
   onClose: () => void;
   onEdit: () => void;
   onTrash: () => void;
@@ -2074,6 +2078,8 @@ const ChallengeDetailView = ({
   onEditNote: (noteId: string, newText: string) => void;
   onRemoveNote: (noteId: string) => void;
 }) => {
+  const page = useRef<ExpandHandle>(null);
+  const close = () => page.current?.close();
   const [newNote, setNewNote] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
@@ -2380,12 +2386,18 @@ const ChallengeDetailView = ({
   };
 
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    // Transparent, so the list is still there while the page grows out of its card.
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
       {/* GestureHandlerRootView is required INSIDE the Modal — RN
           Modals render in a separate native window on iOS, outside
           the screen-level root view, so gestures (Gesture.Tap on the
           LOG button) wouldn't fire without their own root here. */}
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: pageBg }}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <Expand
+          ref={page} from={from} ground={pageBg} onClosed={onClose}
+          face={<RosterCard still challenge={challenge} theme={theme} calSystem={calSystem} index={0} hero={false} onBump={close} onOpen={close} />}
+        >
+        <PagePart style={{ flex: 1 }}>
         <SafeAreaView style={{ flex: 1 }} edges={['top']}>
           <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
@@ -2393,7 +2405,7 @@ const ChallengeDetailView = ({
               bottom border now: the recessed page bg + floating cards
               already provide the visual separation. */}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 }}>
-            <TouchableOpacity onPress={onClose} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity onPress={close} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
               <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Challenges')}</Text>
             </TouchableOpacity>
@@ -2692,6 +2704,8 @@ const ChallengeDetailView = ({
           </GHScrollView>
           </View>
         </SafeAreaView>
+        </PagePart>
+        </Expand>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -2967,9 +2981,11 @@ export default function ChallengesScreen() {
   // inline expand pattern was removed — the detail view carries
   // everything it had plus the 30-day strip, description, and notes.
   const [detailChallengeId, setDetailChallengeId] = useState<string | null>(null);
+  // The card the page opened from, and goes back into; none when it opened from a reminder.
+  const [openedFrom, setOpenedFrom] = useState<Place | null>(null);
   // A tapped deadline notice opens the challenge it is about.
   useTappedItem('/challenges', (id) => {
-    if (useAppStore.getState().challenges.some(c => c.id === id)) setDetailChallengeId(id);
+    if (useAppStore.getState().challenges.some(c => c.id === id)) { setOpenedFrom(null); setDetailChallengeId(id); }
   });
   const [editingChallenge, setEditingChallenge] = useState<Challenge | null>(null);
   // Habit-link target (was previously bound to selectedChallenge).
@@ -3628,17 +3644,17 @@ export default function ChallengesScreen() {
                     // hold) — read here so it doesn't recompute on every render.
                     const sorted = roster;
                     const reviewable = rosterReviewable;
-                    const openCb = (c: Challenge) => () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDetailChallengeId(c.id); };
+                    const openFrom = (c: Challenge) => (place: Place | null) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpenedFrom(place); setDetailChallengeId(c.id); };
                     const editCb = (c: Challenge) => () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); openAddEditSheet(c); };
                     return (
                       <>
                         {sorted.map((c, i) => (
-                          <RosterCard key={`${c.id}-${rosterAnimKey}`} challenge={c} theme={theme} calSystem={calSystem} index={i} hero={i === 0} onBump={() => updateProgress(c.id, 1)} onOpen={openCb(c)} />
+                          <RosterCard key={`${c.id}-${rosterAnimKey}`} challenge={c} theme={theme} calSystem={calSystem} index={i} hero={i === 0} onBump={() => updateProgress(c.id, 1)} onOpen={openFrom(c)} />
                         ))}
                         {reviewable.length > 0 ? (
                           <View style={{ marginTop: sorted.length > 0 ? 24 : 0 }}>
                             {reviewable.map(c => (
-                              <ActivityRingCard key={c.id} challenge={c} theme={theme} calSystem={calSystem} onPress={openCb(c)} onLongPress={editCb(c)} onReview={() => setReviewChallenge(c)} />
+                              <ActivityRingCard key={c.id} challenge={c} theme={theme} calSystem={calSystem} onPress={() => openFrom(c)(null)} onLongPress={editCb(c)} onReview={() => setReviewChallenge(c)} />
                             ))}
                           </View>
                         ) : null}
@@ -3827,38 +3843,17 @@ export default function ChallengesScreen() {
               <GHScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 8, paddingVertical: 2, marginBottom: 16 }}
+                contentContainerStyle={{ paddingVertical: 2, marginBottom: 16 }}
               >
-                {DEADLINE_QUICK_PICKS.map(({ label, days }) => {
-                  // Compare the chip's implied date with the current deadline (within
-                  // the same day) so a quick-pick stays visually selected even after
-                  // the user tweaks the time on top of it.
-                  const chipTs = (() => { const d = new Date(); d.setHours(23, 59, 0, 0); d.setDate(d.getDate() + days); return d.getTime(); })();
-                  const isActive = !!deadlineTs && Math.abs(deadlineTs - chipTs) < 86400000 / 2;
-                  return (
-                    <TouchableOpacity
-                      key={label}
-                      onPress={() => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        const d = new Date();
-                        d.setHours(23, 59, 0, 0);
-                        d.setDate(d.getDate() + days);
-                        setDeadlineTs(d.getTime());
-                      }}
-                      style={{
-                        paddingHorizontal: 14, paddingVertical: 9,
-                        borderRadius: 999,
-                        borderWidth: 1,
-                        borderColor: isActive ? theme.textMain : theme.border,
-                        backgroundColor: isActive ? theme.textMain : 'transparent',
-                      }}
-                    >
-                      <Text style={{ color: isActive ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '700' }}>
-                        {label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+                <GlidePills
+                  ids={DEADLINE_QUICK_PICKS.map(({ days }) => String(days))}
+                  // Compared by day, so a quick-pick stays selected even after the user tweaks the time on top of it.
+                  value={DEADLINE_QUICK_PICKS.map(({ days }) => String(days)).find(days => !!deadlineTs && Math.abs(deadlineTs - endOfDayIn(Number(days))) < 86400000 / 2)}
+                  onPress={days => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDeadlineTs(endOfDayIn(Number(days))); }}
+                  style={{ gap: 8 }} chip={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1 }} off={{ borderColor: theme.border }} on={theme.textMain}
+                >
+                  {(id, on) => <Text style={{ color: on ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '700' }}>{DEADLINE_QUICK_PICKS.find(({ days }) => String(days) === id)?.label}</Text>}
+                </GlidePills>
               </GHScrollView>
 
               {/* Calendar — collapsed by default. Tapping "Pick exact
@@ -4086,7 +4081,7 @@ export default function ChallengesScreen() {
               surface (GraveyardScreen) because it's a place you visit,
               not a transient drawer. Trash stays here because its
               actions (restore / delete forever) are transactional. */}
-          <BottomSheetModal ref={storageSheetRef} onChange={index => setStorageOpen(index >= 0)} snapPoints={['85%']} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
+          <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} onChange={index => setStorageOpen(index >= 0)} snapPoints={['85%']} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
                 <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Trash.')}</Text>
@@ -4158,6 +4153,7 @@ export default function ChallengesScreen() {
                 theme={theme}
                 calSystem={calSystem}
                 insets={insets}
+                from={openedFrom}
                 onClose={detailOnClose}
                 onEdit={detailOnEdit}
                 onTrash={() => requestTrash(dc)}
@@ -4287,9 +4283,6 @@ export default function ChallengesScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   experimentalWrapper: { flex: 1 },
-  overlayBottom: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  bottomSheet: { borderTopLeftRadius: 32, borderTopRightRadius: 32, borderWidth: 1, borderBottomWidth: 0, paddingHorizontal: 24, paddingTop: 20, width: '100%' },
-  modalDragHandle: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: 20 },
   modalSectionTitle: { fontSize: 22, fontWeight: '900', marginBottom: 8 },
   inputLabel: { fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
   inputTitle: { fontSize: 24, fontWeight: '900', marginBottom: 15 },

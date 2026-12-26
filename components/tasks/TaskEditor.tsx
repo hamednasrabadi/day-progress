@@ -3,25 +3,27 @@
  * Mount it with a new `key` for every opening.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { LayoutAnimation, Modal, Pressable, Switch, TouchableOpacity, View } from 'react-native';
+import { LayoutAnimation, Pressable, Switch, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView, KeyboardProvider } from 'react-native-keyboard-controller';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readTime } from '../../lib/clockTime';
 import { num, toLatinDigits, tr } from '../../lib/i18n';
 import { WEEKDAYS_SHORT, gregorianDate, withWeekday } from '../../lib/i18n/dates';
 import { DEFAULT_COLOR, PALETTE } from '../../lib/palette';
 import { JS_DAY_SHORT, calculateNextOccurrence } from '../../lib/recurrence';
 import { arriveRows } from '../../lib/rowMotion';
+import { LEAVE } from '../../lib/springs';
 import { addTask, saveTask } from '../../lib/taskActions';
 import { Text, TextInput } from '../../lib/typography';
 import { FEATURE_IDS, useIsNew, useIsUnlocked } from '../../lib/unlocks';
 import { useAppStore, type CalendarSystem, type Priority, type Project, type RecurType, type SubTask, type Task } from '../../store/useAppStore';
 import { CalendarPicker } from '../CalendarPicker';
 import { ColorPicker } from '../ColorPicker';
+import { Sheet } from '../motion/Sheet';
 import { TimeInput } from '../TimeInput';
 import { FolderIcon } from './FolderMark';
 import { formatDisplayDate, persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
@@ -29,7 +31,7 @@ import { formatDisplayDate, persianSafeInputStyle, rtlInputStyle, type Theme } f
 const REPEAT_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'custom'] as RecurType[];
 
 /** A new task rises into the list once this window is out of the way. */
-const SLIDE_DOWN = 260;
+const SLIDE_DOWN = LEAVE + 20;
 
 export function TaskEditor({ visible, task, projectId: startIn, sectionId, projects, theme, calSystem, onClose, onAdded }: {
   visible: boolean;
@@ -125,21 +127,23 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
   const lineLabel = { flexShrink: 1, color: theme.textMain, fontWeight: '700' as const, fontSize: 14 };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => onClose()}>
+    <Sheet
+      visible={visible} onClose={() => onClose()} theme={theme} tall
+      header={
+        // ── TOP BAR: Cancel | Commit ──
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+          <Pressable hitSlop={15} onPress={() => onClose()}>
+            <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Cancel')}</Text>
+          </Pressable>
+          <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{task ? tr('EDIT TASK') : tr('NEW TASK')}</Text>
+          <Pressable onPress={save} style={{ backgroundColor: theme.textMain, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100 }}>
+            <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{tr('Commit')}</Text>
+          </Pressable>
+        </View>
+      }
+    >
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: theme.surface }}>
-        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-          {/* ── TOP BAR: Cancel | Commit ── */}
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: theme.bg }}>
-            <Pressable hitSlop={15} onPress={() => onClose()}>
-              <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Cancel')}</Text>
-            </Pressable>
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{task ? tr('EDIT TASK') : tr('NEW TASK')}</Text>
-            <Pressable onPress={save} style={{ backgroundColor: theme.textMain, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100 }}>
-              <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{tr('Commit')}</Text>
-            </Pressable>
-          </View>
-          <KeyboardAwareScrollView bottomOffset={24} style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 18, paddingBottom: insets.bottom + 40, paddingHorizontal: 20 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView bottomOffset={24} style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 18, paddingBottom: insets.bottom + 40, paddingHorizontal: 20 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
         {/* ── HEAVY TIER — title + notes (content being written) ── */}
         <View style={{ backgroundColor: theme.bg, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12, borderWidth: 1, borderColor: theme.border }}>
           <TextInput style={[{ fontSize: 18, fontWeight: '800', color: theme.textMain, padding: 0 }, persianSafeInputStyle, rtlInputStyle(txt)]} placeholder={tr('Task name...')} placeholderTextColor={theme.textSub} value={txt} onChangeText={t => { setTxt(t); if (err) setErr(''); }} />
@@ -409,10 +413,8 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
           </Animated.View>
         ) : null}
 
-          </KeyboardAwareScrollView>
-        </SafeAreaView>
-      </View>
+        </KeyboardAwareScrollView>
       </KeyboardProvider>
-    </Modal>
+    </Sheet>
   );
 }

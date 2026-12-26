@@ -18,9 +18,8 @@
  */
 
 import React, { useState } from 'react';
-import { Modal, ScrollView, TouchableOpacity, View } from 'react-native';
+import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { Text } from '../lib/typography';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
@@ -28,6 +27,8 @@ import type { Theme } from '../lib/timelineTheme';
 import { flushStore, useAppStore } from '../store/useAppStore';
 import { useDaysSinceInstall, DEPTH_MAP_ORDER } from '../lib/unlocks';
 import { DepthMap } from './DepthMap';
+import { GlidePills } from './motion/GlidePills';
+import { Sheet } from './motion/Sheet';
 import { TimeInput } from './TimeInput';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
 import { videosLeftOutText } from '../lib/noteFiles';
@@ -37,6 +38,24 @@ import { dirIcon } from '../lib/rtl';
 import { supabase } from '../lib/supabase';
 import { useSyncStatus } from '../lib/sync';
 import { useSyncLine } from '../lib/sync/line';
+
+const THEMES = ['light', 'dark', 'blue', 'sovereign'] as const;
+const THEME_FACES: Record<(typeof THEMES)[number], { label: string; icon: keyof typeof Feather.glyphMap }> = {
+  light: { label: tr('Light'), icon: 'sun' },
+  dark: { label: tr('Dark'), icon: 'moon' },
+  blue: { label: tr('Navy'), icon: 'droplet' },
+  sovereign: { label: tr('Sovereign'), icon: 'hexagon' },
+};
+const ON_OFF = ['on', 'off'] as const;
+
+/** One choice out of a few, side by side: the look every such row here shares. */
+const segments = (theme: Theme) => ({
+  chip: { flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center' as const, borderWidth: 1 },
+  off: { backgroundColor: theme.bg, borderColor: theme.border }, on: theme.textMain,
+});
+const SegmentText = ({ on, theme, children }: { on: boolean; theme: Theme; children: string }) => (
+  <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12, textTransform: 'capitalize' }}>{children}</Text>
+);
 
 export function SettingsSheet({
   visible, onClose, theme, insetsBottom,
@@ -133,232 +152,11 @@ export function SettingsSheet({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-        <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={onClose} />
-        <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: Math.max(insetsBottom, 16) + 12, maxHeight: '92%' }}>
-          <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 20 }} />
-          <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 24 }}>{tr('Settings')}</Text>
-
-          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            {/* APPEARANCE — three themes: Light, Dark (graphite), Navy (deep
-                blue). Segmented like End of Week; active = inverted fill. */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('APPEARANCE')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
-              {([
-                { key: 'light', label: tr('Light'), icon: 'sun' },
-                { key: 'dark',  label: tr('Dark'),  icon: 'moon' },
-                { key: 'blue',  label: tr('Navy'),  icon: 'droplet' },
-                { key: 'sovereign', label: tr('Sovereign'), icon: 'hexagon' },
-              ] as const).filter(opt => opt.key !== 'sovereign' || sovereignAwakened).map(opt => {
-                const active = themeMode === opt.key;
-                return (
-                  <TouchableOpacity
-                    key={opt.key}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setThemeMode(opt.key); }}
-                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', gap: 5, borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
-                  >
-                    <Feather name={opt.icon as any} size={15} color={active ? theme.bg : theme.textSub} />
-                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* LANGUAGE — each option in its own script, so it can be found from
-                either side. Switching restarts the JS bundle, because layout
-                direction is fixed when a screen starts (see lib/i18n). */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('LANGUAGE')}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('The app restarts for a moment to switch.')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
-              {([{ key: 'en', label: 'English' }, { key: 'fa', label: 'فارسی' }] as const).map(opt => {
-                const active = LANG === opt.key;
-                return (
-                  <TouchableOpacity
-                    key={opt.key}
-                    disabled={active}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); flushStore(); setLanguage(opt.key).catch(() => {}); }}
-                    style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
-                  >
-                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* END OF WEEK — Friday/Sunday. Anchors the weekly progress bar + the
-                reflection ritual. Two options on purpose: a weekend bookend
-                (Friday for Iranian users, Sunday everywhere else). */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('END OF WEEK')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
-              {(['friday', 'sunday'] as const).map(d => (
-                <TouchableOpacity
-                  key={d}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEndOfWeekDay(d); }}
-                  style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: endOfWeekDay === d ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: endOfWeekDay === d ? theme.textMain : theme.border }}
-                >
-                  <Text style={{ color: endOfWeekDay === d ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12, textTransform: 'capitalize' }}>{tr(d)}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* EVENING REMINDER — the optional "before the sun sets" nudge for a
-                habit whose run is still open. Off for anyone who'd rather not be
-                chased by a streak. */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('EVENING REMINDER')}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('A gentle nudge before the day ends if a habit run is still open.')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: streakRemindersEnabled ? 10 : 22 }}>
-              {([{ on: true, label: tr('On') }, { on: false, label: tr('Off') }] as const).map(opt => {
-                const active = streakRemindersEnabled === opt.on;
-                return (
-                  <TouchableOpacity
-                    key={opt.label}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStreakRemindersEnabled(opt.on); }}
-                    style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
-                  >
-                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            {streakRemindersEnabled ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
-                <TimeInput required value={eveningReminderTime} onChange={setEveningReminderTime} theme={theme} fill={theme.bg} label={tr('Alert time')} />
-              </View>
-            ) : null}
-
-            {/* SOUNDS — in-app effect blips (taps, completions, milestones).
-                Always respects the phone's silent switch; this is the app-wide
-                mute. Toggling On plays a sample so the choice is audible. */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('SOUNDS')}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('Soft taps and chimes as you check things off. Respects your silent switch.')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
-              {([{ on: true, label: tr('On') }, { on: false, label: tr('Off') }] as const).map(opt => {
-                const active = soundEnabled === opt.on;
-                return (
-                  <TouchableOpacity
-                    key={opt.label}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSoundEnabled(opt.on); if (opt.on) playSfx('check'); }}
-                    style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
-                  >
-                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* AUTO-SAVE — what leaving the note editor does. */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('AUTO-SAVE NOTES')}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('Leaving a note saves it. When off, the app asks first. The diary is always saved.')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
-              {([{ on: true, label: tr('On') }, { on: false, label: tr('Off') }] as const).map(opt => {
-                const active = noteAutoSave === opt.on;
-                return (
-                  <TouchableOpacity
-                    key={opt.label}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNoteAutoSave(opt.on); }}
-                    style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
-                  >
-                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* AUTO-SWEEP — finished Inbox tasks, once a day. */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('NIGHTLY SWEEP')}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('When a new day starts, finished Inbox tasks move to the archive. Projects keep theirs.')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
-              {([{ on: true, label: tr('On') }, { on: false, label: tr('Off') }] as const).map(opt => {
-                const active = autoSweep === opt.on;
-                return (
-                  <TouchableOpacity
-                    key={opt.label}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAutoSweep(opt.on); }}
-                    style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
-                  >
-                    <Text style={{ color: active ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12 }}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* ACCOUNT — a screen of its own (app/account.tsx): a form does not fit in this sheet. */}
-            {supabase ? (
-              <>
-                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('ACCOUNT')}</Text>
-                <TouchableOpacity
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onClose(); router.push('/account'); }}
-                  accessibilityRole="button"
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.bg, borderRadius: 14, padding: 16, marginBottom: 24 }}
-                >
-                  <Feather name="user" size={16} color={theme.textMain} />
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{user ? user.email : tr('Sign in or create an account')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{user ? syncLine : tr('Keeps your data in your account and brings it to a new phone.')}</Text>
-                  </View>
-                  <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-                </TouchableOpacity>
-              </>
-            ) : null}
-
-            {/* BACKUP — one-tap full export / import (the per-tab picker is gone). */}
-            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('BACKUP')}</Text>
-            <View style={{ backgroundColor: theme.bg, borderRadius: 14, marginBottom: backupNote ? 8 : 24 }}>
-              <TouchableOpacity
-                onPress={handleExport}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: theme.border }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                  <Feather name="download" size={16} color={theme.textMain} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('Export everything')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Save a .zip backup of all your data — including photos, voice memos and videos.')}</Text>
-                  </View>
-                  <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleImport}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                  <Feather name="upload" size={16} color={theme.textMain} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('Import from file')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Restore everything from a backup file (.zip, or an older .json).')}</Text>
-                  </View>
-                  <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-                </View>
-              </TouchableOpacity>
-            </View>
-            {backupNote && (
-              <Text style={{ color: backupNote.kind === 'ok' ? theme.success : theme.danger, fontSize: 12, fontWeight: '700', marginBottom: 22, paddingHorizontal: 4 }}>
-                {backupNote.text}
-              </Text>
-            )}
-
-            {/* The depth map. Appears silently at day 30 — but only while there's
-                still something locked to discover (hidden for fully-unlocked apps). */}
-            {daysSinceInstall >= 30 && anyLocked ? (
-              <TouchableOpacity
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDepthMapOpen(true); }}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: theme.bg, borderRadius: 14, padding: 16, marginTop: 4, marginBottom: 8 }}
-              >
-                <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('The app grows with you.')}</Text>
-                <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-              </TouchableOpacity>
-            ) : null}
-          </ScrollView>
-
-          <TouchableOpacity onPress={onClose} style={{ backgroundColor: theme.textMain, borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 8 }}>
-            <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 15 }}>{tr('Done')}</Text>
-          </TouchableOpacity>
-        </View>
-
+    <Sheet
+      visible={visible} onClose={onClose} theme={theme} dim={0.65} avoidKeyboard gripGap={20}
+      style={{ paddingHorizontal: 24, paddingBottom: Math.max(insetsBottom, 16) + 12, maxHeight: '92%' }}
+      header={<Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 24 }}>{tr('Settings')}</Text>}
+      over={<>
         {/* Depth map — full-screen, opened from the day-30 row. */}
         <DepthMap visible={depthMapOpen} onClose={() => setDepthMapOpen(false)} theme={theme} isDarkMode={theme.isDark} />
 
@@ -406,7 +204,150 @@ export function SettingsSheet({
             </View>
           </View>
         )}
-      </KeyboardAvoidingView>
-    </Modal>
+      </>}
+    >
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {/* APPEARANCE — three themes: Light, Dark (graphite), Navy (deep
+            blue). Segmented like End of Week; active = inverted fill. */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('APPEARANCE')}</Text>
+        <GlidePills
+          ids={THEMES.filter(id => id !== 'sovereign' || sovereignAwakened)} value={themeMode} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setThemeMode(id); }}
+          {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}
+        >
+          {(id, on) => (
+            <>
+              <Feather name={THEME_FACES[id].icon} size={15} color={on ? theme.bg : theme.textSub} style={{ marginBottom: 5 }} />
+              <SegmentText on={on} theme={theme}>{THEME_FACES[id].label}</SegmentText>
+            </>
+          )}
+        </GlidePills>
+
+        {/* LANGUAGE — each option in its own script, so it can be found from
+            either side. Switching restarts the JS bundle, because layout
+            direction is fixed when a screen starts (see lib/i18n). */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('LANGUAGE')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('The app restarts for a moment to switch.')}</Text>
+        <GlidePills ids={['en', 'fa'] as const} value={LANG} onPress={id => { if (id === LANG) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); flushStore(); setLanguage(id).catch(() => {}); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
+          {(id, on) => <SegmentText on={on} theme={theme}>{id === 'en' ? 'English' : 'فارسی'}</SegmentText>}
+        </GlidePills>
+
+        {/* END OF WEEK — Friday/Sunday. Anchors the weekly progress bar + the
+            reflection ritual. Two options on purpose: a weekend bookend
+            (Friday for Iranian users, Sunday everywhere else). */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('END OF WEEK')}</Text>
+        <GlidePills ids={['friday', 'sunday'] as const} value={endOfWeekDay} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEndOfWeekDay(id); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
+          {(id, on) => <SegmentText on={on} theme={theme}>{tr(id)}</SegmentText>}
+        </GlidePills>
+
+        {/* EVENING REMINDER — the optional "before the sun sets" nudge for a
+            habit whose run is still open. Off for anyone who'd rather not be
+            chased by a streak. */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('EVENING REMINDER')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('A gentle nudge before the day ends if a habit run is still open.')}</Text>
+        <GlidePills ids={ON_OFF} value={streakRemindersEnabled ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStreakRemindersEnabled(id === 'on'); }} {...segments(theme)} style={{ gap: 8, marginBottom: streakRemindersEnabled ? 10 : 22 }}>
+          {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
+        </GlidePills>
+        {streakRemindersEnabled ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
+            <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
+            <TimeInput required value={eveningReminderTime} onChange={setEveningReminderTime} theme={theme} fill={theme.bg} label={tr('Alert time')} />
+          </View>
+        ) : null}
+
+        {/* SOUNDS — in-app effect blips (taps, completions, milestones).
+            Always respects the phone's silent switch; this is the app-wide
+            mute. Toggling On plays a sample so the choice is audible. */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('SOUNDS')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('Soft taps and chimes as you check things off. Respects your silent switch.')}</Text>
+        <GlidePills ids={ON_OFF} value={soundEnabled ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSoundEnabled(id === 'on'); if (id === 'on') playSfx('check'); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
+          {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
+        </GlidePills>
+
+        {/* AUTO-SAVE — what leaving the note editor does. */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('AUTO-SAVE NOTES')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('Leaving a note saves it. When off, the app asks first. The diary is always saved.')}</Text>
+        <GlidePills ids={ON_OFF} value={noteAutoSave ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNoteAutoSave(id === 'on'); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
+          {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
+        </GlidePills>
+
+        {/* AUTO-SWEEP — finished Inbox tasks, once a day. */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('NIGHTLY SWEEP')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('When a new day starts, finished Inbox tasks move to the archive. Projects keep theirs.')}</Text>
+        <GlidePills ids={ON_OFF} value={autoSweep ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAutoSweep(id === 'on'); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
+          {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
+        </GlidePills>
+
+        {/* ACCOUNT — a screen of its own (app/account.tsx): a form does not fit in this sheet. */}
+        {supabase ? (
+          <>
+            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('ACCOUNT')}</Text>
+            <TouchableOpacity
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onClose(); router.push('/account'); }}
+              accessibilityRole="button"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.bg, borderRadius: 14, padding: 16, marginBottom: 24 }}
+            >
+              <Feather name="user" size={16} color={theme.textMain} />
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{user ? user.email : tr('Sign in or create an account')}</Text>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{user ? syncLine : tr('Keeps your data in your account and brings it to a new phone.')}</Text>
+              </View>
+              <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
+            </TouchableOpacity>
+          </>
+        ) : null}
+
+        {/* BACKUP — one-tap full export / import (the per-tab picker is gone). */}
+        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('BACKUP')}</Text>
+        <View style={{ backgroundColor: theme.bg, borderRadius: 14, marginBottom: backupNote ? 8 : 24 }}>
+          <TouchableOpacity
+            onPress={handleExport}
+            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: theme.border }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+              <Feather name="download" size={16} color={theme.textMain} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('Export everything')}</Text>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Save a .zip backup of all your data — including photos, voice memos and videos.')}</Text>
+              </View>
+              <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleImport}
+            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+              <Feather name="upload" size={16} color={theme.textMain} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('Import from file')}</Text>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Restore everything from a backup file (.zip, or an older .json).')}</Text>
+              </View>
+              <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
+            </View>
+          </TouchableOpacity>
+        </View>
+        {backupNote && (
+          <Text style={{ color: backupNote.kind === 'ok' ? theme.success : theme.danger, fontSize: 12, fontWeight: '700', marginBottom: 22, paddingHorizontal: 4 }}>
+            {backupNote.text}
+          </Text>
+        )}
+
+        {/* The depth map. Appears silently at day 30 — but only while there's
+            still something locked to discover (hidden for fully-unlocked apps). */}
+        {daysSinceInstall >= 30 && anyLocked ? (
+          <TouchableOpacity
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDepthMapOpen(true); }}
+            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: theme.bg, borderRadius: 14, padding: 16, marginTop: 4, marginBottom: 8 }}
+          >
+            <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('The app grows with you.')}</Text>
+            <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
+          </TouchableOpacity>
+        ) : null}
+      </ScrollView>
+
+      <TouchableOpacity onPress={onClose} style={{ backgroundColor: theme.textMain, borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 8 }}>
+        <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 15 }}>{tr('Done')}</Text>
+      </TouchableOpacity>
+    </Sheet>
   );
 }

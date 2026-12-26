@@ -1,5 +1,5 @@
 /** Linking habits that go one after another: tap them in order. Mount it only while it is open. */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -10,11 +10,13 @@ import { rtlTextStyle } from '../../lib/rtl';
 import type { Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Habit } from '../../store/useAppStore';
+import type { SheetHandle } from '../motion/Sheet';
 import { SheetModal } from '../tasks/shared';
 
 /** `habit` starts a new chain, or opens the one it is in. */
 export function HabitChainSheet({ habit, theme, onClose }: { habit?: Habit; theme: Theme; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const sheet = useRef<SheetHandle>(null);
   const habits = useAppStore(s => s.habits);
   const linkHabits = useAppStore(s => s.linkHabits);
   const members = useMemo(() => (habit?.chainId ? chainMembers(habits, habit.chainId).map(h => h.id) : []), [habits, habit?.chainId]);
@@ -34,11 +36,11 @@ export function HabitChainSheet({ habit, theme, onClose }: { habit?: Habit; them
   const save = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     linkHabits(picked, habit?.chainId);
-    onClose();
+    sheet.current?.close();
   };
 
   return (
-    <SheetModal visible onClose={onClose} theme={theme} maxHeight="85%" bottom={insets.bottom}>
+    <SheetModal ref={sheet} visible onClose={onClose} theme={theme} maxHeight="85%" bottom={insets.bottom}>
       <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
         <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Chain')}</Text>
         <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19, marginTop: 4 }}>{tr('Tap habits in the order you do them. When one is done, the next one lights up.')}</Text>

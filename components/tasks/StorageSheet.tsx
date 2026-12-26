@@ -11,6 +11,7 @@ import { deleteArchivedDone, deleteTask, emptyTrash, removeProject, restoreTask 
 import { Text } from '../../lib/typography';
 import { useAppStore, type Project, type Task } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
+import { GlidePills } from '../motion/GlidePills';
 import { FolderIcon } from './FolderMark';
 import { ConfirmModal, hexToRgba, rtlTextStyle, type ConfirmRequest, type Theme } from './shared';
 import { useSheet } from './useSheet';
@@ -58,12 +59,13 @@ export function StorageSheet({ ref: handle, theme }: { ref: React.Ref<StorageHan
         </View>
       </View>
       <View style={{ paddingHorizontal: 24, marginBottom: 20 }}>
-        <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-          {(['trash', 'archived', 'projects'] as const).map(t => (
-            <TouchableOpacity key={t} onPress={() => setStorageTab(t)} style={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, backgroundColor: storageTab === t ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border }}>
-              <Text style={{ color: storageTab === t ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13, textTransform: 'capitalize' }}>{tr(t)}</Text>
-            </TouchableOpacity>
-          ))}
+        <GHScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <GlidePills
+            ids={['trash', 'archived', 'projects'] as const} value={storageTab} onPress={setStorageTab} style={{ gap: 10 }}
+            chip={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1 }} off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
+          >
+            {(t, on) => <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13, textTransform: 'capitalize' }}>{tr(t)}</Text>}
+          </GlidePills>
         </GHScrollView>
       </View>
       <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>

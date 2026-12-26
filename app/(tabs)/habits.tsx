@@ -6,7 +6,7 @@ import { IntentPanel } from '../../components/IntentPanel';
 import { DayRatingCheckIn } from '../../components/DayRatingCheckIn';
 import { getTheme, hexToRgba, strengthColor } from '../../lib/timelineTheme';
 import { DateStrip, type DateStripHandle } from '../../components/habits/DateStrip';
-import { HabitCard } from '../../components/habits/HabitCard';
+import { CARD_SPOTS, HabitCard } from '../../components/habits/HabitCard';
 import { JumpToDay } from '../../components/habits/JumpToDay';
 import { StrengthHistory } from '../../components/habits/StrengthHistory';
 import { PactCard } from '../../components/habits/PactCard';
@@ -27,6 +27,10 @@ import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib
 import { dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
 import { WhisperToast } from '../../components/WhisperToast';
+import { Expand, PagePart, Travels, type ExpandHandle, type Place } from '../../components/motion/Expand';
+import { GlidePills } from '../../components/motion/GlidePills';
+import { Sheet, useTallSheetTop } from '../../components/motion/Sheet';
+import { LEAVE, SHEET } from '../../lib/springs';
 import { DayRing } from '../../components/habits/DayRing';
 import { whisper, whisperOnce } from '../../lib/whisper';
 import { useTappedItem } from '../../lib/tappedItem';
@@ -34,7 +38,7 @@ import notifee from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import { GestureHandlerRootView, ScrollView as GHScrollView } from 'react-native-gesture-handler';
-import Animated, { FadeInDown, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
 
 import { useFocusEffect } from 'expo-router';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -51,10 +55,11 @@ import { useAppStore, Habit, HabitStatus, TimeBlock } from '../../store/useAppSt
 import { MAX_EXTRA, calculateGlobalStrength, calculateStreak, calculateStrength, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
-import { IS_FA, LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
+import { IS_FA, IS_RTL, LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_SHORT, dayLabel, dayMonth } from '../../lib/i18n/dates';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
+const nothing = () => {};
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch(e){}
@@ -258,6 +263,10 @@ export default function HabitsScreen() {
     }
   }, []);
   const [detailHabit, setDetailHabit] = useState<Habit | null>(null);
+  // The card the page opened from, and goes back into.
+  const [openedFrom, setOpenedFrom] = useState<{ place: Place; face: object } | null>(null);
+  const detailPage = useRef<ExpandHandle>(null);
+  const forgetDetail = useCallback(() => setDetailHabit(null), []);
   // Global settings sheet (rehomed from the Timeline — the surface that
   // survives the cut; holds end-of-week, weekly reflection, and backup).
   const [showSettings, setShowSettings] = useState(false);
@@ -279,6 +288,8 @@ export default function HabitsScreen() {
   // a tab switch. useFocusEffect's cleanup runs on blur.
   useFocusEffect(useCallback(() => () => storageSheetRef.current?.dismiss(), []));
   const snapPoints = useMemo(() => ['100%'], []);
+  // The keyboard is measured against the window, the form against its sheet.
+  const editorTop = useTallSheetTop();
   const [storageIndex, setStorageIndex] = useState(-1);
 
   // Safe Android Back Handler
@@ -287,7 +298,7 @@ export default function HabitsScreen() {
       if (showSettings) { setShowSettings(false); return true; }
       if (habitModalVisible) { setHabitModalVisible(false); return true; }
       if (storageIndex >= 0) { storageSheetRef.current?.dismiss(); return true; }
-      if (detailHabit) { setDetailHabit(null); return true; }
+      if (detailHabit) { detailPage.current?.close(); return true; }
       return false;
     };
     const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
@@ -674,9 +685,10 @@ export default function HabitsScreen() {
     if (action === 'done') tickHabit(id, dateStr); else toggleHabitAction(id, action as any, dateStr);
   }, [tickHabit, toggleHabitAction]);
 
-  const handleOpenDetail = useCallback((habit: Habit) => {
+  const handleOpenDetail = useCallback((habit: Habit, place: Place | null, face: object) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const fresh = useAppStore.getState().habits.find(h => h.id === habit.id);
+    setOpenedFrom(place && { place, face });
     setDetailHabit(fresh || habit);
   }, []);
 
@@ -1224,22 +1236,28 @@ export default function HabitsScreen() {
           </Modal>
 
           {/* ── GORHOM STORAGE SHEET ── */}
-          <BottomSheetModal ref={storageSheetRef} snapPoints={snapPoints} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setStorageIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
+          <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} snapPoints={snapPoints} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setStorageIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Storage.')}</Text>
               <TouchableOpacity onPress={closeStorage} hitSlop={15}><Feather name="x" size={24} color={theme.textMain} /></TouchableOpacity>
             </View>
             {/* Segmented tabs — Trophies (retired, merged in here) / Active / Paused. */}
-            <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 24, marginBottom: 18 }}>
-              {([['trophies', tr('Trophies'), retiredHabits.length], ['active', tr('Active'), storageActive.length], ['paused', tr('Paused'), storageArchived.length]] as const).map(([key, label, count]) => {
-                const on = storageTab === key;
-                return (
-                  <TouchableOpacity key={key} onPress={() => { setStorageTab(key); setBringBackId(null); }} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, alignItems: 'center', backgroundColor: on ? theme.textMain : theme.surface, borderWidth: 1, borderColor: on ? theme.textMain : theme.border }}>
-                    <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13 }}>{label}</Text>
-                    <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.7, marginTop: 1 }}>{num(count)}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+            <View style={{ paddingHorizontal: 24, marginBottom: 18 }}>
+              <GlidePills
+                ids={['trophies', 'active', 'paused'] as const} value={storageTab} onPress={key => { setStorageTab(key); setBringBackId(null); }}
+                style={{ gap: 6 }} chip={{ flex: 1, paddingVertical: 9, borderRadius: 12, alignItems: 'center', borderWidth: 1 }}
+                off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
+              >
+                {(key, on) => {
+                  const [label, count] = { trophies: [tr('Trophies'), retiredHabits.length], active: [tr('Active'), storageActive.length], paused: [tr('Paused'), storageArchived.length] }[key] as [string, number];
+                  return (
+                    <>
+                      <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13 }}>{label}</Text>
+                      <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.7, marginTop: 1 }}>{num(count)}</Text>
+                    </>
+                  );
+                }}
+              </GlidePills>
             </View>
             <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
               {/* TROPHIES — retired habits as medallions; long-press one to Bring back. */}
@@ -1310,49 +1328,42 @@ export default function HabitsScreen() {
             </BottomSheetScrollView>
           </BottomSheetModal>
 
-          {/* ── EDIT HABIT — pageSheet Modal (Persian-safe, stable layout, keyboard handled by KeyboardAvoidingView) ── */}
-          <Modal
-            visible={habitModalVisible}
-            animationType="slide"
-            presentationStyle="pageSheet"
-            onRequestClose={() => {
-              setHabitModalVisible(false);
+          {/* ── EDIT HABIT ── */}
+          <Sheet
+            visible={habitModalVisible} theme={theme} tall
+            onClose={() => {
+              closeSheet();
               // Refresh detail view with latest habit data if it's open
               if (detailHabit) {
                 const h = useAppStore.getState().habits.find(hb => hb.id === detailHabit.id);
                 if (h) setDetailHabit({ ...h });
               }
             }}
-            onDismiss={() => {
-              if (detailHabit) {
-                const h = useAppStore.getState().habits.find(hb => hb.id === detailHabit.id);
-                if (h) setDetailHabit({ ...h });
-              }
-            }}
+            header={
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 6, paddingBottom: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                {/* With ready-made ones there is nothing to cancel, only Done: the space stays. */}
+                <Pressable hitSlop={15} onPress={closeSheet} disabled={!editingId && showTemplates} style={{ opacity: !editingId && showTemplates ? 0 : 1 }}>
+                  <Text style={{ color: theme.textSub, fontWeight: '600', fontSize: 14 }}>{tr('Cancel')}</Text>
+                </Pressable>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingId ? tr('EDIT HABIT') : tr('NEW HABIT')}</Text>
+                {/* Ready-made ones are saved by their own +. */}
+                <Pressable onPress={!editingId && showTemplates ? closeSheet : saveHabit} style={{ backgroundColor: theme.textMain, paddingHorizontal: 15, paddingVertical: 7, borderRadius: 100 }}>
+                  <Text style={{ color: theme.bg, fontWeight: '700', fontSize: 13 }}>{!editingId && showTemplates ? tr('Done') : tr('Commit')}</Text>
+                </Pressable>
+              </View>
+            }
           >
-            <View style={{ flex: 1, backgroundColor: theme.surface }}>
-              <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: theme.bg }}>
-                  {/* With ready-made ones there is nothing to cancel, only Done: the space stays. */}
-                  <Pressable hitSlop={15} onPress={closeSheet} disabled={!editingId && showTemplates} style={{ opacity: !editingId && showTemplates ? 0 : 1 }}>
-                    <Text style={{ color: theme.textSub, fontWeight: '600', fontSize: 14 }}>{tr('Cancel')}</Text>
-                  </Pressable>
-                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingId ? tr('EDIT HABIT') : tr('NEW HABIT')}</Text>
-                  {/* Ready-made ones are saved by their own +. */}
-                  <Pressable onPress={!editingId && showTemplates ? closeSheet : saveHabit} style={{ backgroundColor: theme.textMain, paddingHorizontal: 15, paddingVertical: 7, borderRadius: 100 }}>
-                    <Text style={{ color: theme.bg, fontWeight: '700', fontSize: 13 }}>{!editingId && showTemplates ? tr('Done') : tr('Commit')}</Text>
-                  </Pressable>
-                </View>
-            <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+            <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={editorTop} style={{ flex: 1 }}>
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: 40, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
               
               {!editingId && (
-                <View style={{ flexDirection: 'row', backgroundColor: theme.bg, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 16 }}>
-                  {[false, true].map(ready => (
-                    <Pressable key={String(ready)} onPress={() => { Haptics.selectionAsync(); Keyboard.dismiss(); setShowTemplates(ready); }} accessibilityRole="tab" accessibilityState={{ selected: showTemplates === ready }} style={{ flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 9, backgroundColor: showTemplates === ready ? theme.surface : 'transparent' }}>
-                      <Text style={{ color: showTemplates === ready ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 13 }}>{ready ? tr('Ready-made') : tr('Your own')}</Text>
-                    </Pressable>
-                  ))}
+                <View style={{ backgroundColor: theme.bg, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 16 }}>
+                  <GlidePills
+                    ids={['own', 'ready'] as const} value={showTemplates ? 'ready' : 'own'} onPress={id => { Haptics.selectionAsync(); Keyboard.dismiss(); setShowTemplates(id === 'ready'); }}
+                    chip={{ flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 9 }} off={{}} on={theme.surface}
+                  >
+                    {(id, on) => <Text style={{ color: on ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 13 }}>{id === 'ready' ? tr('Ready-made') : tr('Your own')}</Text>}
+                  </GlidePills>
                 </View>
               )}
 
@@ -1482,7 +1493,8 @@ export default function HabitsScreen() {
                   return (
                     <TouchableOpacity
                       style={[button, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                      onPress={() => { closeSheet(); if (editingHabit) setRetireTarget(editingHabit); }}
+                      // The question opens once the sheet is out of its way: iOS shows one window at a time.
+                      onPress={() => { closeSheet(); if (editingHabit) setTimeout(() => setRetireTarget(editingHabit), LEAVE + 40); }}
                     >
                       <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Retire Habit')}</Text>
                     </TouchableOpacity>
@@ -1501,9 +1513,7 @@ export default function HabitsScreen() {
               </>)}
               </ScrollView>
             </KeyboardAvoidingView>
-              </SafeAreaView>
-            </View>
-          </Modal>
+          </Sheet>
 
 
           {/* ── HABIT DETAIL VIEW — positioned overlay so BottomSheet edit can stack above it ── */}
@@ -1534,33 +1544,42 @@ export default function HabitsScreen() {
                 return dayMonth(d, GREGORIAN_MONTHS_SHORT[m - 1], y);
               };
 
+              const cardHeight = openedFrom?.place.height ?? 0;
               const detailLabel = { fontSize: 11, lineHeight: 16, fontWeight: '600' as const, color: theme.textSub };
 
               return (
-                <Animated.View entering={FadeInDown.duration(260)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.bg, zIndex: 50 }}>
+                <View style={[StyleSheet.absoluteFill, { zIndex: 50 }]}>
+                <Expand
+                  key={detailHabit.id} ref={detailPage} from={openedFrom?.place ?? null} ground={theme.bg} onClosed={forgetDetail}
+                  face={openedFrom && <HabitCard {...openedFrom.face} habit={dh} theme={theme} onAction={nothing} onOpen={nothing} onLocked={nothing} onArchive={nothing} />}
+                >
                   <SafeAreaView style={{ flex: 1 }} edges={['top']}>
                     {/* Header */}
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-                      <TouchableOpacity onPress={() => setDetailHabit(null)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <PagePart style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                      <TouchableOpacity onPress={() => detailPage.current?.close()} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Feather name={dirIcon('chevron-left')} size={20} color={theme.textMain} />
                         <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '600' }}>{tr('Habits')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => { openSheet(dh); }} style={{ backgroundColor: theme.surface, paddingHorizontal: 15, paddingVertical: 6, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
                         <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 13 }}>{tr('Edit')}</Text>
                       </TouchableOpacity>
-                    </View>
+                    </PagePart>
 
                     <GHScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 }}>
-                      {/* Title + icon */}
+                      {/* Title + icon: the two parts the card has too, so they travel from their places in it. */}
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-                        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: hexToRgba(dh.color, 0.15), justifyContent: 'center', alignItems: 'center' }}>
+                        <Travels rtl={IS_RTL} spot={{ start: CARD_SPOTS.icon.start, middle: cardHeight / 2 }} size={CARD_SPOTS.icon.size / 44} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: hexToRgba(dh.color, 0.15), justifyContent: 'center', alignItems: 'center' }}>
                           <Feather name={dh.icon} size={19} color={dh.color} />
-                        </View>
+                        </Travels>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 21, lineHeight: 29, fontWeight: '800' }}>{dh.title}</Text>
-                          <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr('{targetCount} {unit} • {timeBlock} • {dhDaysActive}d active', { targetCount: dh.targetCount, unit: dh.unit, timeBlock: tr(dh.timeBlock), dhDaysActive })}</Text>
+                          <Travels rtl={IS_RTL} spot={{ start: CARD_SPOTS.title.start, middle: CARD_SPOTS.title.top + 11 }} size={CARD_SPOTS.title.fontSize / 21}>
+                            <Text style={{ color: theme.textMain, fontSize: 21, lineHeight: 29, fontWeight: '800' }}>{dh.title}</Text>
+                          </Travels>
+                          <PagePart><Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr('{targetCount} {unit} • {timeBlock} • {dhDaysActive}d active', { targetCount: dh.targetCount, unit: dh.unit, timeBlock: tr(dh.timeBlock), dhDaysActive })}</Text></PagePart>
                         </View>
                       </View>
+
+                      <PagePart>
 
                       {/* Description — the "why", shown only when set */}
                       {dh.description ? (
@@ -1680,10 +1699,11 @@ export default function HabitsScreen() {
                           <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '400', marginTop: 2 }}>{tr('Tap within 3 days to edit. Hold to delete.')}</Text>
                         </View>
                       )}
+                      </PagePart>
                     </GHScrollView>
 
                     {/* Bottom bar — sits on the scene's bottom; tab layout already handles home indicator */}
-                    <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: theme.bg }}>
+                    <PagePart style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: theme.bg }}>
                       {/* Archive = long-pause: set it aside, comes back later. */}
                       <TouchableOpacity onPress={() => { updateHabitStatus(dh.id, 'archived'); setDetailHabit(null); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Feather name="archive" size={16} color={theme.textSub} />
@@ -1702,9 +1722,10 @@ export default function HabitsScreen() {
                           <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }}>{tr('Retire')}</Text>
                         </TouchableOpacity>
                       )}
-                    </View>
+                    </PagePart>
                   </SafeAreaView>
-                </Animated.View>
+                </Expand>
+                </View>
               );
             })()}
 

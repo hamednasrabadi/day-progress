@@ -16,6 +16,7 @@ import { PHYSICAL_LEFT } from '../../lib/rtl';
 import { playSfx } from '../../lib/sounds';
 import { hexToRgba, strengthColor, type Theme } from '../../lib/timelineTheme';
 import { DrawnTick } from '../DrawnTick';
+import { placeOf } from '../motion/Expand';
 import { CompletionSpark } from './CompletionSpark';
 
 // ─── SWIPE ACTION RENDERERS (stable — defined outside component, never recreated) ───
@@ -56,6 +57,9 @@ const MonthDots = React.memo(function MonthDots({ history, restDays, skippedDays
   );
 });
 
+/** Where the title and the icon stand in the card, for the page it opens into: 4 edge + 20 padding, then a 28 circle and 16 of room. */
+export const CARD_SPOTS = { icon: { start: 24, size: 28 }, title: { start: 68, top: 21, fontSize: 16 } };
+
 // ─── MEMOIZED HABIT CARD ───
 // `chain`: its place among the linked habits of the day, "2/3"; `isNext`: the one before it is done, so it
 // is this one's turn; `joinsNext`: the card below is the next step.
@@ -69,6 +73,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   const fill = useSharedValue(1);
   const drain = useSharedValue(0);
   const reducedMotion = useReducedMotion();
+  const cardRef = useRef<View>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sweepTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSweeping = useRef(false);
@@ -216,8 +221,10 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
 
   const handlePress = useCallback(() => {
     if (hasJustSwept.current || isSweeping.current) return;
-    onOpen(habit);
-  }, [habit, onOpen]);
+    // The page opens out of this card, with the card as it is now.
+    const face = { habit, selectedDateStr, todayCount: savedCount, currentStatus: savedStatus, currentStreak, strengthScore, chain, isNext, notesUnlocked };
+    placeOf(cardRef, (place) => onOpen(habit, place, face));
+  }, [habit, onOpen, selectedDateStr, savedCount, savedStatus, currentStreak, strengthScore, chain, isNext, notesUnlocked]);
 
   const handleToggle = useCallback(() => {
     if (lockedRef.current) { onLocked(selectedDateRef.current); return; }
@@ -267,7 +274,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
         onSwipeableOpen={(direction) => { if (direction === 'left') handleArchive(); }}
         containerStyle={{ overflow: 'visible' }} childrenContainerStyle={{ overflow: 'visible' }}
       >
-        <Animated.View style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 12, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle]}>
+        <Animated.View ref={cardRef} style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 12, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle]}>
           {currentStatus === 'pending' && <Animated.View style={[{ position: 'absolute', bottom: 0, left: 0, height: 4 }, sweepStyle]} />}
           
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 20, flex: 1 }}>

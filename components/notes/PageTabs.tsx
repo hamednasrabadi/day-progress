@@ -10,6 +10,7 @@ import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { pagesByNote } from '../../lib/notePages';
 import { stripAllMarkdown } from '../../lib/notesRichText';
+import { GlidePills } from '../motion/GlidePills';
 import type { Theme } from './shared';
 
 /** A page's title, or its first words. */
@@ -34,18 +35,13 @@ export function PageTabs({ rootId, current, theme, onOpen, onAdd, addDisabled }:
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 6, alignItems: 'center' }}>
-      {tabs.map((tab) => {
-        const here = tab.id === current.id;
-        return (
-          <TouchableOpacity
-            key={tab.id} disabled={here} onPress={() => { const note = saved.find((n) => n.id === tab.id); if (note) onOpen(note); }}
-            accessibilityRole="tab" accessibilityState={{ selected: here }}
-            style={{ maxWidth: 180, height: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 100, backgroundColor: here ? theme.textMain : 'transparent', borderWidth: 1, borderColor: here ? theme.textMain : theme.border }}
-          >
-            <Text numberOfLines={1} style={{ color: here ? theme.bg : theme.textSub, fontSize: 13, fontWeight: '800' }}>{pageLabel(here ? current : tab as Note)}</Text>
-          </TouchableOpacity>
-        );
-      })}
+      <GlidePills
+        ids={tabs.map((tab) => tab.id)} value={current.id} style={{ gap: 6 }}
+        onPress={(id) => { const note = saved.find((n) => n.id === id); if (note && id !== current.id) onOpen(note); }}
+        chip={{ maxWidth: 180, height: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 100, borderWidth: 1 }} off={{ borderColor: theme.border }} on={theme.textMain}
+      >
+        {(id, on) => <Text numberOfLines={1} style={{ color: on ? theme.bg : theme.textSub, fontSize: 13, fontWeight: '800' }}>{pageLabel(id === current.id ? current : tabs.find((tab) => tab.id === id) as Note)}</Text>}
+      </GlidePills>
       <TouchableOpacity
         onPress={onAdd} disabled={addDisabled} accessibilityRole="button" accessibilityLabel={tr('New page')} accessibilityState={{ disabled: !!addDisabled }}
         style={{ height: 36, minWidth: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 100, borderWidth: 1, borderColor: theme.border, opacity: addDisabled ? 0.35 : 1 }}

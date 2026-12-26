@@ -2,12 +2,14 @@
  * A time of day in two boxes, hours and minutes, or with `longest` a length of time.
  * It always reads left to right, in Persian too: that is how a clock is written. A full
  * first box, or the keyboard's Next, moves on to the second; deleting in an empty second
- * box goes back.
+ * box goes back. The outline of the box being typed in glides from one to the other.
  */
 import React, { useRef, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { digitsOnly, joinLength, joinTime, splitTime } from '../lib/clockTime';
 import { IS_RTL, num, tr } from '../lib/i18n';
+import { PILL } from '../lib/springs';
 import { Text, TextInput } from '../lib/typography';
 
 /** The boxes grow with the phone's text size up to here; two of them still fit beside a label. */
@@ -57,8 +59,32 @@ export function TimeInput({ value, onChange, theme, fill, label, longest, requir
     return [hh, part || m ? mm : ''];
   });
 
+  const width = 46 * scale;
+  const height = 38 * scale;
+  const places = useRef([0, 0]);
+  const x = useSharedValue(0);
+  const lit = useSharedValue(0);
+  const inBox = useRef<0 | 1 | null>(null);
+  const enter = (part: 0 | 1) => {
+    // From the other box it glides; into the field it fades in where it is needed.
+    x.value = inBox.current === null ? places.current[part] : withSpring(places.current[part], PILL);
+    inBox.current = part;
+    lit.value = withTiming(1, { duration: 120 });
+  };
+  const leave = (part: 0 | 1) => {
+    // The other box may have taken over already, or does right after this.
+    setTimeout(() => {
+      if (inBox.current !== part || (part ? minutes : hours).current?.isFocused()) return;
+      inBox.current = null;
+      lit.value = withTiming(0, { duration: 160 });
+    }, 30);
+  };
+  const outline = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ translateX: x.value }] }));
+
   const box = (part: 0 | 1) => (
     <TextInput
+      onLayout={({ nativeEvent }) => { places.current[part] = nativeEvent.layout.x; }}
+      onFocus={() => enter(part)}
       ref={part ? minutes : hours}
       accessibilityLabel={`${label}, ${part ? tr('Minutes') : tr('Hours')}`}
       value={num(typed[part])}
@@ -70,7 +96,7 @@ export function TimeInput({ value, onChange, theme, fill, label, longest, requir
         if (digits.length === 2 || Number(digits) * 10 > lastHour) minutes.current?.focus();
       }}
       onKeyPress={({ nativeEvent }) => { if (part && nativeEvent.key === 'Backspace' && !typed[1]) hours.current?.focus(); }}
-      onBlur={() => settle(part)}
+      onBlur={() => { settle(part); leave(part); }}
       onSubmitEditing={part ? undefined : () => minutes.current?.focus()}
       submitBehavior={part ? 'blurAndSubmit' : 'submit'}
       returnKeyType={part ? 'done' : 'next'}
@@ -81,7 +107,7 @@ export function TimeInput({ value, onChange, theme, fill, label, longest, requir
       maxLength={2}
       selectTextOnFocus
       maxFontSizeMultiplier={LARGEST_TEXT}
-      style={{ width: 46 * scale, height: 38 * scale, padding: 0, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: fill, color: theme.textMain, fontSize: 16, fontWeight: '600', textAlign: 'center', textAlignVertical: 'center' }}
+      style={{ width, height, padding: 0, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: fill, color: theme.textMain, fontSize: 16, fontWeight: '600', textAlign: 'center', textAlignVertical: 'center' }}
     />
   );
   return (
@@ -89,6 +115,10 @@ export function TimeInput({ value, onChange, theme, fill, label, longest, requir
       {box(0)}
       <Text maxFontSizeMultiplier={LARGEST_TEXT} style={{ color: theme.textSub, fontSize: 16, fontWeight: '600' }}>:</Text>
       {box(1)}
+      {/* Measured places count from the left in both languages, so this layer does too. */}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { direction: 'ltr' }]}>
+        <Animated.View style={[{ position: 'absolute', top: 0, width, height, borderRadius: 10, borderWidth: 1.5, borderColor: theme.textMain }, outline]} />
+      </View>
     </View>
   );
 }
