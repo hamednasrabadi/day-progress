@@ -31,7 +31,6 @@ import { Expand, PagePart, PageScroll, Travels, type ExpandHandle, type Place } 
 import { GlidePills } from '../../components/motion/GlidePills';
 import { Sheet, useTallSheetTop } from '../../components/motion/Sheet';
 import { LEAVE, SHEET } from '../../lib/springs';
-import { DayRing } from '../../components/habits/DayRing';
 import { putHabitAway } from '../../lib/undo';
 import { UndoToast } from '../../components/UndoToast';
 import { whisper, whisperOnce } from '../../lib/whisper';
@@ -606,13 +605,6 @@ export default function HabitsScreen() {
     return data;
   }, [habits, scheduledHabits, selectedDateStr, todayStr]);
 
-  // The same count as the headers above the habits: rest and skipped days are closed too.
-  const dayCount = useMemo(() => {
-    let done = 0, total = 0;
-    for (const row of flashListData) if (row.type === 'header') { done += row.completed; total += row.total; }
-    return { done, total };
-  }, [flashListData]);
-
   // Memoized storage list
   const storageActive = useMemo(() => habits.filter((h: Habit) => h.status === 'active'), [habits]);
   const storageArchived = useMemo(() => habits.filter((h: Habit) => h.status === 'archived'), [habits]);
@@ -907,10 +899,6 @@ export default function HabitsScreen() {
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
-                  {/* Today's ring; away from today the way back stands in its place. */}
-                  {selectedDateStr === todayStr && todayVisible && dayCount.total > 0 && (
-                    <Animated.View entering={FadeIn.duration(160)}><DayRing {...dayCount} theme={theme} /></Animated.View>
-                  )}
                   {(selectedDateStr !== todayStr || !todayVisible) && (
                     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
                       <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>

@@ -207,7 +207,6 @@ export const fa: Record<string, string> = {
   'Sixty days at eighty-five. The work is no longer effortful.': 'شصت روز شد. حالا دیگه راحت‌تره.',
   'Thirty days. The pattern is holding.': 'سی روز شد. داره جا می‌افته.',
   '{avg}% across the board. That is not chance.': 'میانگین عادت‌هات به {avg}٪ رسیده.',
-  '{done} of {total} habits done today': '{done} از {total} عادت امروز انجام شده',
   "One habit. That's how everything starts.": 'همین یه عادت. همه‌چیز از همین‌جا شروع می‌شه.',
   'You missed. You returned. The record continues.': 'چند روزی جا موند. اشکالی نداره.',
   'The past was rewritten. The system permits this.': 'گذشته تغییر کرد. سیستم اجازشو بهت میده.',
