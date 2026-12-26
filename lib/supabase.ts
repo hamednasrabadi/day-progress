@@ -27,8 +27,14 @@ const TIMEOUT_MS = 30000;
 const timedFetch: typeof fetch = async (input, init) => {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
-  init?.signal?.addEventListener('abort', () => stop.abort());
-  try { return await fetch(input, { ...init, signal: stop.signal }); } finally { clearTimeout(timer); }
+  const signal = init?.signal ?? (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined);
+  const abort = () => stop.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort);
+  try { return await fetch(input, { ...init, signal: stop.signal }); } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
 };
 
 // The static web export runs this file in Node, where storage throws.

@@ -63,17 +63,23 @@ export async function turnOnNotifications(): Promise<void> {
   await Linking.openSettings();
 }
 
+// What the phone was last told, so a change that moves no reminder doesn't ask it for all it holds.
+let told = '';
+const asText = (planned: Iterable<[string, Reminder]>) => [...planned].map(([id, { alarm = '' }]) => id + alarm).join();
+
 let firstRun = true;
 async function sync() {
+  told = '';
   await ensureAppChannels();
   const planned = [...plan()];
+  let isTold = true;
   let want = new Map(planned);
   if (ALARMS) {
     const work = alarmsWork();
     try {
       await setAlarms(work ? planned.filter(([, r]) => r.alarm) : []);
       if (work) want = new Map(planned.filter(([, r]) => !r.alarm));
-    } catch (e) { console.warn('Alarms could not be set; they come as notifications', e); }
+    } catch (e) { isTold = false; console.warn('Alarms could not be set; they come as notifications', e); }
   }
   // Older versions set some through expo-notifications on Android. All of those are planned here now.
   if (firstRun && ANDROID) await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
@@ -85,8 +91,9 @@ async function sync() {
   firstRun = false;
   const alarm = await alarmManager();
   for (const result of await Promise.allSettled(missing.map(([id, reminder]) => schedule(id, reminder, alarm)))) {
-    if (result.status === 'rejected') console.warn('A reminder could not be set', result.reason);
+    if (result.status === 'rejected') { isTold = false; console.warn('A reminder could not be set', result.reason); }
   }
+  if (isTold) told = asText(planned);
   if (planned.length) askForNotifications();
 }
 
@@ -119,10 +126,12 @@ const SOURCES = ['habits', 'pact', 'streakRemindersEnabled', 'eveningReminderTim
 export function watchReminders(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const flush = () => { if (timer) clearTimeout(timer); timer = null; syncReminders(); };
+  // With alarms the phone is always asked: one that is snoozed is not in the plan any more, and a tick ends it.
+  const flushChanges = () => { timer = null; if (running || (ALARMS && heldAlarms().length) || asText(plan()) !== told) syncReminders(); };
   const stopStore = useAppStore.subscribe((s, before) => {
     if (SOURCES.every(key => s[key] === before[key])) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(flush, 600);
+    timer = setTimeout(flushChanges, 600);
   });
   // Coming back moves the planned days on. Leaving: don't wait, the app may be closed next.
   const app = AppState.addEventListener('change', (state) => { if (state === 'active' || timer) flush(); });

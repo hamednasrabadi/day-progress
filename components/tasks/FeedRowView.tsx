@@ -11,7 +11,7 @@ import { EmptyState } from '../EmptyState';
 import { ReorderButton } from '../ReorderSheet';
 import { FolderDone, FolderHead, folderChip } from './FolderMark';
 import type { SeparatorRequest } from './SeparatorModal';
-import { formatDisplayDate, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
+import { formatDisplayDate, hexToRgba, rtlTextStyle, type Theme } from './shared';
 
 export type FeedActions = {
   addTask: (projectId?: string, sectionId?: string) => void;
@@ -32,8 +32,8 @@ export type FeedActions = {
   deleteProject: (id: string) => void;
 };
 
-export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, calSystem, actions }: {
-  item: Exclude<FeedRow, { type: 'task' }>; now: number; theme: Theme; calSystem: CalendarSystem; actions: FeedActions;
+export const FeedRowView = React.memo(function FeedRowView({ item, theme, calSystem, actions }: {
+  item: Exclude<FeedRow, { type: 'task' }> & { /** "3d late", for the task a closed folder shows. */ late?: string | null }; theme: Theme; calSystem: CalendarSystem; actions: FeedActions;
 }) {
   if (item.type === 'empty_art') return (
     <EmptyState
@@ -211,7 +211,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
     // straight to the urgent task: open the project AND expand the task.
     const urg = item.urgency as UrgencyLevel;
     const urgColor = urg === 'overdue' || urg === 'critical' || urg === 'high' ? theme.danger : theme.warning;
-    const urgLabel = urg === 'overdue' ? lateText(item.task, now) : urg === 'critical' ? tr('CRITICAL') : urg === 'high' ? tr('< 24H') : tr(urg).toUpperCase();
+    const urgLabel = urg === 'overdue' ? item.late : urg === 'critical' ? tr('CRITICAL') : urg === 'high' ? tr('< 24H') : tr(urg).toUpperCase();
     return (
       <TouchableOpacity
         onPress={() => {

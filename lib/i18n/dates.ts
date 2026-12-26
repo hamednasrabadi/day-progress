@@ -72,3 +72,10 @@ export function dayLabel(day: string, calendar: 'gregorian' | 'shamsi', { weekda
   const date = monthDay(parts.month, parts.day);
   return weekday ? withWeekday(WEEKDAYS_SHORT[dayToDate(day).getDay()], date) : date;
 }
+
+/** "24 Dec 2026", in the user's calendar. */
+export function fullDay(day: string, calendar: 'gregorian' | 'shamsi'): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const parts = dayParts(day, calendar);
+  return dayMonth(parts.day, parts.month, calendar === 'shamsi' ? g2j(y, m, d)[0] : y);
+}

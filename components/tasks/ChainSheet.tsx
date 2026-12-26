@@ -23,14 +23,13 @@ export function ChainSheet({ task, projects, theme, onClose }: { task: Task; pro
 
   // This chain first, then the same folder, then the rest. A repeating task is never
   // finished, so nothing could follow it.
-  const choices = useMemo(() => {
+  // Sorted once, on opening: rows must not jump while they are being tapped.
+  const [choices] = useState(() => {
     const nearness = (t: Task) => picked.includes(t.id) ? 0 : t.projectId === task.projectId ? 1 : 2;
     return tasks
       .filter(t => isLive(t) && !t.completed && t.text.trim() && (!t.recurType || t.recurType === 'none') && (!t.chainId || t.chainId === task.chainId))
       .sort((a, b) => nearness(a) - nearness(b) || picked.indexOf(a.id) - picked.indexOf(b.id));
-    // Sorted once, on opening: rows must not jump while they are being tapped.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
 
   const toggle = (id: string) => {
     Haptics.selectionAsync();

@@ -4,7 +4,7 @@
  * works offline. Starting, joining and leaving a circle need the server and wait for it.
  */
 import { create } from 'zustand';
-import { enqueue, settle, withPending, type Circle, type GroupTask, type Mode, type Pending, type ProjectLook, type TaskPatch, type Work } from './rules';
+import { enqueue, keepSame, settle, withPending, type Circle, type GroupTask, type Mode, type Pending, type ProjectLook, type TaskPatch, type Work } from './rules';
 
 /** The server will never take this one: sending it again is no use. */
 export class Refused extends Error {}
@@ -25,7 +25,8 @@ export type Remote = {
 type Kept = { feed: Circle[]; queue: Pending[]; /** The server has answered at least once. */ seen: boolean };
 export type CirclesState = Kept & {
   me: string | null;
-  state: 'idle' | 'loading' | 'offline' | 'failed';
+  /** How the last round went. It stays until the next one ends, so what the screen says about it doesn't blink. */
+  state: 'idle' | 'offline' | 'failed';
   /** What was last turned down from the queue and is gone. */
   refused: Pending['kind'] | null;
 };
@@ -61,7 +62,6 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
   async function round(): Promise<void> {
     const { me } = get();
     if (!me) return;
-    store.setState({ state: 'loading' });
     try {
       for (let op; (op = get().queue[0]);) {
         let taken = true;
@@ -87,8 +87,9 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
         feed = await remote.feed();
       }
       if (get().me !== me) return;
-      keep({ feed, seen: true });
-      store.setState({ state: 'idle' });
+      const news = keepSame(get().feed, feed);
+      if (news !== get().feed || !get().seen) keep({ feed: news, seen: true });
+      if (get().state !== 'idle') store.setState({ state: 'idle' });
     } catch (error: any) {
       if (get().me !== me) return;
       const offline = isOffline(error);

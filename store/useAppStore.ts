@@ -62,13 +62,44 @@ try {
 // IDs and a generic message.
 export type UnlockWhisper = { featureIds: string[]; message: string };
 
-// Saving turns the whole store into text, notes and history included, which takes longer than
+// Saving turns the store into text, notes and history included, which takes longer than
 // everything else a tap does. One tap can change the store several times, so the changes are
-// saved together a moment later. flushStore saves right away: the root layout calls it when the
-// app leaves the screen, and so must anything that restarts the app.
+// saved together a moment later, and only the parts that changed are turned into text again:
+// a tick on a habit leaves the notes alone. That relies on the store never being changed in
+// place, only replaced. An action that has nothing to change returns `s`: nobody hears of it
+// and nothing is written.
+// flushStore saves right away: the root layout calls it when the app leaves the screen, and so
+// must anything that restarts the app.
 const SAVE_DELAY_MS = 120;
-let unsaved: { name: string; value: StorageValue<unknown> } | null = null;
+type Saved = { name: string; value: StorageValue<unknown> };
+let unsaved: Saved | null = null;
+let latest: Saved | null = null; // what was last handed over to be saved
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+const texts = new WeakMap<object, string>();
+function textOf(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  let text = texts.get(value);
+  if (text === undefined) texts.set(value, text = JSON.stringify(value));
+  return text;
+}
+
+/** The same as JSON.stringify(value). */
+function storeText({ state, version }: StorageValue<unknown>): string {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(state as object)) {
+    const text = textOf(value);
+    if (text !== undefined) parts.push(`${JSON.stringify(key)}:${text}`);
+  }
+  return `{"state":{${parts.join()}}${version === undefined ? '' : `,"version":${version}`}}`;
+}
+
+function isSaved({ name, value }: Saved): boolean {
+  if (latest?.name !== name || latest.value.version !== value.version) return false;
+  const [now, before] = [value.state, latest.value.state] as Record<string, unknown>[];
+  return now === before || (Object.keys(now).length === Object.keys(before).length
+    && Object.keys(now).every((key) => Object.hasOwn(before, key) && now[key] === before[key]));
+}
 
 export function flushStore() {
   if (saveTimer) clearTimeout(saveTimer);
@@ -76,16 +107,17 @@ export function flushStore() {
   if (!unsaved) return;
   const { name, value } = unsaved;
   unsaved = null;
-  storage.set(name, JSON.stringify(value));
+  storage.set(name, storeText(value));
 }
 
 const zustandStorage: PersistStorage<unknown> = {
   setItem: (name, value) => {
-    unsaved = { name, value };
+    if (isSaved({ name, value })) return;
+    unsaved = latest = { name, value };
     saveTimer ??= setTimeout(flushStore, SAVE_DELAY_MS);
   },
   getItem: (name) => JSON.parse(storage.getString(name) ?? 'null'),
-  removeItem: (name) => { unsaved = null; storage.remove(name); },
+  removeItem: (name) => { unsaved = latest = null; storage.remove(name); },
 };
 
 // ─── HABIT TYPES ───
@@ -985,11 +1017,11 @@ export const useAppStore = create<AppState>()(
       sovereignAwakened: false, // earned-only — flipped true by the overreach trigger in LockScreen
       setSovereignAwakened: (v) => set({ sovereignAwakened: v }),
       peakHabitStrength: 0,
-      notePeakStrength: (current) => set((s) => ({ peakHabitStrength: Math.max(s.peakHabitStrength ?? 0, current) })),
+      notePeakStrength: (current) => set((s) => (current > (s.peakHabitStrength ?? 0) ? { peakHabitStrength: current } : s)),
       sovereignOverreachGate: null,
       // Idempotent + latched: arm exactly once, at the first 4/4. Re-calls (every render
       // while all four stay met) are no-ops, so the captured baseline never drifts up.
-      armSovereignOverreach: (baseline) => set((s) => s.sovereignOverreachGate ? {} : { sovereignOverreachGate: baseline }),
+      armSovereignOverreach: (baseline) => set((s) => s.sovereignOverreachGate ? s : { sovereignOverreachGate: baseline }),
       toggleCalendar: () => set((s) => ({
         calendarType: s.calendarType === 'shamsi' ? 'gregorian' : 'shamsi',
       })),
@@ -1165,7 +1197,7 @@ export const useAppStore = create<AppState>()(
       // Rolls the monthly counters over when a new month starts; lifetime totals stay.
       syncPromiseMonth: () => set((s) => {
         const stats = sameMonthStats(s.promiseStats);
-        return stats === s.promiseStats ? {} : { promiseStats: stats };
+        return stats === s.promiseStats ? s : { promiseStats: stats };
       }),
       recordPromiseMade: () => set((s) => {
         const stats = sameMonthStats(s.promiseStats);
@@ -1260,7 +1292,7 @@ export const useAppStore = create<AppState>()(
       markActiveDayWithBlock: (dateStr) => set((s) => {
         // Idempotent per calendar day — only the first call for a given date
         // advances the counter.
-        if (s.lastActiveDayCounted === dateStr) return {};
+        if (s.lastActiveDayCounted === dateStr) return s;
         return {
           activeDaysWithBlock: (s.activeDaysWithBlock ?? 0) + 1,
           lastActiveDayCounted: dateStr,
@@ -1291,11 +1323,11 @@ export const useAppStore = create<AppState>()(
       setIntroSeen: (v) => set({ introSeen: v }),
       noteAutoSave: true,
       customColors: [],
-      addCustomColor: (hex) => set((s) => (s.customColors.includes(hex) ? {} : { customColors: [...s.customColors, hex] })),
+      addCustomColor: (hex) => set((s) => (s.customColors.includes(hex) ? s : { customColors: [...s.customColors, hex] })),
       removeCustomColor: (hex) => set((s) => ({ customColors: s.customColors.filter(c => c !== hex) })),
       setProfile: (part) => set((s) => {
         const next = sanitizeProfile({ ...s.profile, ...part });
-        return next.name === s.profile?.name && next.color === s.profile?.color ? {} : { profile: { ...next, updatedAt: Date.now() } };
+        return next.name === s.profile?.name && next.color === s.profile?.color ? s : { profile: { ...next, updatedAt: Date.now() } };
       }),
       autoSweep: false,
       setAutoSweep: (v) => set({ autoSweep: v }),
@@ -1309,7 +1341,7 @@ export const useAppStore = create<AppState>()(
       unlock: (featureId) => set((s) => {
         // Idempotent — already-unlocked features are no-ops, no spurious
         // state change, no React re-render.
-        if (s.unlockedFeatures?.[featureId]) return {};
+        if (s.unlockedFeatures?.[featureId]) return s;
         return {
           unlockedFeatures: { ...(s.unlockedFeatures || {}), [featureId]: true },
         };
@@ -1337,20 +1369,20 @@ export const useAppStore = create<AppState>()(
         };
       }),
       markDotSeen: (featureId) => set((s) => {
-        if (s.dotsSeen?.[featureId]) return {};
+        if (s.dotsSeen?.[featureId]) return s;
         return { dotsSeen: { ...(s.dotsSeen || {}), [featureId]: true } };
       }),
       setInstallDate: (date) => set((s) => {
         // First-launch stamp. Once set it's immutable — the only path that
         // overwrites is a backup restore (handled in lib/backup.ts).
-        if (s.installDate) return {};
+        if (s.installDate) return s;
         return { installDate: date };
       }),
       // Monotonic advance only — `setLastKnownDate('2024-01-01')` after we've
       // already seen '2024-06-15' is a no-op. Backward clock manipulation
       // therefore can't lower the day counter.
       setLastKnownDate: (date) => set((s) => {
-        if (s.lastKnownDate && date <= s.lastKnownDate) return {};
+        if (s.lastKnownDate && date <= s.lastKnownDate) return s;
         return { lastKnownDate: date };
       }),
       enqueueWhisper: (featureIds, message) => set((s) => {
@@ -1359,7 +1391,7 @@ export const useAppStore = create<AppState>()(
         // doesn't need to be told twice.
         const seen = s.whispersSeen || {};
         const unseen = featureIds.filter(id => !seen[id]);
-        if (featureIds.length > 0 && unseen.length === 0) return {};
+        if (featureIds.length > 0 && unseen.length === 0) return s;
         const next = [...(s.whisperQueue || []), { featureIds: unseen, message }];
         // Collapse at 3+ pending. The combined whisper carries every original
         // featureId so dismissal marks all of them seen at once.
@@ -1375,7 +1407,7 @@ export const useAppStore = create<AppState>()(
       // queue stays self-pruning without a separate ack step.
       dismissCurrentWhisper: () => set((s) => {
         const q = s.whisperQueue || [];
-        if (q.length === 0) return {};
+        if (q.length === 0) return s;
         const [head, ...rest] = q;
         const seen = { ...(s.whispersSeen || {}) };
         for (const id of head.featureIds) seen[id] = true;
@@ -1385,7 +1417,7 @@ export const useAppStore = create<AppState>()(
       // ── Habits extras ──
       markWhisperSeen: (key) => set((s) => {
         const seen = s.whispersSeen || {};
-        if (seen[key]) return {};
+        if (seen[key]) return s;
         return { whispersSeen: { ...seen, [key]: true } };
       }),
       setLastDayConqueredCelebrated: (dateStr) => set({ lastDayConqueredCelebrated: dateStr }),
@@ -1413,10 +1445,10 @@ export const useAppStore = create<AppState>()(
       setChallengesSeeded: (v) => set({ challengesSeeded: v }),
       stakes: [],
       addStake: (kind, text, sourceId) => set((s) => {
-        if (!text.trim()) return {};
+        if (!text.trim()) return s;
         // Auto-adds carry a sourceId (the challenge); dedup so a win/burial
         // contributes at most one reward / one punishment.
-        if (sourceId && (s.stakes || []).some(x => x.sourceId === sourceId && x.kind === kind)) return {};
+        if (sourceId && (s.stakes || []).some(x => x.sourceId === sourceId && x.kind === kind)) return s;
         return { stakes: [makeStake(kind, text, sourceId), ...(s.stakes || [])] };
       }),
       toggleStake: (id) => set((s) => ({ stakes: (s.stakes || []).map(x => x.id === id ? { ...x, done: !x.done, doneAt: !x.done ? Date.now() : undefined } : x) })),
@@ -1462,7 +1494,7 @@ export const useAppStore = create<AppState>()(
         // pushCount is preserved across check/uncheck (only the rethink prompt's
         // Keep action resets it). Unlinked intents just flip.
         const intent = s.intents.find(i => i.id === id);
-        if (!intent || !canTickIntent(intent, s.intents, getFormatDateStr())) return {};
+        if (!intent || !canTickIntent(intent, s.intents, getFormatDateStr())) return s;
         const done = !intent.completed;
         const intents = done ? finishIntent(s.intents, id) : s.intents.map(i => i.id === id ? { ...i, completed: false } : i);
         if (!intent.sourceType || !intent.sourceId) return { intents };
@@ -1565,19 +1597,17 @@ export const useAppStore = create<AppState>()(
         const waiting = s.intents.filter(i => i.sourceType === 'habit' && i.sourceId === habitId && i.date === dateStr && !i.completed);
         return waiting.length ? { intents: waiting.reduce((list, i) => finishIntent(list, i.id), s.intents) } : s;
       }),
-      autoCheckIntentsForChallenge: (challengeId, dateStr) => set((s) => ({
-        intents: s.intents.map(i =>
-          i.sourceType === 'challenge' && i.sourceId === challengeId && i.date === dateStr && !i.completed
-            ? { ...i, completed: true } : i
-        ),
-      })),
+      autoCheckIntentsForChallenge: (challengeId, dateStr) => set((s) => {
+        const isWaiting = (i: Intent) => i.sourceType === 'challenge' && i.sourceId === challengeId && i.date === dateStr && !i.completed;
+        return s.intents.some(isWaiting) ? { intents: s.intents.map(i => (isWaiting(i) ? { ...i, completed: true } : i)) } : s;
+      }),
       advanceLinkedChallengesForHabit: (habitId, dateStr) => set((s) => {
         // Only advance once the habit hits its targetCount for the day —
         // a "drink 3 glasses" habit shouldn't bump the linked challenge
         // on the first glass. Idempotency lives on logDates so the
         // challenge's counter only moves the first time today qualifies.
         const habit = s.habits.find(h => h.id === habitId);
-        if (!habit) return {};
+        if (!habit) return s;
         const completionsToday = habit.history.reduce(
           (acc, d) => acc + (d === dateStr ? 1 : 0),
           0
@@ -1652,7 +1682,7 @@ export const useAppStore = create<AppState>()(
       // the oldest. Order preserved for predictable cap behavior.
       reflectedKeys: [],
       markReflected: (key) => set((s) => {
-        if (s.reflectedKeys.includes(key)) return {};
+        if (s.reflectedKeys.includes(key)) return s;
         const next = [...s.reflectedKeys, key];
         if (next.length > 100) next.splice(0, next.length - 100);
         return { reflectedKeys: next };

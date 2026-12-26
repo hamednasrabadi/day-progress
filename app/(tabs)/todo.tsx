@@ -53,7 +53,7 @@ import { askForNotifications } from '../../lib/reminders';
 import { playSfx } from '../../lib/sounds';
 import { byItself } from '../../lib/sync/byItself';
 import { addStep, archiveProject, archiveTask, autoSweep, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, undoSweep, wakeRestingTasks } from '../../lib/taskActions';
-import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
+import { buildFeed, mostPressing, rowKeeper, type FeedRow } from '../../lib/taskFeed';
 import { promiseDeadlinePassed } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { FEATURE_IDS, isUnlocked, useIsUnlocked } from '../../lib/unlocks';
@@ -69,6 +69,7 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
   return <KeyboardAwareScrollView {...props} ref={ref} bottomOffset={110} />;
 });
 
+type ListRow = FeedRow & { late?: string | null; projectName?: string };
 type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string; sectionId?: string; forToday?: boolean };
 
 const checkTask = (id: string) => {
@@ -103,6 +104,12 @@ const completeAdhdItem = (kind: AdhdItem['kind'], id: string) => {
   else useAppStore.getState().tickHabit(id, getFormatDateStr(), true);
 };
 
+const withLabels = (rows: FeedRow[], now: number, projects: ReturnType<typeof buildFeed>['activeProjects']) => rows.map((row): ListRow => {
+  if (!('task' in row)) return row;
+  const projectName = row.type === 'task' && row.isExp && !row.folder ? projects.find(p => p.id === row.task.projectId)?.name : undefined;
+  return { ...row, late: lateText(row.task, now), projectName };
+});
+
 export default function TodoScreen() {
   const tasks = useAppStore(s => s.tasks);
   const projects = useAppStore(s => s.projects);
@@ -133,7 +140,7 @@ export default function TodoScreen() {
   const [space, setSpace] = useState<Space>('personal');
   const [startingProject, setStartingProject] = useState(false);
   const inCircles = space === 'circles';
-  const listRef = useRef<FlashListRef<FeedRow>>(null);
+  const listRef = useRef<FlashListRef<ListRow>>(null);
   const storage = useRef<StorageHandle>(null);
   const projectEditor = useRef<ProjectEditorHandle>(null);
   const projectSheet = useRef<ProjectSheetHandle>(null);
@@ -142,7 +149,8 @@ export default function TodoScreen() {
     () => buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen }),
     [tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen]);
   const { today, activeProjects } = feed;
-  const rows = useHeldRows(feed.rows);
+  const [keep] = useState(() => rowKeeper<ListRow>());
+  const rows = useHeldRows(useMemo(() => keep(withLabels(feed.rows, now, activeProjects)), [keep, feed.rows, now, activeProjects]));
 
   // The ten most pressing tasks that wait for nothing, then today's unfinished habits.
   const adhdPool = useMemo((): AdhdItem[] => [
@@ -268,14 +276,14 @@ export default function TodoScreen() {
     deleteProject: setDeletingProjectId,
   }), [openEditor, openOrder, putAwayProject, sweep]);
 
-  const renderItem = useCallback(({ item }: { item: FeedRow }) => {
+  const renderItem = useCallback(({ item }: { item: ListRow }) => {
     const inPanel = (row: React.ReactElement) => <Row rowId={item.id} taskId={item.type === 'task' ? item.task.id : undefined}>{item.folder ? <FolderPanel {...item.folder} theme={theme}>{row}</FolderPanel> : row}</Row>;
-    if (item.type !== 'task') return inPanel(<FeedRowView item={item} now={now} theme={theme} calSystem={calendarType} actions={actions} />);
+    if (item.type !== 'task') return inPanel(<FeedRowView item={item} theme={theme} calSystem={calendarType} actions={actions} />);
     const card = (
       <RowMotion taskId={item.task.id}><TaskCard
         task={item.task}
         urgency={item.urgency}
-        late={lateText(item.task, now)}
+        late={item.late ?? null}
         inToday={item.inToday}
         chain={item.chain}
         isExp={item.isExp}
@@ -284,7 +292,7 @@ export default function TodoScreen() {
         inFolder={!!item.folder}
         theme={theme}
         calSystem={calendarType}
-        activeProjects={activeProjects}
+        projectName={item.projectName}
         onCheck={checkTask}
         onSubCheck={checkSubTask}
         onAddStep={addStepTo}
@@ -299,7 +307,7 @@ export default function TodoScreen() {
       /></RowMotion>
     );
     return inPanel(item.sweepIndex === undefined ? card : <SweepAway index={item.sweepIndex} active={sweeping}>{card}</SweepAway>);
-  }, [now, theme, calendarType, actions, activeProjects, sweeping, editTask, toggleExpanded, askRest]);
+  }, [theme, calendarType, actions, sweeping, editTask, toggleExpanded, askRest]);
 
   const deletingProject = projects.find(p => p.id === deletingProjectId);
 

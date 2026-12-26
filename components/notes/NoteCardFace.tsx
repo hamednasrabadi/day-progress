@@ -28,7 +28,7 @@ const PILL = 18;
 export function ColorPill({ color, lineHeight, rtl }: { color: string; lineHeight: number; rtl: boolean }) {
   const { fontScale } = useWindowDimensions();
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: Math.round(((lineHeight - PILL) / 2) * fontScale), [rtl === IS_RTL ? 'left' : 'right']: -13, width: 4, height: Math.round(PILL * fontScale), borderRadius: 2, backgroundColor: color }} />
+    <View pointerEvents="none" style={{ position: 'absolute', top: Math.round(((lineHeight - PILL) / 2) * fontScale), ...(rtl === IS_RTL ? { left: -13 } : { right: -13 }), width: 4, height: Math.round(PILL * fontScale), borderRadius: 2, backgroundColor: color }} />
   );
 }
 

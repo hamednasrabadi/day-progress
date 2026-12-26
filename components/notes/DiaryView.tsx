@@ -10,17 +10,18 @@
  * days it was found on, without the calendar.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
-import { entryDateOf, pickEntryDate, toYmd } from '../../lib/diaryDate';
+import { entryDateOf, pickEntryDate } from '../../lib/diaryDate';
 import { diaryRows, entriesByDay, type DiaryRow } from '../../lib/diaryDays';
 import { withoutMedia } from '../../lib/noteMedia';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { isRtl, textAlignFor } from '../../lib/rtl';
+import { useToday } from '../../lib/useMinute';
 import { EmptyScene } from '../EmptyState';
 import { DiaryCalendar, monthLabel } from './DiaryCalendar';
 import { DiaryDay } from './DiaryDay';
@@ -28,18 +29,6 @@ import type { PlayerState } from './MediaBlock';
 import { paperOf, type Paper } from './shared';
 
 type Row = DiaryRow<Note> | { kind: 'memories'; day: string } | { kind: 'empty'; day: string };
-
-/** Today as YYYY-MM-DD. The app can stay open past midnight. */
-function useToday(): string {
-  const [today, setToday] = useState(() => toYmd(Date.now()));
-  useEffect(() => {
-    const check = () => setToday(toYmd(Date.now()));
-    const timer = setInterval(check, 60000);
-    const sub = AppState.addEventListener('change', check);
-    return () => { clearInterval(timer); sub.remove(); };
-  }, []);
-  return today;
-}
 
 /** Entries from this date in earlier years. */
 function Memories({ notes, paper: C, onOpen }: { notes: Note[]; paper: Paper; onOpen: (note: Note) => void }) {
@@ -119,10 +108,12 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
     setOpen(false);
     setPicked({ day: to });
   };
-  // After the rows are in: a blank page is only just there.
+  // Once for every pick, with the rows it made: a blank page is only just there.
+  const latestRows = useRef(rows);
+  useEffect(() => { latestRows.current = rows; }, [rows]);
   useEffect(() => {
     if (!picked) return;
-    const index = rows.findIndex((row) => row.kind === 'day' && row.day === picked.day);
+    const index = latestRows.current.findIndex((row) => row.kind === 'day' && row.day === picked.day);
     if (index < 0) return;
     let stopped = false;
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -146,7 +137,6 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
     };
     go().catch((e) => console.warn('[diary] could not go to the day', e));
     return () => { stopped = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once for every pick, with the rows it made
   }, [picked]);
   const follow = () => {
     if (!byHand.current || !list.current) return;

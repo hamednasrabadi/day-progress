@@ -38,7 +38,7 @@ export function useVoiceRecorder() {
   const start = useCallback(async () => {
     if (active.current || starting.current) return;
     starting.current = true;
-    try {
+    const open = async () => {
       const { status } = await Audio.requestPermissionsAsync();
       if (status !== 'granted' || gone.current) return;
       await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
@@ -48,11 +48,9 @@ export function useVoiceRecorder() {
       active.current = recording;
       setSeconds(0);
       setIsRecording(true);
-    } catch (e) {
-      console.warn('[notes] recording failed to start', e);
-    } finally {
-      starting.current = false;
-    }
+    };
+    await open().catch((e) => console.warn('[notes] recording failed to start', e));
+    starting.current = false;
   }, []);
 
   /** Stop and keep the recording. Null when nothing was being recorded. */

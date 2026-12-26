@@ -153,8 +153,9 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
                             <TouchableOpacity key={n} accessibilityRole="button" accessibilityLabel={`${r.label} ${num(n)}`} hitSlop={{ top: 8, bottom: 8 }} style={{ paddingHorizontal: 4, paddingVertical: 8 }}
                               onPress={() => {
                                 Haptics.selectionAsync();
-                                const { [r.id]: was, ...rest } = draft.ratings;
-                                change({ ratings: was === n ? rest : { ...rest, [r.id]: n } });
+                                const ratings = { ...draft.ratings, [r.id]: n };
+                                if (value === n) delete ratings[r.id];
+                                change({ ratings });
                               }}>
                               <View style={{ width: 24, height: 12, borderRadius: 6, borderWidth: n <= value ? 0 : 1.5, borderColor: C.border, backgroundColor: n <= value ? mood?.color ?? C.textMain : 'transparent' }} />
                             </TouchableOpacity>

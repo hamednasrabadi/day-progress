@@ -74,8 +74,7 @@ export function useAccount() {
     running.current = true;
     setBusy(what);
     setProblem(null);
-    let error: any = null;
-    try { error = (await request())?.error ?? null; } catch (e) { error = e; }
+    const error: any = await request().then((answer) => answer?.error ?? null, (e) => e);
     running.current = false;
     setBusy(null);
     if (error) setProblem(problemText(error));

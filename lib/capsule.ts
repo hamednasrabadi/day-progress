@@ -10,6 +10,7 @@
  */
 
 import type { Note } from '../store/useAppStore';
+import { getFormatDateStr } from './days';
 
 // Resolve a sealed note's unlock moment as a timestamp. Prefers unlockDateStr
 // (calendar-date, re-anchored to local midnight in the CURRENT timezone) over
@@ -34,3 +35,6 @@ export const isStillSealed = (n: Note, now: number = Date.now()): boolean => {
   if (eventLocked) return true;
   return now < getUnlockMoment(n);
 };
+
+/** The day a date-locked note opens, at its first moment. It can be compared with today as text. */
+export const unlockDay = (n: { unlockDateStr?: string; unlockDate?: number }): string => n.unlockDateStr || getFormatDateStr(new Date(n.unlockDate || 0));

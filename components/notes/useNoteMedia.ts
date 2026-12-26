@@ -12,11 +12,22 @@ import type { NotePage } from './useNoteDoc';
 import type { VideoTake } from './VideoNoteRecorder';
 import { useVoiceRecorder } from './useVoiceRecorder';
 
+const secondsOf = (video: ImagePicker.ImagePickerAsset) => Math.round((video.duration ?? 0) / 1000);
+async function keepPhotos(assets: ImagePicker.ImagePickerAsset[]): Promise<string[]> {
+  const kept: string[] = [];
+  for (const asset of assets) kept.push(await keepMediaFile(asset.uri, 'img', 'jpg'));
+  return kept;
+}
+const askAccess = (from: 'library' | 'camera') => (from === 'camera' ? ImagePicker.requestCameraPermissionsAsync() : ImagePicker.requestMediaLibraryPermissionsAsync());
+const openPicker = (from: 'library' | 'camera') => (from === 'camera'
+  ? ImagePicker.launchCameraAsync({ quality: 0.8 })
+  : ImagePicker.launchImageLibraryAsync({ allowsMultipleSelection: true, quality: 0.8 }));
+
 /** `files`: everything the note referred to when the page opened. `beforePicker`: the camera can get the app killed. */
 export function useNoteMedia(page: NotePage, files: () => string[], beforePicker: () => void) {
   const recorder = useVoiceRecorder();
   const touched = useRef<Set<string> | null>(null);
-  const touchedFiles = () => (touched.current ??= new Set(files()));
+  const touchedFiles = () => { if (!touched.current) touched.current = new Set(files()); return touched.current; };
   const closed = useRef(false);
   // The circle recorder is open.
   const [filming, setFilming] = useState(false);
@@ -62,23 +73,22 @@ export function useNoteMedia(page: NotePage, files: () => string[], beforePicker
         if (status !== 'granted') return;
         beforePicker();
         const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'] });
-        if (result.canceled || closed.current) return;
+        if (result.canceled) return;
+        if (closed.current) return;
         const [video] = result.assets;
-        await keepVideo(video.uri, Math.round((video.duration ?? 0) / 1000), false);
+        await keepVideo(video.uri, secondsOf(video), false);
       } catch (e) { console.warn('[notes] failed to add a video', e); }
     },
 
     addPhotos: async (from: 'library' | 'camera') => {
       try {
-        const { status } = from === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        const { status } = await askAccess(from);
         if (status !== 'granted') return;
         beforePicker();
-        const result = from === 'camera'
-          ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-          : await ImagePicker.launchImageLibraryAsync({ allowsMultipleSelection: true, quality: 0.8 });
-        if (result.canceled || closed.current) return;
-        const added: string[] = [];
-        for (const asset of result.assets) added.push(await keepMediaFile(asset.uri, 'img', 'jpg'));
+        const result = await openPicker(from);
+        if (result.canceled) return;
+        if (closed.current) return;
+        const added = await keepPhotos(result.assets);
         added.forEach((uri) => touchedFiles().add(uri));
         page.addMedia({ imageUris: added });
       } catch (e) { console.warn('[notes] failed to add a photo', e); }

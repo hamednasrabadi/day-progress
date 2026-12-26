@@ -14,7 +14,7 @@ import { Text } from '../../lib/typography';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
 import { useRowMotion } from '../../lib/rowMotion';
 import type { ChainPlace } from '../../lib/taskRules';
-import type { CalendarSystem, Project, Task, UrgencyLevel } from '../../store/useAppStore';
+import type { CalendarSystem, Task, UrgencyLevel } from '../../store/useAppStore';
 import { openPicker } from '../deepwork/session';
 import { DrawnTick } from '../DrawnTick';
 import { CompletionSpark } from '../habits/CompletionSpark';
@@ -33,7 +33,8 @@ export type TaskCardProps = {
   inFolder: boolean;
   theme: Theme;
   calSystem: CalendarSystem;
-  activeProjects: Project[];
+  /** The folder's name, for an open card outside of it. */
+  projectName?: string;
   onCheck: (id: string) => void;
   onSubCheck: (id: string, subId: string) => void;
   onAddStep: (id: string, text: string) => void;
@@ -122,7 +123,7 @@ const detailLine = (t: Task, calSystem: CalendarSystem, projectName?: string, wa
 ].filter(Boolean).join(DOT);
 
 export const TaskCard = React.memo(function TaskCard({
-  task, urgency, late, inToday, chain, isExp, isFaint, isSeed, inFolder, theme, calSystem, activeProjects,
+  task, urgency, late, inToday, chain, isExp, isFaint, isSeed, inFolder, theme, calSystem, projectName,
   onCheck, onSubCheck, onAddStep, onToday, onChain, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
 }: TaskCardProps) {
   const isUrgent = isPressing(urgency);
@@ -131,8 +132,7 @@ export const TaskCard = React.memo(function TaskCard({
   const isDone = leaving === 'done' || (task.completed && leaving !== 'reopened');
 
   const deepWorkUnlocked = useIsUnlocked(FEATURE_IDS.DEEP_WORK);
-  // Inside its own folder the folder's name would only repeat the header.
-  const details = isExp ? detailLine(task, calSystem, inFolder ? undefined : activeProjects.find(p => p.id === task.projectId)?.name, chain?.waitsFor) : '';
+  const details = isExp ? detailLine(task, calSystem, projectName, chain?.waitsFor) : '';
   const canChain = !task.recurType || task.recurType === 'none';
   const swipe = useRef<Swipeable>(null);
   const renderLeftActions = useMemo(() => makeTodayPanel(theme, inToday), [theme, inToday]);
@@ -318,6 +318,6 @@ export const TaskCard = React.memo(function TaskCard({
     prev.inFolder === next.inFolder &&
     prev.theme === next.theme &&
     prev.calSystem === next.calSystem &&
-    prev.activeProjects === next.activeProjects
+    prev.projectName === next.projectName
   );
 });

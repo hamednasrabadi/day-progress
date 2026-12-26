@@ -41,15 +41,12 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
     setProblem(null);
     if (asksName) setProfile({ name: called });
     const today = getFormatDateStr();
-    try {
-      const id = mode === 'create' ? await circles.create(title, Number(days), today, called, progress) : await circles.join(code, today, called);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      onStarted(id);
-      sheet.current?.close();
-    } catch (error) {
-      setProblem(circleProblem(error));
-      setBusy(false);
-    }
+    const request = mode === 'create' ? circles.create(title, Number(days), today, called, progress) : circles.join(code, today, called);
+    const id = await request.catch((error) => { setProblem(circleProblem(error)); setBusy(false); return null; });
+    if (id === null) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    onStarted(id);
+    sheet.current?.close();
   };
 
   const label = { color: theme.textSub, fontSize: 12, fontWeight: '700' as const, marginBottom: 7 };

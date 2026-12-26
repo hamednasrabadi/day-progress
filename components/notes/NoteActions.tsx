@@ -32,7 +32,9 @@ export function NoteActions({ note, theme, onHistory, onTrashed }: {
   /** The note is in the trash. For a page, `root` is the note it was in. */
   onTrashed: (root?: Note) => void;
 }) {
-  const { notes, toggleNoteLock, toggleNotePin } = useAppStore.getState();
+  const notes = useAppStore((s) => s.notes);
+  const toggleNoteLock = useAppStore((s) => s.toggleNoteLock);
+  const toggleNotePin = useAppStore((s) => s.toggleNotePin);
   const root = rootOf(notes, note);
   const isPage = root.id !== note.id;
   const button = (icon: React.ReactNode, label: string, onPress: () => void) => (

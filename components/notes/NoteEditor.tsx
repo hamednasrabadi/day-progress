@@ -8,7 +8,7 @@
  * closed, or which page comes next. Give it a new `pageKey` for every opening and every
  * change of page: the window stays, the page in it starts from scratch.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -28,7 +28,6 @@ import { cleanContent, emptyFields, fieldsOf, isEmpty, sameFields, type NoteFiel
 import { mediaUris, openBody, withoutMedia } from '../../lib/noteMedia';
 import { saveNote } from '../../lib/noteSave';
 import { lineDirectionText } from '../../lib/notesRichText';
-import { pagesByNote } from '../../lib/notePages';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
 import { ReviewHeader } from '../habits/ReviewHeader';
 import { StickerRow } from '../habits/Stickers';
@@ -87,6 +86,7 @@ type PageProps = {
 
 export function NoteEditor({ visible, pageKey, ...page }: PageProps & { visible: boolean; pageKey: number }) {
   const back = useRef<() => void>(() => {});
+  const setBack = useCallback((goBack: () => void) => { back.current = goBack; }, []);
   // The keyboard only opens in a window that is already on screen.
   const [shown, setShown] = useState(false);
   if (shown && !visible) setShown(false);
@@ -95,13 +95,21 @@ export function NoteEditor({ visible, pageKey, ...page }: PageProps & { visible:
       {/* A Modal is a separate window the root KeyboardProvider can't reach, so the
           editor needs its own. The translucent flags match the edge-to-edge config. */}
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-        <EditorPage key={pageKey} shown={shown} back={back} {...page} />
+        <EditorPage key={pageKey} shown={shown} onBack={setBack} {...page} />
       </KeyboardProvider>
     </Modal>
   );
 }
 
-function EditorPage({ shown, back, note, draft, parentId, read = false, group, locked, theme, calSystem, onClosed }: PageProps & { shown: boolean; back: React.RefObject<() => void> }) {
+/** Something the note does not have yet. */
+const Extra = ({ label, color, onPress }: { label: string; color: string; onPress: () => void }) => (
+  <TouchableOpacity onPress={onPress} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+    <Feather name="plus" size={12} color={color} />
+    <Text style={{ fontSize: 12, fontWeight: '800', color }}>{label}</Text>
+  </TouchableOpacity>
+);
+
+function EditorPage({ shown, onBack, note, draft, parentId, read = false, group, locked, theme, calSystem, onClosed }: PageProps & { shown: boolean; /** Is told what the phone's Back button does now. */ onBack: (goBack: () => void) => void }) {
   const insets = useSafeAreaInsets();
   const [target] = useState<NoteTarget>(() => draft?.target ?? ({ id: note?.id ?? Date.now().toString(), diary: note?.kind === 'diary', locked, parentId: note?.parentId ?? parentId }));
   // The page as it was last saved.
@@ -139,7 +147,7 @@ function EditorPage({ shown, back, note, draft, parentId, read = false, group, l
   const closing = useRef(false);
 
   // A page and a note with pages are never sealed: a capsule opens as a single text.
-  const hasPages = useAppStore((state) => pagesByNote(state.notes).has(target.id));
+  const hasPages = useAppStore((state) => state.notes.some((n) => n.parentId === target.id && n.status !== 'trash'));
   const canSeal = !target.diary && !target.parentId && !hasPages;
 
   useWriteOnOpen(page, shown && !note);
@@ -196,11 +204,11 @@ function EditorPage({ shown, back, note, draft, parentId, read = false, group, l
   const leave = (next?: NextPage) => { if (mustAsk) setAsking({ next }); else close('save', next); };
   // The phone's Back button goes one step back: from writing to reading, then to the list.
   useEffect(() => {
-    back.current = () => {
+    onBack(() => {
       if (!read || !writing) leave();
       else if (mustAsk) setAsking({ stay: true });
       else rest('save');
-    };
+    });
   });
   const commit = () => { if (read && sealAt === null) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); rest('save'); } else close('commit'); };
 
@@ -233,14 +241,6 @@ function EditorPage({ shown, back, note, draft, parentId, read = false, group, l
   const player = { activeAudioUri, setActiveAudioUri };
   const small = { fontSize: 11, fontWeight: '800' as const, color: theme.textSub };
   const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100 };
-  /** Something the note does not have yet. */
-  const extra = (label: string, onPress: () => void) => (
-    <TouchableOpacity onPress={onPress} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-      <Feather name="plus" size={12} color={theme.textMain} />
-      <Text style={[small, { fontSize: 12, color: theme.textMain }]}>{label}</Text>
-    </TouchableOpacity>
-  );
-
   return (
     <>
       <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -296,8 +296,8 @@ function EditorPage({ shown, back, note, draft, parentId, read = false, group, l
                 {day ? <Text style={[small, { letterSpacing: 0.5, textTransform: 'uppercase' }]}>{writtenAt === null ? day : `${day} • ${clockTime(new Date(writtenAt), undefined, { hour: '2-digit', minute: '2-digit' })}`}</Text> : null}
                 {!writing && stored?.updatedAt ? <Text style={[small, { opacity: 0.6 }]}>{tr('• Edited {rnEditedStr}', { rnEditedStr: formatDisplayDate(stored.updatedAt, calSystem) })}</Text> : null}
                 {!writing && words > 0 ? <Text style={[small, { fontWeight: '700', opacity: 0.5, fontVariant: ['tabular-nums'] }]}>{tr('{rnWords} words', { rnWords: words })}</Text> : null}
-                {writing && !titled ? extra(tr('Title'), () => { light(); setTitleFirst(true); setTitled(true); }) : null}
-                {writing && !hasPages && !target.parentId && !target.diary && sealAt === null && !isEmpty(fields) ? extra(tr('Page'), () => step(() => leave({ note: null, parentId: target.id }))) : null}
+                {writing && !titled ? <Extra label={tr('Title')} color={theme.textMain} onPress={() => { light(); setTitleFirst(true); setTitled(true); }} /> : null}
+                {writing && !hasPages && !target.parentId && !target.diary && sealAt === null && !isEmpty(fields) ? <Extra label={tr('Page')} color={theme.textMain} onPress={() => step(() => leave({ note: null, parentId: target.id }))} /> : null}
                 {target.parentId ? null : writing ? (
                   <TextInput
                     style={[small, { flex: 1, minWidth: 60, height: 28, paddingVertical: 0, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.border, fontSize: 12, textAlign: inputAlignFor(inputIsRtl(settings.group)) }, persianSafeInputStyle, rtlInputStyle(settings.group)]}

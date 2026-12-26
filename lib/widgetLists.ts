@@ -3,11 +3,11 @@
  * scripts/verify-widget.mjs can load it from plain Node. The rows are arrays, not objects:
  * two weeks of them are handed over after every change. Kotlin reads them in Day.kt.
  */
-import type { AppState, Habit, Task } from '../store/useAppStore';
-import { dayItems } from './dayProgress';
+import type { AppState, Habit, Project, Task } from '../store/useAppStore';
+import { dayTasks, isDue } from './dayProgress';
 import { dayToDate, diffInDays } from './days';
 import { keepChains } from './habitChains';
-import { calculateStreak } from './habitScore';
+import { calculateStreak, remembered } from './habitScore';
 import { num, tr } from './i18n';
 import { WEEKDAYS_SHORT } from './i18n/dates';
 import { carriedCopy, rollIntents } from './intentRules';
@@ -44,19 +44,33 @@ export function planOn(s: Listed, day: string) {
 
 const pauseOf = (h: Habit, day: string) => (h.skippedDays.includes(day) ? 2 : h.restDays.includes(day) ? 1 : 0);
 
-/** Each list in the order of its own tab; finished tasks last, the latest first. */
-export function widgetLists(s: Listed, day: string): DayLists {
-  const { habits, open, finished } = dayItems(s, day);
-  return {
-    plan: planOn(s, day).map((i): PlanRow => [i.id, i.completed ? 1 : 0]),
-    tasks: [
+// A list is made again only when what it is made of changed: ticking a habit leaves two weeks of tasks alone.
+const habitRow = remembered((h: Habit, day: string): HabitRow | null => (isDue(h, day) ? [h.id, completionsOn(h, day), pauseOf(h, day), calculateStreak(h, day)] : null));
+
+let made: { tasks: Task[]; projects: Project[]; days: Map<string, TaskRow[]> } | undefined;
+function taskRows({ tasks, projects }: Listed, day: string): TaskRow[] {
+  if (made?.tasks !== tasks || made.projects !== projects) made = { tasks, projects, days: new Map() };
+  let rows = made.days.get(day);
+  if (!rows) {
+    const { open, finished } = dayTasks({ tasks, projects }, day);
+    rows = [
       ...orderTasks(open, 'todayRank', dayToDate(day).getTime()).map((t): TaskRow => {
         const { note, isUrgent } = noteOf(t, day);
         return [t.id, 0, note, isUrgent ? 1 : 0, (t.subTasks?.length ? t.progress : 0) / 100, t.recurType && t.recurType !== 'none' ? 1 : 0];
       }),
       ...finished.map((t): TaskRow => [t.id, 1, '', 0, 0, t.completed ? 0 : 1]),
-    ],
-    habits: BLOCKS.flatMap(block => keepChains(habits.filter(h => h.timeBlock === block)))
-      .map((h): HabitRow => [h.id, completionsOn(h, day), pauseOf(h, day), calculateStreak(h, day)]),
+    ];
+    made.days.set(day, rows);
+  }
+  return rows;
+}
+
+/** Each list in the order of its own tab; finished tasks last, the latest first. */
+export function widgetLists(s: Listed, day: string, plan = planOn(s, day)): DayLists {
+  const due = s.habits.filter(h => habitRow(h, day));
+  return {
+    plan: plan.map((i): PlanRow => [i.id, i.completed ? 1 : 0]),
+    tasks: taskRows(s, day),
+    habits: BLOCKS.flatMap(block => keepChains(due.filter(h => h.timeBlock === block))).map(h => habitRow(h, day)!),
   };
 }

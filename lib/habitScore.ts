@@ -102,7 +102,7 @@ export const scoreDay = (day: string, today: string) => (day > today ? today : d
 
 // A habit is never changed in place, every edit makes a new object: a result stays right for as
 // long as the object lives. One tick then recalculates one habit, not all of them, several times.
-const remembered = <T>(calculate: (habit: Habit, day: string) => T) => {
+export const remembered = <T>(calculate: (habit: Habit, day: string) => T) => {
   const results = new WeakMap<Habit, Map<string, T>>();
   return (habit: Habit, day: string): T => {
     let days = results.get(habit);

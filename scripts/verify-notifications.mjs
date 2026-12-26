@@ -88,6 +88,7 @@ const { calculateStreak } = await load('lib/habitScore.ts');
 const { settleChallenges } = await load('lib/challengeState.ts');
 const { watchChallenges } = await load('lib/challengeActions.ts');
 const { habitRemindersBroken, syncReminders, watchReminders } = await load('lib/reminders.ts');
+const notifeeStandIn = (await import('@notifee/react-native')).default;
 const deepWorkAlerts = await load('lib/deepWorkNotifications.ts');
 const { notificationItem } = await load('lib/notificationRoutes.ts');
 const { listenForTaps, notificationTapped, openTapsWith } = await load('lib/notificationTaps.ts');
@@ -199,6 +200,16 @@ check('it follows a task ticked and a challenge finished from any screen', held(
 store().tickHabit('h', NOW);
 await settle();
 check('ticking today keeps every later day', [held(), held().length], [planned(), DAYS_PLANNED - 1]);
+// A change that moves no reminder: the phone is not asked for anything.
+let asks = 0;
+const { getTriggerNotificationIds } = notifeeStandIn;
+notifeeStandIn.getTriggerNotificationIds = () => { asks++; return getTriggerNotificationIds(); };
+store().addOrUpdateProject({ id: 'p', name: 'p', color: '#fff', createdAt: 1 }); await settle();
+store().setTasks([task('quiet', { hasReminder: false })]); await settle();
+check('nothing to tell the phone', asks, 0);
+store().setTasks([task('loud', { deadlineDate: soon(1) })]); await settle();
+check('something to tell it', [asks > 0, held().some((id) => id.startsWith('task_loud'))], [true, true]);
+notifeeStandIn.getTriggerNotificationIds = getTriggerNotificationIds;
 // Two changes at once: the later one wins.
 store().setTasks([task('x', { deadlineDate: soon(1) })]); const first = syncReminders(); await wait(0); store().setTasks([task('y', { deadlineDate: soon(1) })]); const second = syncReminders();
 await Promise.all([first, second]);

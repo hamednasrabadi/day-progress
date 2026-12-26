@@ -23,6 +23,12 @@ import type { ViewedPhotos } from './PhotoViewer';
 import type { NotePage } from './useNoteDoc';
 import { VideoBlock } from './VideoBlock';
 
+/** The part of a selection that is inside one block. */
+const local = (selection: Selection, start: number, length: number): Selection => ({
+  start: Math.min(Math.max(selection.start - start, 0), length),
+  end: Math.min(Math.max(selection.end - start, 0), length),
+});
+
 export function NoteBody({ page, theme, accent, textStyle, minHeight, placeholder, placeholderColor, player, onOpenPhotos }: {
   page: NotePage;
   theme: MediaTheme;
@@ -41,14 +47,13 @@ export function NoteBody({ page, theme, accent, textStyle, minHeight, placeholde
   const focused = useRef<number | null>(null);
 
   const blockAt = (offset: number) => blocks.findIndex((b) => b.kind !== 'media' && offset >= b.start && offset <= b.start + b.text.length);
-  const local = (selection: Selection, start: number, length: number): Selection => ({
-    start: Math.min(Math.max(selection.start - start, 0), length),
-    end: Math.min(Math.max(selection.end - start, 0), length),
-  });
   const placedIn = placed ? blockAt(placed.end) : -1;
+  // `placed` is new for every move; the blocks to look in are the ones it was made for.
+  const drawn = useRef(blocks);
+  useEffect(() => { drawn.current = blocks; }, [blocks]);
   // When the cursor moves to another stretch of text, an open keyboard follows it.
   useEffect(() => {
-    const block = blocks[placedIn];
+    const block = drawn.current[placedIn];
     const input = inputs.current[placedIn];
     if (!placed || !input || !block || block.kind === 'media') return;
     if (focused.current !== placedIn) {
@@ -61,7 +66,6 @@ export function NoteBody({ page, theme, accent, textStyle, minHeight, placeholde
     // Commands run before the new text is drawn, so the cursor waits a frame for it.
     const { start, end } = local(placed, block.start, block.text.length);
     requestAnimationFrame(() => inputs.current[placedIn]?.setSelection(start, end));
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `placed` is new for every move; the blocks are the ones it was made for
   }, [placed, placedIn]);
   // Some keyboards report a deleted letter and then the key: that Backspace had its letter.
   const typedAt = useRef(0);

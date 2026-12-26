@@ -23,7 +23,8 @@ import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById
 import { rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon } from "../../lib/rtl";
 import { stripAllMarkdown } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
-import { getUnlockMoment } from "../../lib/capsule";
+import { getUnlockMoment, isStillSealed, unlockDay } from "../../lib/capsule";
+import { dayToDate, getFormatDateStr } from "../../lib/days";
 import { compareEntries, entryDateOf, toYmd } from "../../lib/diaryDate";
 import { dropDraft, type NoteDraft } from "../../lib/noteDraft";
 import { deleteNotesForever, deleteUnusedMedia, videosLeftOutText } from "../../lib/noteFiles";
@@ -31,6 +32,7 @@ import { mediaUris, withoutMedia } from "../../lib/noteMedia";
 import { pagesByNote, rootOf, withoutPages } from "../../lib/notePages";
 import { emptyFields, fieldsOf } from "../../lib/noteFields";
 import { recoverDrafts, saveNote } from "../../lib/noteSave";
+import { useMinute, useToday } from "../../lib/useMinute";
 import { useNotesMode } from "../../lib/notesMode";
 import { DEFAULT_COLOR } from "../../lib/palette";
 import { g2j } from "../../lib/shamsi";
@@ -72,8 +74,6 @@ const SPECIAL_FILTERS: Record<string, { label: string; icon: "feather" | "clock"
   $SYS_LOCKED: { label: tr('Locked'), icon: "lock" },
 };
 
-const getDaysUntil = (ms: number) => Math.ceil((ms - Date.now()) / 86400000);
-
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
 const makeLeftActions = (theme: Theme, status: NoteStatus) => (p: any, d: RNAnimated.AnimatedInterpolation<any>) => {
   const action = status === "active" ? "archive" : "corner-up-left";
@@ -108,13 +108,14 @@ const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule
   // Once unlocked (either mode), unlockDate is in the past and isSealed is false.
   const eventLocked = !!note.unlockOnChallengeId && !note.unlockDate && !note.unlockDateStr;
   const unlockMoment = getUnlockMoment(note);
-  const isLocked = eventLocked || (note.isSealed && Date.now() < unlockMoment);
+  const now = useMinute();
+  const isLocked = isStillSealed(note, now);
   const isReady = !isLocked && note.status === 'active';
-  const daysLeft = getDaysUntil(unlockMoment);
+  const daysLeft = Math.ceil((unlockMoment - now) / 86400000);
 
   // Progress Bar Logic — only meaningful for date-locked capsules.
   const totalDuration = unlockMoment - note.createdAt;
-  const passedDuration = Date.now() - note.createdAt;
+  const passedDuration = now - note.createdAt;
   const progressPercent = totalDuration > 0 ? Math.max(0, Math.min(1, passedDuration / totalDuration)) * 100 : 0;
 
   const bgColor = isReady ? artAccent : isLocked ? theme.surface : theme.bg;
@@ -146,7 +147,7 @@ const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule
         else if (dir === "right") { if (note.status === "trash") onDeleteForever(note.id); else onStatusChange(note.id, "trash"); }
       }}>
         <TouchableOpacity activeOpacity={isLocked ? 0.9 : 0.7} onPress={() => {
-            if (isLocked) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            if (isStillSealed(note)) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
             else onOpenCapsule(note);
         }} style={{ backgroundColor: bgColor, borderRadius: 32, borderWidth: isLocked ? 1 : 0, borderColor: theme.border, paddingVertical: 24, paddingHorizontal: 20 }}>
           
@@ -234,6 +235,51 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
   );
 });
 
+const hasPhoneLock = async () => await LocalAuthentication.hasHardwareAsync() && await LocalAuthentication.isEnrolledAsync();
+
+/** Asks for a finger, a face or the phone's PIN. */
+async function askForDiary(): Promise<'allowed' | 'refused' | 'no lock'> {
+  // No hardware/enrollment: silently skip the gate. A "set up Face ID first"
+  // warning here would be friction for a first-time tap.
+  if (!await hasPhoneLock()) return 'no lock';
+  // Device-PIN as fallback, so users without Face/Touch ID can still get in.
+  const { success } = await LocalAuthentication.authenticateAsync({ promptMessage: tr('Unlock diary'), disableDeviceFallback: false });
+  return success ? 'allowed' : 'refused';
+}
+
+/** A mood given on a day's page is an entry of its own until words are added to it. */
+function keepMood(day: number, mood: string | null, entry: Note | null) {
+  if (entry && !mood && !entry.stickers?.length) { deleteNotesForever([entry.id]); return; }
+  const target = { id: entry?.id ?? Date.now().toString(), diary: true, locked: false };
+  saveNote(target, { ...(entry ? fieldsOf(entry) : emptyFields(DEFAULT_COLOR)), mood, entryDate: entry ? entryDateOf(entry) : day });
+}
+
+/**
+ * Capsules when the tab opens. Their notifications follow by themselves (lib/reminders.ts), at the
+ * CURRENT local midnight of unlockDateStr. Legacy ones (unlockDate but no unlockDateStr) get the
+ * day of their timestamp in the current timezone: best effort, it may be off by one day for
+ * someone who travelled before that build landed.
+ */
+function reconcileCapsules() {
+  const { notes, addOrUpdateNote } = useAppStore.getState();
+  const today = getFormatDateStr();
+  for (const note of notes.filter(n => n.isSealed && (n.unlockDateStr || n.unlockDate))) {
+    const day = unlockDay(note);
+    // One that has opened but is buried in the trash or the archive comes back, so the message
+    // waiting in it is seen.
+    const surfaces = day <= today && note.status !== 'active';
+    if (surfaces || !note.unlockDateStr) addOrUpdateNote({ ...note, unlockDateStr: day, ...(surfaces ? { status: 'active' as const } : {}) });
+  }
+}
+
+// What a search looks through, made once for each version of a note.
+const searched = new WeakMap<Note, string>();
+function hasWords(note: Note, query: string): boolean {
+  let words = searched.get(note);
+  if (words === undefined) searched.set(note, words = `${withoutMedia(note.content)}\0${note.title ?? ''}`.toLowerCase());
+  return words.includes(query);
+}
+
 const CAPSULE_TOASTS = [
   tr('You kept your promise to wait.'),
   tr('Time moved. So did you.'),
@@ -243,21 +289,23 @@ const CAPSULE_TOASTS = [
 ];
 
 export default function NotesScreen() {
-  const {
-    notes,
-    isDarkMode,
-    calendarType,
-    toggleCalendar,
-    addOrUpdateNote,
-    updateNoteStatus,
-    toggleNotePin,
-  } = useAppStore();
+  // One by one: the whole store would draw this screen again for every change in any tab.
+  const notes = useAppStore(s => s.notes);
+  const isDarkMode = useAppStore(s => s.isDarkMode);
+  const calendarType = useAppStore(s => s.calendarType);
+  const toggleCalendar = useAppStore(s => s.toggleCalendar);
+  const addOrUpdateNote = useAppStore(s => s.addOrUpdateNote);
+  const updateNoteStatus = useAppStore(s => s.updateNoteStatus);
+  const toggleNotePin = useAppStore(s => s.toggleNotePin);
   const themeMode = useAppStore(s => s.themeMode);
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const today = useToday();
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchText, setSearchText] = useState("");
+  // The letters show as they are typed; the list follows right behind them.
+  const searchQuery = useDeferredValue(searchText);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string>("$SYS_ALL");
 
@@ -337,29 +385,10 @@ export default function NotesScreen() {
     // the ref resets when the user leaves the tab. Leaving diary mode never requires auth.
     if (enter && diaryLocked && !diaryAuthedRef.current) {
       asking.current = true;
-      try {
-        const hasHardware = await LocalAuthentication.hasHardwareAsync();
-        const enrolled = await LocalAuthentication.isEnrolledAsync();
-        // No hardware/enrollment: silently skip the gate. A "set up Face ID first"
-        // warning here would be friction for a first-time tap.
-        if (hasHardware && enrolled) {
-          const result = await LocalAuthentication.authenticateAsync({
-            promptMessage: tr('Unlock diary'),
-            // Allow device-PIN as fallback so users without Face/Touch ID can still get in.
-            disableDeviceFallback: false,
-          });
-          if (!result.success) {
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            return; // bail without flipping the toggle
-          }
-          diaryAuthedRef.current = true;
-        }
-      } catch {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-        return;
-      } finally {
-        asking.current = false;
-      }
+      const answer = await askForDiary().catch(() => 'refused' as const);
+      asking.current = false;
+      if (answer === 'refused') { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); return; }
+      if (answer === 'allowed') diaryAuthedRef.current = true;
     }
     setDiaryMode(enter);
   }, [diaryLocked, setDiaryMode]);
@@ -392,15 +421,7 @@ export default function NotesScreen() {
       : { ...prev, open: false }));
   };
 
-  // ── Capsule reconciliation ──────────────────────────────────────────────
-  // On every focus. Their notifications follow by themselves (lib/reminders.ts),
-  // at the CURRENT local midnight of unlockDateStr.
-  // Migrates legacy capsules (unlockDate but no unlockDateStr) by
-  // deriving the date string from the original timestamp in the current
-  // timezone — best-effort, may be off by one day for users who travelled
-  // before this build landed.
   useFocusEffect(useCallback(() => {
-    let cancelled = false;
     // Reset diary auth + drop user out of diary mode on tab blur. Phone left
     // unattended on the notes tab in diary mode shouldn't keep diary
     // accessible after the user switches tabs and comes back.
@@ -412,36 +433,9 @@ export default function NotesScreen() {
         setDiaryMode(false);
       }
     };
-    (async () => {
-      try {
-        const allNotes = useAppStore.getState().notes;
-        const sealed = allNotes.filter(n => n.isSealed);
-        for (const note of sealed) {
-          if (cancelled) return;
-          // Accumulate field changes into one write at the end so migration +
-          // force-surface don't clobber each other.
-          const patch: Partial<Note> = {};
-          // Migration: derive unlockDateStr from legacy unlockDate if missing.
-          let dateStr = note.unlockDateStr;
-          if (!dateStr && note.unlockDate) {
-            const d = new Date(note.unlockDate);
-            dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            patch.unlockDateStr = dateStr;
-          }
-          if (!dateStr) continue; // event-locked or otherwise no date
-          const targetMs = getUnlockMoment({ unlockDateStr: dateStr });
-          // If the unlock moment has passed but the capsule is buried in
-          // trash/archive, force it back to active so the ready message
-          // surfaces instead of staying hidden where the user never sees it.
-          if (targetMs <= Date.now() && note.status !== 'active') {
-            patch.status = 'active';
-          }
-          if (Object.keys(patch).length > 0) addOrUpdateNote({ ...note, ...patch });
-        }
-      } catch (e) { console.warn('[notes] capsule reconciliation failed', e); }
-    })();
-    return () => { cancelled = true; resetDiaryAuthOnBlur(); };
-  }, [addOrUpdateNote, setDiaryMode]));
+    reconcileCapsules();
+    return resetDiaryAuthOnBlur;
+  }, [setDiaryMode]));
 
   useEffect(() => {
     const backAction = () => {
@@ -499,12 +493,13 @@ export default function NotesScreen() {
     if (!n.isSealed || n.status !== 'active') return false;
     const eventLockedWaiting = !!n.unlockOnChallengeId && !n.unlockDate && !n.unlockDateStr;
     if (eventLockedWaiting) return false;
-    return getUnlockMoment(n) <= Date.now();
-  }), [notes]);
+    // The current-format capsule opens at the start of its day. A legacy timestamp keeps its own time.
+    return n.unlockDateStr ? unlockDay(n) <= today : !isStillSealed(n);
+  }), [notes, today]);
 
   const feedData = useMemo(() => {
     const query = searchQuery.toLowerCase();
-    const has = (n: Note) => withoutMedia(n.content).toLowerCase().includes(query) || !!n.title?.toLowerCase().includes(query);
+    const has = (n: Note) => !query || hasWords(n, query);
     const pageWith = (n: Note) => (query && !n.isSealed && !has(n) ? pages.get(n.id)?.find(has) : undefined);
     const raw = ownNotes.filter((n) => {
       // Diary entries never appear in the regular feed — they have their own
@@ -545,20 +540,18 @@ export default function NotesScreen() {
   }, [ownNotes, pages, searchQuery, activeFilter]);
 
   const todayLabel = useMemo(() => {
-    const d = new Date();
+    const d = dayToDate(today);
     if (calendarType === "shamsi") {
       const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
       return withWeekday(WEEKDAYS_SHORT[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[jm - 1], jd));
     }
     return withWeekday(WEEKDAYS_SHORT[d.getDay()], gregorianDate(d));
-  }, [calendarType]);
+  }, [calendarType, today]);
 
   const handleFilterPress = async (id: string) => {
     if (id === "$SYS_LOCKED") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-      if (hasHardware && isEnrolled) {
+      if (await hasPhoneLock()) {
         const auth = await LocalAuthentication.authenticateAsync({ promptMessage: tr('Unlock Biometric Storage') });
         if (auth.success) { setActiveFilter(id); } 
         else { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); }
@@ -617,16 +610,12 @@ export default function NotesScreen() {
   // Days with entries in the color of the last mood, for the date pickers.
   const diaryMarks = useMemo(() => {
     const marks: Record<string, string> = {};
-    for (const n of [...diaryNotes].sort(compareEntries)) marks[toYmd(entryDateOf(n))] ??= moodById(n.mood)?.color ?? (isDarkMode ? '#9A8E7B' : '#A89D8B');
+    for (const n of [...diaryNotes].sort(compareEntries)) {
+      const day = toYmd(entryDateOf(n));
+      if (!marks[day]) marks[day] = moodById(n.mood)?.color ?? (isDarkMode ? '#9A8E7B' : '#A89D8B');
+    }
     return marks;
   }, [diaryNotes, isDarkMode]);
-
-  /** A mood given on a day's page is an entry of its own until words are added to it. */
-  const keepMood = (day: number, mood: string | null, entry: Note | null) => {
-    if (entry && !mood && !entry.stickers?.length) { deleteNotesForever([entry.id]); return; }
-    const target = { id: entry?.id ?? Date.now().toString(), diary: true, locked: false };
-    saveNote(target, { ...(entry ? fieldsOf(entry) : emptyFields(DEFAULT_COLOR)), mood, entryDate: entry ? entryDateOf(entry) : day });
-  };
 
   const handleGroupLongPress = useCallback((group: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -679,9 +668,9 @@ export default function NotesScreen() {
   }, [groupModal, addOrUpdateNote]);
 
   /** Opens the page ready to write. Notes from the list open to be read: handleOpenNote. */
-  const openEditor = (note: Note | null, { draft = drafts.find((d) => d.target.id === note?.id), parentId }: { draft?: NoteDraft; parentId?: string } = {}) => {
+  const openEditor = (note: Note | null, draft?: NoteDraft) => {
     Keyboard.dismiss();
-    setEditor({ key: Date.now(), open: true, note, draft, parentId });
+    setEditor({ key: Date.now(), open: true, note, draft: draft ?? drafts.find((d) => d.target.id === note?.id) });
   };
 
   // A locked note's draft only shows behind the lock.
@@ -706,7 +695,7 @@ export default function NotesScreen() {
       if (note.isSealed) {
         return (
           <CapsuleCard
-            note={note} theme={theme} calSystem={calendarType}
+            note={note} theme={theme}
             onOpenCapsule={handleOpenCapsule}
             onStatusChange={putNoteAway} onDeleteForever={deleteForever}
           />
@@ -744,7 +733,7 @@ export default function NotesScreen() {
                 // and feedData stays filtered with no visible affordance to
                 // unfilter — users had to reopen, manually clear, then close.
                 setIsSearchOpen(prev => {
-                  if (prev) setSearchQuery('');
+                  if (prev) setSearchText('');
                   return !prev;
                 });
               }} hitSlop={15}><Feather name="search" size={20} color={isSearchOpen ? theme.textMain : theme.textMain} /></TouchableOpacity>
@@ -787,7 +776,7 @@ export default function NotesScreen() {
             <View style={{ paddingHorizontal: 20, marginBottom: 15 }}>
               <View style={{ backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <Feather name="search" size={16} color={theme.textSub} />
-                <TextInput placeholder={tr('Search thoughts...')} placeholderTextColor={theme.textSub} style={[{ flex: 1, fontSize: 16, fontWeight: "600", color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(searchQuery)]} value={searchQuery} onChangeText={setSearchQuery} autoFocus />
+                <TextInput placeholder={tr('Search thoughts...')} placeholderTextColor={theme.textSub} style={[{ flex: 1, fontSize: 16, fontWeight: "600", color: theme.textMain }, persianSafeInputStyle, rtlInputStyle(searchText)]} value={searchText} onChangeText={setSearchText} autoFocus />
               </View>
             </View>
           )}
@@ -827,7 +816,7 @@ export default function NotesScreen() {
                 <Text numberOfLines={1} style={{ color: theme.textSub, fontSize: 13, fontWeight: "500", marginTop: 2 }}>{stripAllMarkdown(waitingDraft.fields.title.trim() || waitingDraft.fields.content.trim()).split("\n")[0]}</Text>
               </View>
               <TouchableOpacity onPress={() => discardDraft(waitingDraft)} hitSlop={10}><Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "800" }}>{tr('Discard')}</Text></TouchableOpacity>
-              <TouchableOpacity onPress={() => openEditor(noteOf(waitingDraft), { draft: waitingDraft })} hitSlop={10}><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: "900" }}>{tr('Open')}</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => openEditor(noteOf(waitingDraft), waitingDraft)} hitSlop={10}><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: "900" }}>{tr('Open')}</Text></TouchableOpacity>
             </View>
           )}
 
@@ -1013,27 +1002,20 @@ export default function NotesScreen() {
                     // don't enable a setting they can't satisfy. If their
                     // device has no biometrics enrolled, leave the toggle
                     // off and surface a one-line explanation.
-                    if (next) {
-                      try {
-                        const hasHardware = await LocalAuthentication.hasHardwareAsync();
-                        const enrolled = await LocalAuthentication.isEnrolledAsync();
-                        if (!hasHardware || !enrolled) {
-                          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                          setConfirmModal({
-                            title: tr('No biometric set up'),
-                            message: tr('Set up Face ID, Touch ID, or a device PIN in your phone settings first, then come back to enable this.'),
-                            label: tr('OK'),
-                            onConfirm: () => setConfirmModal(null),
-                          });
-                          return;
-                        }
-                      } catch { /* fall through and just enable */ }
-                    } else {
-                      // Turning lock OFF: clear the cached auth so a
-                      // re-enable doesn't silently inherit the existing
-                      // session's auth — make the user re-prove next time.
-                      diaryAuthedRef.current = false;
+                    if (next && !await hasPhoneLock().catch(() => true)) {
+                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                      setConfirmModal({
+                        title: tr('No biometric set up'),
+                        message: tr('Set up Face ID, Touch ID, or a device PIN in your phone settings first, then come back to enable this.'),
+                        label: tr('OK'),
+                        onConfirm: () => setConfirmModal(null),
+                      });
+                      return;
                     }
+                    // Turning lock OFF: clear the cached auth so a
+                    // re-enable doesn't silently inherit the existing
+                    // session's auth — make the user re-prove next time.
+                    if (!next) diaryAuthedRef.current = false;
                     setDiaryLocked(next);
                   }}
                   trackColor={{ true: theme.textMain }}

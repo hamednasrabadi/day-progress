@@ -162,6 +162,22 @@ const shown = (feed) => feed.rows.map((r) => r.type === 'task' ? r.task.id : r.t
 const mixed = [task('late', { deadlineDate: day(-2) }), task('hand', { inToday: true }), task('plain'), task('later', { startDate: day(4) }), task('done', { completed: true })].map((t) => ({ ...t, lastTouchedAt: local(TODAY) }));
 check('the list', shown(feedOf(mixed)), ['today_header', 'late', 'hand', 'inbox_header', 'plain', 'scheduled_header', 'inbox_comp_header', 'done']);
 check('what can still go into Today', feedOf(mixed).candidates.map((t) => t.id), ['plain', 'later']);
+
+// ─── Rows that say the same stay the same object, so the list leaves them alone ───
+{
+  const { rowKeeper } = await load('lib/taskFeed.ts');
+  const keep = rowKeeper();
+  const home = { id: 'P', name: 'Home', color: '#fff', createdAt: 1, lastTouchedAt: local(TODAY) };
+  const list = [...mixed, task('c1', { projectId: 'P', chainId: 'k', chainPos: 0 }), task('c2', { projectId: 'P', chainId: 'k', chainPos: 1 })];
+  const rows = (tasks, more) => keep(feedOf(tasks, { projects: [home], expandedProjectId: 'P', ...more }).rows);
+  const first = rows(list);
+  check('built again from the same tasks: the same list', rows(list) === first, true);
+  const renamed = rows(list.map((t) => (t.id === 'plain' ? { ...t, text: 'new' } : t)));
+  check('one task changed: one row changed', renamed.filter((r, i) => r !== first[i]).map((r) => r.id), ['plain']);
+  const turned = rows(list.map((t) => (t.id === 'c1' ? { ...t, completed: true } : t)));
+  check('a chain moves on: the next one hears of it', [turned.find((r) => r.id === 'p_P_c2').chain.waitsFor, turned.find((r) => r.id === 'late') === first.find((r) => r.id === 'late')], [undefined, true]);
+  check('and says what a new list says', turned, feedOf(list.map((t) => (t.id === 'c1' ? { ...t, completed: true } : t)), { projects: [home], expandedProjectId: 'P' }).rows);
+}
 check('old tasks without the new fields', shown(feedOf([task('a')], { n: 0 })).includes('a'), true);
 
 const actions = await load('lib/taskActions.ts');

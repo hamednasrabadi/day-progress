@@ -78,7 +78,7 @@ function ProfileSheet({ mode }: { mode: ProfileMode }) {
             {welcome ? null : (
               <View onTouchStart={keepTyped}>
                 <AccountCard account={account} theme={theme} />
-                <SettingsRows theme={theme} backup={backup} />
+                <SettingsRows theme={theme} exportAll={backup.exportAll} pick={backup.pick} note={backup.note} />
               </View>
             )}
           </>

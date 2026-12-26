@@ -35,10 +35,21 @@ function makeCloud() {
   const tables = Object.fromEntries(TABLES.map((t) => [t.name, new Map()]));
   let seq = 0;
   const cloud = {
-    tables, online: true, bad: null, onPush: null, pushes: 0,
+    tables, online: true, bad: null, onPush: null, pushes: 0, asked: [], onNews: null, tells: true,
     remote: {
+      async news() {
+        if (!cloud.online) throw new Error('Network request failed');
+        cloud.asked.push('news');
+        await null;
+        const news = cloud.tells ? Object.fromEntries(TABLES.map((t) => [t.name, Math.max(0, ...[...tables[t.name].values()].map((r) => r.seq)) || null])) : null;
+        const after = cloud.onNews;
+        cloud.onNews = null;
+        await after?.();
+        return news;
+      },
       async pull(table, after, limit) {
         if (!cloud.online) throw new Error('Network request failed');
+        cloud.asked.push(table);
         await null;
         return structuredClone([...tables[table].values()].filter((r) => r.seq > after).sort((a, b) => a.seq - b.seq).slice(0, limit));
       },
@@ -101,6 +112,27 @@ const settle = async (...phones) => { for (let i = 0; i < 3; i++) for (const p o
   same('key order does not matter', fingerprint(tasks, { ...row, extra: Object.fromEntries(Object.entries(row.extra).reverse()) }), fingerprint(tasks, row));
   same('half an emoji and a zero character are replaced', toRow(tasks, 't', { ...odd, text: 'a\uD83Cb\u0000' }, 5).text, 'a\uFFFDb\uFFFD');
   same('a deleted row carries no words', JSON.stringify(toRow(tasks, 't1', null, 5)).includes('سلام'), false);
+}
+
+// ── Only what is new is read ──
+{
+  const cloud = makeCloud();
+  const a = makePhone(cloud, { tasks: [task('t1')], habits: [habit('h1')] });
+  const b = makePhone(cloud);
+  a.sync.link('me'); b.sync.link('me');
+  await settle(a, b);
+  const asked = async (phone) => { cloud.asked = []; tick(); await phone.go(); return cloud.asked; };
+  same('a round without news is one question', await asked(b), ['news']);
+  a.edit('tasks', 't1', { text: 'new' }); await a.go();
+  same('one table changed, one table read', [await asked(b), b.get('tasks', 't1').text], [['news', 'tasks'], 'new']);
+  // The other phone makes a habit and ticks it between the question and the reading: its day must not come without it.
+  a.edit('habits', 'h1', { history: ['2027-01-01'] }); await a.go();
+  cloud.onNews = async () => { a.set({ habits: [...a.state.habits, habit('h2', { history: ['2027-01-02'] })] }); await a.go(); };
+  await b.go(); await settle(a, b);
+  same('a habit made in between keeps its day, on both', [a, b].map((p) => p.get('habits', 'h2')?.history), [['2027-01-02'], ['2027-01-02']]);
+  cloud.tells = false;
+  a.edit('tasks', 't1', { text: 'newer' }); await a.go();
+  same('a server that cannot tell: everything is read, as before', [(await asked(b)).length, b.get('tasks', 't1').text], [1 + TABLES.length, 'newer']);
 }
 
 // ── A first phone fills the account, a second one gets everything ──

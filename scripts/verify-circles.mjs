@@ -162,6 +162,16 @@ await b.app.join(server.circles[0].code, D1, b.name);
 same('both are in it', b.shown()[0].members.map((m) => m.id), ['a', 'b']);
 same('a wrong code says so', await b.app.join('NOPE', D1, b.name).catch((e) => e.message), 'no_such_circle');
 
+{
+  await a.app.refresh();
+  const saves = [];
+  const { set } = a.disk; a.disk.set = function (k, v) { saves.push(k); return set.call(this, k, v); };
+  const { feed } = a.state();
+  let heard = 0; const stop = a.app.use.subscribe(() => { heard++; });
+  await a.app.refresh();
+  same('an answer without news: the same list, nothing drawn, nothing saved', [a.state().feed === feed, heard, saves.length], [true, 0, 0]);
+  stop(); delete a.disk.set;
+}
 ok('ticked', a.app.toggle(id, D1));
 same('shown before the server knows', [a.days(), a.state().queue.length], [[D1], 1]);
 await a.app.refresh(); await b.app.refresh();
@@ -298,7 +308,8 @@ for (let run = 0; run < 150; run++) {
   }
   s.online = true; s.lostAnswer = false;
   for (const p of [...phones, ...phones]) await p.app.refresh();
-  same(`run ${run}: all alike`, phones.map((p) => p.shown()), phones.map(() => s.circles));
+  // As JSON, like the real answer: a field without a value and a missing one are the same.
+  same(`run ${run}: all alike`, JSON.parse(JSON.stringify(phones.map((p) => p.shown()))), JSON.parse(JSON.stringify(phones.map(() => s.circles))));
   { const all = s.circles[0].projects.flatMap((f) => f.tasks.map((t) => t.id)); same(`run ${run}: every task in one place`, all.length, new Set(all).size); }
   same(`run ${run}: every tick`, phones.map((p, i) => phones[0].days('abc'[i]).join()), want.map((w) => [...w].sort().join()));
   same(`run ${run}: every message once`, s.circles[0].messages.length, said);

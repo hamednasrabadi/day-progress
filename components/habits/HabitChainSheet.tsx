@@ -19,7 +19,8 @@ export function HabitChainSheet({ habit, theme, onClose }: { habit?: Habit; them
   const sheet = useRef<SheetHandle>(null);
   const habits = useAppStore(s => s.habits);
   const linkHabits = useAppStore(s => s.linkHabits);
-  const members = useMemo(() => (habit?.chainId ? chainMembers(habits, habit.chainId).map(h => h.id) : []), [habits, habit?.chainId]);
+  const chainId = habit?.chainId;
+  const members = useMemo(() => (chainId ? chainMembers(habits, chainId).map(h => h.id) : []), [habits, chainId]);
   const [picked, setPicked] = useState(() => (members.length ? members : habit ? [habit.id] : []));
 
   // The picked ones first, then the list as it is. Sorted once: rows must not jump while they are tapped.

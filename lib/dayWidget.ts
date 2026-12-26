@@ -49,13 +49,14 @@ function widgetData(): string {
   const from = all.intentsRolledOn && all.intentsRolledOn < today ? all.intentsRolledOn : addDays(today, -1);
   const state = { ...all, intents: all.intents.filter(i => i.date >= from) };
   const dates = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(today, i));
-  const days = Object.fromEntries(dates.map(day => [day, widgetLists(state, day)]));
+  const plans = dates.map(day => planOn(state, day));
+  const days = Object.fromEntries(dates.map((day, i) => [day, widgetLists(state, day, plans[i])]));
   const listed = (kind: 'tasks' | 'habits') => { const ids = new Set(dates.flatMap(day => days[day][kind].map(([id]) => id))); return <T extends { id: string }>(item: T) => ids.has(item.id); };
   const name = (title: string) => (state.widgetNames ? title : null);
   const { bg, surface, border, accent, success, danger, freeze, textMain, textSub } = getTheme(state.themeMode);
   return JSON.stringify({
     days,
-    plan: Object.fromEntries(dates.flatMap(day => planOn(state, day)).map(i => [i.id, [name(i.label)]])),
+    plan: Object.fromEntries(plans.flat().map(i => [i.id, [name(i.label)]])),
     tasks: Object.fromEntries(state.tasks.filter(listed('tasks')).map(t => [t.id, [name(t.text), t.color]])),
     habits: Object.fromEntries(state.habits.filter(listed('habits')).map(h => [h.id, [name(h.title), h.color, Feather.glyphMap[h.icon as keyof typeof Feather.glyphMap] ?? 0, h.targetCount]])),
     ground: surface, page: bg, track: border, arc: accent, full: success, text: textMain, sub: textSub, danger, rest: freeze,

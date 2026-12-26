@@ -1,38 +1,38 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, Dimensions, useWindowDimensions, Modal, BackHandler, AppState, type ScrollViewProps } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, useWindowDimensions, Modal, BackHandler, AppState, type ScrollViewProps } from 'react-native';
 import { Text, TextInput } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IntentPanel } from '../../components/IntentPanel';
 import { DayRatingCheckIn } from '../../components/DayRatingCheckIn';
 import { getTheme, hexToRgba, strengthColor } from '../../lib/timelineTheme';
 import { DateStrip, type DateStripHandle } from '../../components/habits/DateStrip';
-import { CARD_SPOTS, HabitCard } from '../../components/habits/HabitCard';
+import { HabitCard } from '../../components/habits/HabitCard';
+import { HabitDetail, type CardFace } from '../../components/habits/HabitDetail';
+import { HabitEditor, TIME_BLOCKS } from '../../components/habits/HabitEditor';
+import { HabitStorage, type StorageTab } from '../../components/habits/HabitStorage';
 import { JumpToDay } from '../../components/habits/JumpToDay';
 import { StrengthHistory } from '../../components/habits/StrengthHistory';
 import { PactCard } from '../../components/habits/PactCard';
 import { PactSheet } from '../../components/habits/PactSheet';
-import { ChainSection, HabitChainSheet } from '../../components/habits/HabitChainSheet';
-import { HabitTemplates } from '../../components/habits/HabitTemplates';
+import { HabitChainSheet } from '../../components/habits/HabitChainSheet';
 import { StickerRow } from '../../components/habits/Stickers';
 import { WeeklyReview } from '../../components/habits/WeeklyReview';
+import { useReviewWindow } from '../../components/habits/useReviewWindow';
 import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
 import { getPactQuestion, getPactStatus } from '../../lib/pactRules';
 import { chainPlaces, keepChains } from '../../lib/habitChains';
-import { habitFromTemplate, type HabitTemplate } from '../../lib/habitTemplates';
-import { scheduleText } from '../../lib/habitText';
 import { playSfx } from '../../lib/sounds';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
-import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib/weeklyReview';
-import { dirIcon, textAlignFor } from '../../lib/rtl';
+import { countRatings, type ReviewDraft } from '../../lib/weeklyReview';
+import { persianSafeInputStyle } from '../../lib/rtl';
 import { openProfile } from '../../lib/profileSheet';
 import { WhisperToast } from '../../components/WhisperToast';
 import { CirclesView, SpaceSwitch, type Space } from '../../components/circles/CirclesView';
 import type { StartMode } from '../../components/circles/StartSheet';
 import { hasCircles, isSignedOut, useInvite } from '../../lib/circles';
-import { Expand, PagePart, PageScroll, Travels, type ExpandHandle, type Place } from '../../components/motion/Expand';
-import { GlidePills } from '../../components/motion/GlidePills';
-import { Sheet, useTallSheetTop } from '../../components/motion/Sheet';
+import { type ExpandHandle, type Place } from '../../components/motion/Expand';
+import { Sheet } from '../../components/motion/Sheet';
 import { LEAVE, SHEET } from '../../lib/springs';
 import { putHabitAway } from '../../lib/undo';
 import { UndoToast } from '../../components/UndoToast';
@@ -41,114 +41,28 @@ import { useTappedItem } from '../../lib/tappedItem';
 import notifee from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
-import { GestureHandlerRootView, ScrollView as GHScrollView } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { useFocusEffect } from 'expo-router';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useShallow } from 'zustand/react/shallow';
-import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { PALETTE, DEFAULT_COLOR } from '../../lib/palette';
-import { readTime } from '../../lib/clockTime';
+import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { habitRemindersBroken, notificationsAllowed } from '../../lib/reminders';
 import { EmptyState } from '../../components/EmptyState';
-import { ColorPicker } from '../../components/ColorPicker';
-import { ReminderType } from '../../components/ReminderType';
-import { TimeInput } from '../../components/TimeInput';
-import { useAppStore, Habit, HabitStatus, TimeBlock } from '../../store/useAppStore';
-import { MAX_EXTRA, calculateGlobalStrength, calculateStreak, calculateStrength, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
-import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
+import { useAppStore, Habit, TimeBlock } from '../../store/useAppStore';
+import { calculateGlobalStrength, calculateStreak, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
+import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
-import { IS_FA, IS_RTL, LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_SHORT, dayLabel, dayMonth } from '../../lib/i18n/dates';
-
-const SCREEN_HEIGHT = Dimensions.get('window').height;
-const nothing = () => {};
-/** A habit card as it stood when it was tapped: its own props, `currentStatus` among them. */
-type CardFace = { currentStatus: string };
+import { LIST_SEPARATOR, num, percentText, ratio, tr } from '../../lib/i18n';
+import { dayLabel, fullDay } from '../../lib/i18n/dates';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch(e){}
 }
 
-// Color palettes now live in lib/palette.ts (single source of truth).
-// Ordered by expected usage frequency — most-used habits first
-const ICONS: (keyof typeof Feather.glyphMap)[] = [
-  // tier 1 — the usual suspects (water, exercise, read, sleep, morning)
-  'droplet',      // water
-  'activity',     // exercise / run
-  'book-open',    // read
-  'sun',          // morning / wake
-  'moon',         // sleep / night
-  'heart',        // health
-  'coffee',       // morning routine
-  'zap',          // energy / workout
-
-  // tier 2 — common but less universal
-  'edit-3',       // journal / write
-  'wind',         // meditate / breath
-  'code',         // study / work
-  'clock',        // timer / focus
-  'target',       // goal / aim
-  'check-circle', // generic "done"
-  'star',         // priority
-  'feather',      // gentle writing
-
-  // tier 3 — specialized
-  'music',        // practice instrument
-  'headphones',   // listen / podcast
-  'cpu',          // deep work / tech
-  'terminal',     // code / build
-  'briefcase',    // work
-  'calendar',     // plan / schedule
-  'eye',          // review / observe
-  'camera',       // photo / art
-
-  // tier 4 — thematic, rare
-  'crosshair',    // focus / aim
-  'anchor',       // grounding
-  'sunrise',      // early
-  'sunset',       // evening routine
-  'compass',      // direction
-  'map-pin',      // place-based
-  'tool',         // maintenance
-  'user',         // self-care
-  'award',        // achievement
-  'flag',         // milestone
-  'shield',       // discipline
-];
-
-const TIME_BLOCKS = [
-  { id: 'morning', label: tr('Morning'), icon: 'sunrise', time: tr('Wake - 12 PM') },
-  { id: 'afternoon', label: tr('Afternoon'), icon: 'sun', time: tr('12 PM - 5 PM') },
-  { id: 'evening', label: tr('Evening'), icon: 'moon', time: tr('5 PM - Sleep') },
-  { id: 'anytime', label: tr('Anytime'), icon: 'clock', time: tr('Floating Habit') },
-] as const;
-
-/** Filled in when a reminder is turned on: without a time it would never ring. */
-const USUAL_TIME: Record<TimeBlock, string> = { morning: '08:30', afternoon: '14:00', evening: '20:00', anytime: '10:00' };
-
 const JS_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const UI_DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-
-// --- CALENDAR & MATH HELPERS ---
-// Android-only: disable font padding so deep descenders (ر / ز / ژ) don't bump the TextInput's measured height.
-// Ignored on iOS. Apply to every TextInput that can receive Persian/Arabic input.
-const persianSafeInputStyle = { includeFontPadding: false as const };
-
-function getShamsiDateParts(date: Date) {
-  const j_days_in_month = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
-  let gy = date.getFullYear() - 1600; let gm = date.getMonth(); let gd = date.getDate() - 1;
-  let g_day_no = 365 * gy + Math.floor((gy + 3) / 4) - Math.floor((gy + 99) / 100) + Math.floor((gy + 399) / 400);
-  for (let i = 0; i < gm; ++i) g_day_no += [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][i];
-  if (gm > 1 && ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0))) g_day_no++;
-  g_day_no += gd; let j_day_no = g_day_no - 79; let j_np = Math.floor(j_day_no / 12053); j_day_no %= 12053;
-  let jy = 979 + 33 * j_np + 4 * Math.floor(j_day_no / 1461); j_day_no %= 1461;
-  if (j_day_no >= 366) { jy += Math.floor((j_day_no - 1) / 365); j_day_no = (j_day_no - 1) % 365; }
-  let i = 0; for (i; i < 11 && j_day_no >= j_days_in_month[i]; ++i) j_day_no -= j_days_in_month[i];
-  return { year: jy, month: i + 1, day: j_day_no + 1 };
-}
 
 // Strength Score — implementation lives in `lib/habitScore.ts` so the
 // Challenges-tab unlock can read it without dragging this whole file in.
@@ -176,20 +90,6 @@ const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('De
   </Modal>
 );
 
-// Longest consecutive-day run in a habit's completion history — the "best streak"
-// stat shown on storage trophy medallions.
-function longestRun(dates: string[] = []): number {
-  if (!dates.length) return 0;
-  const set = [...new Set(dates)].sort();
-  let best = 1, run = 1;
-  for (let i = 1; i < set.length; i++) {
-    const diff = Math.round((new Date(set[i]).getTime() - new Date(set[i - 1]).getTime()) / 86400000);
-    run = diff === 1 ? run + 1 : 1;
-    if (run > best) best = run;
-  }
-  return best;
-}
-
 const habitsIn = (habits: Habit[], block: TimeBlock) => habits.filter(h => h.status === 'active' && h.timeBlock === block);
 
 // Keeps the intent being typed above the keyboard.
@@ -205,15 +105,15 @@ export default function HabitsScreen() {
 
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
-    addOrUpdateHabit, deleteHabit, reorderHabits, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction, tickHabit,
+    deleteHabit, reorderHabits, retireHabit, toggleHabitAction, tickHabit,
     setHabitCompletionNote,
     lastDayConqueredCelebrated, setLastDayConqueredCelebrated,
     weeklyReflections, pact, setPact,
   } = useAppStore(useShallow(s => ({
     // Named one by one: the whole store would draw this screen again for every change in any tab.
     habits: s.habits, isDarkMode: s.isDarkMode, themeMode: s.themeMode, calendarType: s.calendarType, toggleCalendar: s.toggleCalendar,
-    addOrUpdateHabit: s.addOrUpdateHabit, deleteHabit: s.deleteHabit, reorderHabits: s.reorderHabits, retireHabit: s.retireHabit,
-    unretireHabit: s.unretireHabit, updateHabitStatus: s.updateHabitStatus, toggleHabitAction: s.toggleHabitAction, tickHabit: s.tickHabit,
+    deleteHabit: s.deleteHabit, reorderHabits: s.reorderHabits, retireHabit: s.retireHabit,
+    toggleHabitAction: s.toggleHabitAction, tickHabit: s.tickHabit,
     setHabitCompletionNote: s.setHabitCompletionNote,
     lastDayConqueredCelebrated: s.lastDayConqueredCelebrated, setLastDayConqueredCelebrated: s.setLastDayConqueredCelebrated,
     weeklyReflections: s.weeklyReflections, pact: s.pact, setPact: s.setPact,
@@ -228,7 +128,6 @@ export default function HabitsScreen() {
   const completionNotesUnlocked = useIsUnlocked(FEATURE_IDS.COMPLETION_NOTES);
   const strengthScoreUnlocked = useIsUnlocked(FEATURE_IDS.STRENGTH_SCORE);
   const weeklyReviewUnlocked = useIsUnlocked(FEATURE_IDS.WEEKLY_REVIEW);
-  const markDotSeen = useAppStore(s => s.markDotSeen);
   // End-of-week anchor + per-day ratings feed the Weekly Review prompt (the
   // in-content "close the week" card, shown only during its 30h window).
   const dayLog = useAppStore(s => s.dayLog);
@@ -277,72 +176,53 @@ export default function HabitsScreen() {
   // The weekly review page, and what was left in it unsaved.
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [reviewDraft, setReviewDraft] = useState<{ anchor: string; draft: ReviewDraft } | null>(null);
-  // Which retired card has revealed its hidden "bring back" button (via a long
-  // ~2s hold — deliberately not discoverable by accident).
-  const [bringBackId, setBringBackId] = useState<string | null>(null);
-  const [returnToDetail, setReturnToDetail] = useState<string | null>(null);
+  const [storageTab, setStorageTab] = useState<StorageTab>('trophies');
 
-  const [storageTab, setStorageTab] = useState<'trophies' | 'active' | 'paused'>('trophies');
-
-  const [habitModalVisible, setHabitModalVisible] = useState(false);
-  // A new habit: a ready-made one, or written by hand.
-  const [showTemplates, setShowTemplates] = useState(false);
+  // The form of a habit; `opened` counts, so every opening starts from scratch.
+  const [editor, setEditor] = useState<{ opened: number; visible: boolean; habit?: Habit; templates?: boolean }>({ opened: 0, visible: false });
   const storageSheetRef = useRef<BottomSheetModal>(null);
   // Close the storage when leaving this tab — a sheet shouldn't linger open across
   // a tab switch. useFocusEffect's cleanup runs on blur.
   useFocusEffect(useCallback(() => () => storageSheetRef.current?.dismiss(), []));
   const snapPoints = useMemo(() => ['100%'], []);
-  // The keyboard is measured against the window, the form against its sheet.
-  const editorTop = useTallSheetTop();
   const [storageIndex, setStorageIndex] = useState(-1);
+
+  const openEditor = useCallback((habit?: Habit, templates = false) => {
+    Keyboard.dismiss();
+    setEditor(e => ({ opened: e.opened + 1, visible: true, habit, templates }));
+  }, []);
+  const closeEditor = useCallback(() => {
+    Keyboard.dismiss();
+    setEditor(e => ({ ...e, visible: false }));
+  }, []);
 
   // Safe Android Back Handler
   useEffect(() => {
     const backAction = () => {
-      if (habitModalVisible) { setHabitModalVisible(false); return true; }
+      if (editor.visible) { closeEditor(); return true; }
       if (storageIndex >= 0) { storageSheetRef.current?.dismiss(); return true; }
       if (detailHabit) { detailPage.current?.close(); return true; }
       return false;
     };
     const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
     return () => backHandler.remove();
-  }, [habitModalVisible, storageIndex, detailHabit]);
+  }, [editor.visible, closeEditor, storageIndex, detailHabit]);
 
   const renderBackdrop = useCallback(
     (props: any) => <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.6} />,
     []
   );
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [newTitle, setNewTitle] = useState('');
-  const [newDescription, setNewDescription] = useState('');
-  const [newTargetCount, setNewTargetCount] = useState('1');
-  const [newUnit, setNewUnit] = useState('');
-  const [newTimeBlock, setNewTimeBlock] = useState<TimeBlock>('morning');
-  const [newColor, setNewColor] = useState(DEFAULT_COLOR);
-  const [newIcon, setNewIcon] = useState<keyof typeof Feather.glyphMap>('activity');
-  const [newScheduleType, setNewScheduleType] = useState<'days' | 'interval'>('days');
-  const [newFrequency, setNewFrequency] = useState<string[]>(UI_DAYS);
-  const [newIntervalDays, setNewIntervalDays] = useState('2');
-  const [newStartDate, setNewStartDate] = useState(getFormatDateStr());
-  const [newHasReminder, setNewHasReminder] = useState(false);
-  const [newReminderTime, setNewReminderTime] = useState('');
-  const [newReminderAlarm, setNewReminderAlarm] = useState(false);
-
   // Screen theme = the shared 3-mode palette (light / graphite dark / navy blue).
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
-
-  // Same palette, passed to the rehomed-from-Timeline components (IntentPanel /
-  // DayRatingCheckIn) — kept as its own name for clarity.
-  const tlTheme = useMemo(() => getTheme(themeMode), [themeMode]);
 
   // ── Weekly Review window ──────────────────────────────────────────────────
   // The "close the week" prompt lives in the tab content (not Settings) and is
   // only due during its 30h window (6pm on the end-of-week day → end of the next
-  // day). Recomputed each render so it flips as the window opens/closes; the
-  // submitted review saves into the Notes tab. weeklyReflections[anchor] records
-  // the close; until the window ends it can still be opened and changed.
-  const reviewWindow = getWeeklyReviewWindow(endOfWeekDay);
+  // day) and comes and goes by itself; the submitted review saves into the Notes tab.
+  // weeklyReflections[anchor] records the close; until the window ends it can still be opened
+  // and changed.
+  const reviewWindow = useReviewWindow(endOfWeekDay);
   // Locked by default — the end-of-week prompt only appears once WEEKLY_REVIEW
   // is unlocked (3 "how did it go?" day ratings logged in this tab).
   const reviewShown = weeklyReviewUnlocked && reviewWindow.open;
@@ -388,16 +268,18 @@ export default function HabitsScreen() {
     }
   }, [habits]));
 
-  // Checked when the tab opens, when the app comes back (from the phone's settings) and after an edit.
+  // Checked when the tab opens, when the app comes back (from the phone's settings) and after an
+  // edit of a reminder; a tick changes none of them.
+  const reminders = habits.filter(h => h.status === 'active' && h.hasReminder).map(h => `${h.id} ${h.reminderTime} ${!!h.reminderAlarm}`).join();
   useFocusEffect(useCallback(() => {
+    if (!reminders) { setNotifCompromised(false); return; }
     let left = false;
     const verify = () => { habitRemindersBroken().then(broken => { if (!left) setNotifCompromised(broken); }).catch(() => {}); };
     // After the edit's own reminders are in place.
     const timer = setTimeout(verify, 1500);
     const app = AppState.addEventListener('change', (state) => { if (state === 'active') verify(); });
     return () => { left = true; clearTimeout(timer); app.remove(); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [habits]));
+  }, [reminders]));
 
   const repairNotifications = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -409,28 +291,6 @@ export default function HabitsScreen() {
     } catch (e) { console.warn('Could not repair reminders', e); }
   }, []);
 
-  const openSheet = useCallback((habit?: Habit, { templates = false, isNew = false } = {}) => {
-    Keyboard.dismiss();
-    setShowTemplates(templates);
-    if (habit) {
-      setEditingId(isNew ? null : habit.id); setNewTitle(habit.title); setNewDescription(habit.description || ''); setNewColor(habit.color); setNewIcon(habit.icon);
-      setNewTargetCount(habit.targetCount.toString()); setNewUnit(habit.unit || ''); setNewTimeBlock(habit.timeBlock);
-      setNewScheduleType(habit.scheduleType || 'days'); setNewFrequency(habit.frequency || []);
-      setNewIntervalDays(habit.intervalDays?.toString() || '2'); setNewStartDate(habit.startDate || getFormatDateStr());
-      setNewHasReminder(habit.hasReminder || false); setNewReminderTime(habit.reminderTime || ''); setNewReminderAlarm(!!habit.reminderAlarm);
-    } else {
-      setEditingId(null); setNewTitle(''); setNewDescription(''); setNewTargetCount('1'); setNewUnit(''); setNewTimeBlock('morning');
-      setNewScheduleType('days'); setNewFrequency(UI_DAYS); setNewIntervalDays('2'); setNewStartDate(getFormatDateStr());
-      setNewHasReminder(false); setNewReminderTime(''); setNewReminderAlarm(false);
-    }
-    setHabitModalVisible(true);
-  }, []);
-
-  const closeSheet = useCallback(() => {
-    Keyboard.dismiss();
-    setHabitModalVisible(false);
-  }, []);
-
   const openStorage = useCallback(() => {
     Keyboard.dismiss();
     storageSheetRef.current?.present();
@@ -439,74 +299,6 @@ export default function HabitsScreen() {
   const closeStorage = useCallback(() => {
     storageSheetRef.current?.dismiss();
   }, []);
-
-  /** What follows a habit that was just made, by hand or from a template. */
-  const welcomeHabit = useCallback(() => {
-    const store = useAppStore.getState();
-    // Monotonic unlock counter (PACT + STORAGE at >=3).
-    store.incrementTotalHabitsCreated();
-    // First-habit whisper, once ever.
-    if (store.habits.length <= 1) whisperOnce('first_habit', tr("One habit. That's how everything starts."), 800);
-  }, []);
-
-  const addTemplate = useCallback((template: HabitTemplate) => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    addOrUpdateHabit(habitFromTemplate(template, `${Date.now()}_${template.id}`, getFormatDateStr(), Date.now()));
-    welcomeHabit();
-  }, [addOrUpdateHabit, welcomeHabit]);
-
-  const saveHabit = useCallback(() => {
-    if (!newTitle.trim()) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // Always read the current snapshot from the store — avoids stale closure bug
-    const existing = editingId ? useAppStore.getState().habits.find((h: Habit) => h.id === editingId) : null;
-    const newHabit: Habit = {
-      // addOrUpdateHabit replaces the whole record: whatever the editor doesn't show
-      // (completion notes, pauses, its chain, the score before an edit) stays as it was.
-      ...existing,
-      id: editingId || Date.now().toString(),
-      title: newTitle.trim(), color: newColor, icon: newIcon, timeBlock: newTimeBlock,
-      description: newDescription.trim() || undefined,
-      targetCount: Math.max(1, parseInt(newTargetCount) || 1),
-      unit: newUnit.trim(),
-      scheduleType: newScheduleType,
-      frequency: newScheduleType === 'days' ? newFrequency : [],
-      intervalDays: newScheduleType === 'interval' ? Math.max(1, parseInt(newIntervalDays) || 1) : undefined,
-      startDate: newScheduleType === 'interval' ? newStartDate : undefined,
-      hasReminder: newHasReminder && !!readTime(newReminderTime),
-      reminderTime: newHasReminder ? readTime(newReminderTime) : '',
-      reminderAlarm: newHasReminder && newReminderAlarm,
-      history: existing?.history || [],
-      restDays: existing?.restDays || [],
-      skippedDays: existing?.skippedDays || [],
-      createdAt: existing?.createdAt || Date.now(),
-      status: 'active',
-    };
-    // Forward-freeze: if the schedule or target changed on an existing habit, the live
-    // score would re-grade the whole past under the new rules. Snapshot the pre-edit
-    // score as a baseline so the walk resumes from today's value forward.
-    if (existing) {
-      const freqKey = (f?: string[]) => [...(f ?? [])].sort().join(',');
-      const scheduleOrTargetChanged =
-        existing.scheduleType !== newHabit.scheduleType ||
-        existing.targetCount !== newHabit.targetCount ||
-        (existing.intervalDays ?? null) !== (newHabit.intervalDays ?? null) ||
-        (existing.startDate ?? null) !== (newHabit.startDate ?? null) ||
-        freqKey(existing.frequency) !== freqKey(newHabit.frequency);
-      if (scheduleOrTargetChanged) {
-        const today = getFormatDateStr();
-        const { score, extra } = calculateStrength(existing, today);
-        newHabit.scoreBaseline = { date: today, value: score, extra };
-      }
-    }
-    addOrUpdateHabit(newHabit);
-    if (!editingId) welcomeHabit();
-    closeSheet();
-  }, [
-    newTitle, newDescription, newColor, newIcon, newTimeBlock, newTargetCount, newUnit,
-    newScheduleType, newFrequency, newIntervalDays, newStartDate,
-    newHasReminder, newReminderTime, newReminderAlarm, editingId, addOrUpdateHabit, closeSheet, welcomeHabit,
-  ]);
 
   // --- DATA PREP ---
   const selectedJsDayName = JS_DAYS[dayToDate(selectedDateStr).getDay()];
@@ -542,16 +334,6 @@ export default function HabitsScreen() {
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') rollToTodayIfTracking(); });
     return () => sub.remove();
   }, [rollToTodayIfTracking]);
-
-  const next14Days = useMemo(() => {
-    const today = new Date();
-    return Array.from({length: 14}).map((_, i) => { 
-      const d = new Date(today); 
-      d.setDate(today.getDate() + i); 
-      return d; 
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getFormatDateStr(new Date())]);
 
   const scheduledHabits = useMemo(() => habits.filter((h: Habit) => {
     if (h.status !== 'active') return false;
@@ -607,20 +389,7 @@ export default function HabitsScreen() {
     return data;
   }, [habits, scheduledHabits, selectedDateStr, todayStr]);
 
-  // Memoized storage list
-  const storageActive = useMemo(() => habits.filter((h: Habit) => h.status === 'active'), [habits]);
-  const storageArchived = useMemo(() => habits.filter((h: Habit) => h.status === 'archived'), [habits]);
-
-  // Retired habits kept as trophies (vanished ones are excluded — they still
-  // count in the grade but the user chose not to memorialize them).
-  const retiredHabits = useMemo(
-    () => habits.filter((h: Habit) => h.status === 'retired' && !h.vanished),
-    [habits]
-  );
-
   // ─── THE ECLIPSE LOGIC ───
-  const eclipseProgress = useSharedValue(0);
-  const prevIsAllDone = useRef(false);
   const eclipseFiredForDate = useRef<string | null>(null);
 
   // isAllDone derived from already-memoized scheduledHabits
@@ -647,21 +416,7 @@ export default function HabitsScreen() {
       // habit's own spark has been seen.
       setTimeout(() => setActiveEclipse(true), 600);
     }
-    prevIsAllDone.current = isAllDone;
   }, [isAllDone, habits, pact, selectedDateStr, lastDayConqueredCelebrated, setLastDayConqueredCelebrated]);
-
-  const eclipseUiShift = useAnimatedStyle(() => ({
-    opacity: interpolate(eclipseProgress.value, [0, 0.6], [1, 0], Extrapolation.CLAMP),
-    transform: [{ scale: interpolate(eclipseProgress.value, [0, 0.6], [1, 0.95], Extrapolation.CLAMP) }]
-  }));
-
-  const eclipseStamp = useAnimatedStyle(() => ({
-    opacity: interpolate(eclipseProgress.value, [0.4, 1], [0, 1], Extrapolation.CLAMP),
-    transform: [
-      { scale: interpolate(eclipseProgress.value, [0.4, 1], [0.95, 1], Extrapolation.CLAMP) },
-      { translateY: interpolate(eclipseProgress.value, [0.4, 1], [10, 0], Extrapolation.CLAMP) }
-    ]
-  }));
 
   // Wrapper for habit action that checks for recovery whisper
   const handleHabitAction = useCallback((id: string, action: string, dateStr: string) => {
@@ -706,21 +461,13 @@ export default function HabitsScreen() {
   const saveCompletionNote = useCallback(() => {
     if (!noteModal) return;
     setHabitCompletionNote(noteModal.habitId, noteModal.dateStr, noteModal.text);
-    const savedHabitId = noteModal.habitId;
     setNoteModal(null);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // If coming from detail view (returnToDetail set), reopen it with fresh data
-    if (detailHabit?.id === savedHabitId) {
-      setTimeout(() => {
-        const fresh = useAppStore.getState().habits.find(h => h.id === savedHabitId);
-        if (fresh) setDetailHabit({ ...fresh });
-      }, 250);
-    }
-  }, [noteModal, setHabitCompletionNote, detailHabit]);
+  }, [noteModal, setHabitCompletionNote]);
 
   const renderFlashListItem = useCallback(({ item }: any) => {
     if (item.type === 'empty') {
-      if (item.noHabits) return <EmptyState scene="sprout" title={tr('No habits yet.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} action={{ label: tr('Pick a ready-made one'), onPress: () => openSheet(undefined, { templates: true }) }} />;
+      if (item.noHabits) return <EmptyState scene="sprout" title={tr('No habits yet.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} action={{ label: tr('Pick a ready-made one'), onPress: () => openEditor(undefined, true) }} />;
       const emptyLines = [
         tr('Nothing scheduled. The day is an open field.'),
         tr('No habits today. Rest is part of the system.'),
@@ -776,7 +523,7 @@ export default function HabitsScreen() {
         notesUnlocked={completionNotesUnlocked}
       />
     );
-  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked, openSheet]);
+  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked, openEditor]);
 
   const globalStrength = useMemo(() => {
     // The ONE grade number, shared with the chart modal and the Challenges gate so
@@ -860,11 +607,19 @@ export default function HabitsScreen() {
     if (list && Keyboard.isVisible()) list.scrollToOffset({ offset: list.getAbsoluteLastScrollOffset() + by, animated: true });
   }, []);
 
+  // ── Circles: the other half of the tab ──
+  const [space, setSpace] = useState<Space>('personal');
+  const [startingCircle, setStartingCircle] = useState<StartMode | null>(null);
+  const inCircles = space === 'circles';
+  const invited = useInvite(s => s.code !== null);
+  useEffect(() => { if (invited && hasCircles) setSpace('circles'); }, [invited]);
+  const newCircle = () => { if (isSignedOut()) openProfile('profile'); else setStartingCircle('create'); };
+
   const tappedRows = useRef(flashListData);
   useEffect(() => { tappedRows.current = flashListData; }, [flashListData]);
   // A tapped reminder: today's list, moved to the habit, where it can be ticked. The Pact opens its sheet.
   useTappedItem('/habits', (item) => {
-    setHabitModalVisible(false); setDetailHabit(null); storageSheetRef.current?.dismiss();
+    closeEditor(); setDetailHabit(null); storageSheetRef.current?.dismiss();
     setSpace('personal');
     goToDay(getFormatDateStr());
     if (item === 'pact') { setPactOpen(true); return; }
@@ -874,23 +629,6 @@ export default function HabitsScreen() {
       if (row >= 0) listRef.current?.scrollToIndex({ index: row, viewPosition: 0.3, animated: true });
     }, 350);
   });
-
-  // Memoized frequency toggle
-  const handleFrequencyToggle = useCallback((day: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setNewFrequency(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
-  }, []);
-
-  // ── Circles: the other half of the tab ──
-  const [space, setSpace] = useState<Space>('personal');
-  const [startingCircle, setStartingCircle] = useState<StartMode | null>(null);
-  const inCircles = space === 'circles';
-  const invited = useInvite(s => s.code !== null);
-  useEffect(() => { if (invited && hasCircles) setSpace('circles'); }, [invited]);
-  const newCircle = () => { if (isSignedOut()) openProfile('profile'); else setStartingCircle('create'); };
-
-  const formLabel = { fontSize: 11, fontWeight: '600' as const, color: theme.textSub, marginBottom: 7 };
-  const formField = { height: 42, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg };
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -904,8 +642,7 @@ export default function HabitsScreen() {
             </View>
           </Modal>
 
-          {/* MAIN UI (WRAPPED IN ECLIPSE SHIFT) */}
-          <Animated.View style={[{ flex: 1 }, eclipseUiShift]}>
+          <View style={{ flex: 1 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -954,7 +691,7 @@ export default function HabitsScreen() {
                     )}
                   </View>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => (inCircles ? newCircle() : openSheet())} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
+                <TouchableOpacity onPress={() => (inCircles ? newCircle() : openEditor())} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
                   <Feather name="plus-circle" size={22} color={theme.textMain} />
                 </TouchableOpacity>
               </View>
@@ -1020,7 +757,7 @@ export default function HabitsScreen() {
                         Sits right under the day strip so picking a day shows that
                         day's intent; today/tomorrow are editable, past is a mirror. */}
                     <IntentPanel
-                      theme={tlTheme}
+                      theme={theme}
                       isDarkMode={isDarkMode}
                       selectedDateStr={selectedDateStr}
                       todayStr={todayStr}
@@ -1047,7 +784,7 @@ export default function HabitsScreen() {
                   // after the habits. Today only (you rate the day you're in).
                   selectedDateStr === todayStr ? (
                     <View style={{ marginTop: 28 }}>
-                      <DayRatingCheckIn theme={tlTheme} isDarkMode={isDarkMode} todayStr={todayStr} />
+                      <DayRatingCheckIn theme={theme} isDarkMode={isDarkMode} todayStr={todayStr} />
                     </View>
                   ) : null
                 }
@@ -1059,7 +796,7 @@ export default function HabitsScreen() {
                 </View>
               )}
             </View>
-          </Animated.View>
+          </View>
 
           {/* Every active habit of the block, also those not due on the selected day. */}
           {reorderBlock && (
@@ -1113,7 +850,7 @@ export default function HabitsScreen() {
                 onCancel={() => setDeleteConfirmId(null)}
                 onConfirm={() => {
                   detailPage.current?.leave();
-                  deleteHabit(deleteConfirmId); closeSheet();
+                  deleteHabit(deleteConfirmId); closeEditor();
                   setDeleteConfirmId(null);
                 }}
               />
@@ -1180,9 +917,6 @@ export default function HabitsScreen() {
                     if (noteDeleteTarget) {
                       setHabitCompletionNote(noteDeleteTarget.habitId, noteDeleteTarget.dateStr, '');
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                      // Refresh detail view
-                      const fresh = useAppStore.getState().habits.find(h => h.id === noteDeleteTarget.habitId);
-                      if (fresh && detailHabit) setDetailHabit({ ...fresh });
                     }
                     setNoteDeleteTarget(null);
                   }} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.danger }}>
@@ -1198,12 +932,7 @@ export default function HabitsScreen() {
             <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 24 }} onPress={() => setNoteModal(null)}>
               <Pressable onPress={() => {}} style={{ backgroundColor: theme.surface, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
                 <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: '900', marginBottom: 4 }}>{tr('Completion Note')}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 16 }}>{noteModal ? (() => {
-                  const [y, m, d] = noteModal.dateStr.split('-').map(Number);
-                  const date = new Date(y, m - 1, d);
-                  if (calendarType === 'shamsi') { const p = getShamsiDateParts(date); return dayMonth(p.day, SHAMSI_MONTHS_SHORT[p.month - 1], p.year); }
-                  return dayMonth(d, GREGORIAN_MONTHS_SHORT[m - 1], y);
-                })() : ''}</Text>
+                <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 16 }}>{noteModal ? fullDay(noteModal.dateStr, calendarType) : ''}</Text>
                 <View style={{ backgroundColor: theme.bg, borderRadius: 14, borderWidth: 1, borderColor: theme.border, padding: 16, minHeight: 100, marginBottom: 20 }}>
                   <TextInput
                     value={noteModal?.text || ''}
@@ -1230,506 +959,25 @@ export default function HabitsScreen() {
 
           {/* ── GORHOM STORAGE SHEET ── */}
           <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} snapPoints={snapPoints} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setStorageIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
-            <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Storage.')}</Text>
-              <TouchableOpacity onPress={closeStorage} hitSlop={15}><Feather name="x" size={24} color={theme.textMain} /></TouchableOpacity>
-            </View>
-            {/* Segmented tabs — Trophies (retired, merged in here) / Active / Paused. */}
-            <View style={{ paddingHorizontal: 24, marginBottom: 18 }}>
-              <GlidePills
-                ids={['trophies', 'active', 'paused'] as const} value={storageTab} onPress={key => { setStorageTab(key); setBringBackId(null); }}
-                style={{ gap: 6 }} chip={{ flex: 1, paddingVertical: 9, borderRadius: 12, alignItems: 'center', borderWidth: 1 }}
-                off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
-              >
-                {(key, on) => {
-                  const [label, count] = { trophies: [tr('Trophies'), retiredHabits.length], active: [tr('Active'), storageActive.length], paused: [tr('Paused'), storageArchived.length] }[key] as [string, number];
-                  return (
-                    <>
-                      <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13 }}>{label}</Text>
-                      <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.7, marginTop: 1 }}>{num(count)}</Text>
-                    </>
-                  );
-                }}
-              </GlidePills>
-            </View>
-            <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-              {/* TROPHIES — retired habits as medallions; long-press one to Bring back. */}
-              {storageTab === 'trophies' && (
-                retiredHabits.length === 0
-                  ? <EmptyState scene="shelf" title={tr('The shelf is empty.')} body={tr('A habit you retire is kept here with the strength it earned.')} theme={theme} />
-                  : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-                      {retiredHabits.map((h: Habit) => {
-                        const totalDays = new Set(h.history).size;
-                        const best = longestRun(h.history);
-                        return (
-                          <TouchableOpacity key={h.id} onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setBringBackId(bringBackId === h.id ? null : h.id); }} delayLongPress={400} activeOpacity={0.85} style={{ width: '47%', padding: 14, borderRadius: 16, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-                            <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: hexToRgba(h.color, 0.15), alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}><Feather name="award" size={25} color={h.color} /></View>
-                            <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 13.5, fontWeight: '800', marginBottom: 8 }}>{h.title}</Text>
-                            {bringBackId === h.id ? (
-                              <TouchableOpacity onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); unretireHabit(h.id, getFormatDateStr()); setBringBackId(null); }} style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: theme.textMain }}>
-                                <Text style={{ color: theme.bg, fontSize: 11, fontWeight: '900' }}>{tr('Bring back')}</Text>
-                              </TouchableOpacity>
-                            ) : (
-                              <View style={{ flexDirection: 'row', gap: 12 }}>
-                                <View style={{ alignItems: 'center' }}><Text style={{ color: h.color, fontSize: 15, fontWeight: '900' }}>{num(best)}</Text><Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '700' }}>{tr('BEST')}</Text></View>
-                                <View style={{ width: 1, backgroundColor: theme.border }} />
-                                <View style={{ alignItems: 'center' }}><Text style={{ color: theme.textMain, fontSize: 15, fontWeight: '900' }}>{num(totalDays)}</Text><Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '700' }}>{tr('DAYS')}</Text></View>
-                              </View>
-                            )}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-              )}
-              {/* ACTIVE — tap to edit, archive, or delete (only if never completed). */}
-              {storageTab === 'active' && (
-                storageActive.length === 0
-                  ? <EmptyState scene="sprout" title={tr('No active habits.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} />
-                  : storageActive.map((h: Habit) => (
-                      <View key={h.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center' }}>
-                        <TouchableOpacity style={{ flex: 1 }} onPress={() => { closeStorage(); openSheet(h); }}>
-                          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '800' }}>{h.title}</Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', textTransform: 'capitalize' }}>{tr(h.timeBlock)}</Text>
-                            <Feather name="edit-2" size={10} color={theme.textSub} />
-                          </View>
-                        </TouchableOpacity>
-                        <View style={{ flexDirection: 'row', gap: 12 }}>
-                          <TouchableOpacity onPress={() => updateHabitStatus(h.id, 'archived')} hitSlop={15} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="archive" size={18} color={theme.textSub} /></TouchableOpacity>
-                          {h.history.length === 0 && <TouchableOpacity onPress={() => setDeleteConfirmId(h.id)} hitSlop={15} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="trash-2" size={18} color={theme.danger} /></TouchableOpacity>}
-                        </View>
-                      </View>
-                    ))
-              )}
-              {/* PAUSED — archived; restore or delete (only if never completed). */}
-              {storageTab === 'paused' && (
-                storageArchived.length === 0
-                  ? <EmptyState scene="bench" title={tr('Nothing is paused.')} body={tr('A paused habit waits here, and its strength waits with it.')} theme={theme} />
-                  : storageArchived.map((h: Habit) => (
-                      <View key={h.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '800' }}>{h.title}</Text>
-                          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', textTransform: 'capitalize', marginTop: 4 }}>{tr(h.timeBlock)}</Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', gap: 12 }}>
-                          <TouchableOpacity onPress={() => updateHabitStatus(h.id, 'active')} hitSlop={15} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="refresh-ccw" size={18} color={theme.success} /></TouchableOpacity>
-                          {h.history.length === 0 && <TouchableOpacity onPress={() => setDeleteConfirmId(h.id)} hitSlop={15} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="trash-2" size={18} color={theme.danger} /></TouchableOpacity>}
-                        </View>
-                      </View>
-                    ))
-              )}
-            </BottomSheetScrollView>
+            <HabitStorage tab={storageTab} onTab={setStorageTab} theme={theme} onClose={closeStorage} onEdit={openEditor} onRemove={h => setDeleteConfirmId(h.id)} />
           </BottomSheetModal>
 
-          {/* ── EDIT HABIT ── */}
-          <Sheet
-            visible={habitModalVisible} theme={theme} tall
-            onClose={() => {
-              closeSheet();
-              // Refresh detail view with latest habit data if it's open
-              if (detailHabit) {
-                const h = useAppStore.getState().habits.find(hb => hb.id === detailHabit.id);
-                if (h) setDetailHabit({ ...h });
-              }
-            }}
-            header={
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 6, paddingBottom: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-                {/* With ready-made ones there is nothing to cancel, only Done: the space stays. */}
-                <Pressable hitSlop={15} onPress={closeSheet} disabled={!editingId && showTemplates} style={{ opacity: !editingId && showTemplates ? 0 : 1 }}>
-                  <Text style={{ color: theme.textSub, fontWeight: '600', fontSize: 14 }}>{tr('Cancel')}</Text>
-                </Pressable>
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingId ? tr('EDIT HABIT') : tr('NEW HABIT')}</Text>
-                {/* Ready-made ones are saved by their own +. */}
-                <Pressable onPress={!editingId && showTemplates ? closeSheet : saveHabit} style={{ backgroundColor: theme.textMain, paddingHorizontal: 15, paddingVertical: 7, borderRadius: 100 }}>
-                  <Text style={{ color: theme.bg, fontWeight: '700', fontSize: 13 }}>{!editingId && showTemplates ? tr('Done') : tr('Commit')}</Text>
-                </Pressable>
-              </View>
-            }
-          >
-            <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={editorTop} style={{ flex: 1 }}>
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: 40, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
-              
-              {!editingId && (
-                <View style={{ backgroundColor: theme.bg, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 16 }}>
-                  <GlidePills
-                    ids={['own', 'ready'] as const} value={showTemplates ? 'ready' : 'own'} onPress={id => { Haptics.selectionAsync(); Keyboard.dismiss(); setShowTemplates(id === 'ready'); }}
-                    chip={{ flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 9 }} off={{}} on={theme.surface}
-                  >
-                    {(id, on) => <Text style={{ color: on ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 13 }}>{id === 'ready' ? tr('Ready-made') : tr('Your own')}</Text>}
-                  </GlidePills>
-                </View>
-              )}
+          {editor.opened > 0 && (
+            <HabitEditor
+              key={editor.opened} visible={editor.visible} habit={editor.habit} templates={editor.templates} theme={theme} onClose={closeEditor}
+              // The question opens once the sheet is out of its way: iOS shows one window at a time.
+              onRetire={h => setTimeout(() => setRetireTarget(h), LEAVE + 40)} onRemove={h => setDeleteConfirmId(h.id)}
+            />
+          )}
 
-              {!editingId && showTemplates ? (
-                <HabitTemplates habits={habits} theme={theme} onAdd={addTemplate} onEdit={t => openSheet(habitFromTemplate(t, '', getFormatDateStr(), Date.now()), { isNew: true })} />
-              ) : (<>
-              <TextInput style={[{ fontSize: 22, fontWeight: '800', padding: 0, marginBottom: 6, color: theme.textMain }, persianSafeInputStyle]} placeholder={tr("What's the habit?")} placeholderTextColor={theme.textSub} value={newTitle} onChangeText={setNewTitle} />
-
-              <TextInput style={[{ fontSize: 14, fontWeight: '400', lineHeight: 21, padding: 0, marginBottom: 18, color: theme.textSub }, persianSafeInputStyle]} placeholder={tr('Why it matters (optional)')} placeholderTextColor={theme.textSub} value={newDescription} onChangeText={setNewDescription} multiline maxLength={200} />
-
-              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={formLabel}>{tr('Daily Target')}</Text>
-                  <View style={[formField, { flexDirection: 'row', alignItems: 'center' }]}>
-                    <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTargetCount(prev => Math.max(1, parseInt(prev||'1') - 1).toString()); }} hitSlop={4} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><Feather name="minus" size={16} color={theme.textMain} /></Pressable>
-                    <TextInput style={{ flex: 1, padding: 0, color: theme.textMain, fontSize: 16, fontWeight: '700', textAlign: 'center' }} value={num(newTargetCount)} onChangeText={(val) => setNewTargetCount(toLatinDigits(val).replace(/[^0-9]/g, ''))} keyboardType="numeric" />
-                    <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTargetCount(prev => (parseInt(prev||'1') + 1).toString()); }} hitSlop={4} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><Feather name="plus" size={16} color={theme.textMain} /></Pressable>
-                  </View>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={formLabel}>{tr('Unit')}</Text>
-                  <TextInput style={[formField, { fontSize: 14, fontWeight: '600', paddingHorizontal: 12, paddingVertical: 0, color: theme.textMain }, persianSafeInputStyle]} placeholder={tr('e.g. ml')} placeholderTextColor={theme.textSub} value={newUnit} onChangeText={setNewUnit} />
-                </View>
-              </View>
-
-              <View style={{ marginBottom: 20 }}>
-                <Text style={formLabel}>{tr('Time Block')}</Text>
-                <GlidePills
-                  ids={TIME_BLOCKS.map(block => block.id)} value={newTimeBlock} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTimeBlock(id); }} style={{ gap: 6 }}
-                  chip={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12, borderWidth: 1 }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
-                >
-                  {(id, on) => {
-                    const block = TIME_BLOCKS.find(b => b.id === id)!;
-                    return (
-                      <>
-                        <Feather name={block.icon} size={16} color={on ? theme.bg : theme.textSub} style={{ marginBottom: 5 }} />
-                        <Text numberOfLines={1} style={{ color: on ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '600' }}>{block.label}</Text>
-                      </>
-                    );
-                  }}
-                </GlidePills>
-              </View>
-
-              <View style={{ marginBottom: 20 }}>
-                <Text style={formLabel}>{tr('How Often?')}</Text>
-                <View style={{ backgroundColor: theme.bg, padding: 3, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 8 }}>
-                  <GlidePills
-                    ids={['days', 'interval'] as const} value={newScheduleType} onPress={type => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewScheduleType(type); }}
-                    chip={{ flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 9 }} off={{}} on={theme.surface}
-                  >
-                    {(type, on) => <Text style={{ color: on ? theme.textMain : theme.textSub, fontWeight: '600', fontSize: 13 }}>{type === 'days' ? tr('Specific Days') : tr('Intervals')}</Text>}
-                  </GlidePills>
-                </View>
-
-                {newScheduleType === 'days' ? (
-                  // The whole week on one line. Persian day names only fit as their first letter.
-                  <View style={{ flexDirection: 'row', gap: 5 }}>
-                    {UI_DAYS.map(day => {
-                      const isSelected = newFrequency.includes(day);
-                      const at = JS_DAYS.indexOf(day);
-                      return (
-                        <Pressable key={day} onPress={() => handleFrequencyToggle(day)} accessibilityRole="checkbox" accessibilityLabel={WEEKDAYS[at]} accessibilityState={{ checked: isSelected }} style={{ flex: 1, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border }}>
-                          <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: '600', fontSize: 12.5 }}>{(IS_FA ? WEEKDAYS_MIN : WEEKDAYS_SHORT)[at]}</Text>
-                        </Pressable>
-                      )
-                    })}
-                  </View>
-                ) : (
-                  <View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14, paddingVertical: 8 }}>
-                      <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Every')}</Text>
-                      <TextInput style={{ width: 52, height: 34, padding: 0, borderRadius: 9, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, color: theme.textMain, fontSize: 15, fontWeight: '600', textAlign: 'center' }} value={num(newIntervalDays)} onChangeText={(val) => setNewIntervalDays(toLatinDigits(val))} keyboardType="numeric" />
-                      <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Days')}</Text>
-                    </View>
-                    <Text style={[formLabel, { marginTop: 14 }]}>{tr('Starting From:')}</Text>
-                    <GHScrollView horizontal showsHorizontalScrollIndicator={false}>
-                      <GlidePills
-                        ids={next14Days.map(date => getFormatDateStr(date))} value={newStartDate} onPress={day => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewStartDate(day); }} style={{ gap: 6 }}
-                        chip={{ minWidth: 48, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, alignItems: 'center' }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
-                      >
-                        {(day, on) => {
-                          const date = dayToDate(day);
-                          return (
-                            <>
-                              <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '600', fontSize: 10 }}>{day === getFormatDateStr() ? tr('Today') : WEEKDAYS_SHORT[date.getDay()]}</Text>
-                              <Text style={{ color: on ? theme.bg : theme.textMain, fontWeight: '700', fontSize: 15 }}>{num(calendarType === 'shamsi' ? getShamsiDateParts(date).day : date.getDate())}</Text>
-                            </>
-                          );
-                        }}
-                      </GlidePills>
-                    </GHScrollView>
-                  </View>
-                )}
-              </View>
-
-              <View style={{ marginBottom: 20 }}>
-                <Text style={formLabel}>{tr('Appearance')}</Text>
-                <ColorPicker colors={PALETTE} value={newColor} onChange={setNewColor} ringColor={theme.textMain} borderColor={theme.border} gap={12} maxSize={34} style={{ marginBottom: 14 }} />
-                <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                  {ICONS.map(i => (
-                    <Pressable key={i} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewIcon(i); }} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: newIcon === i ? theme.textMain : theme.bg, borderRadius: 11, borderWidth: 1, borderColor: newIcon === i ? theme.textMain : theme.border }}>
-                      <Feather name={i} size={17} color={newIcon === i ? theme.bg : theme.textSub} />
-                    </Pressable>
-                  ))}
-                </GHScrollView>
-              </View>
-
-              <View>
-                <Text style={formLabel}>{tr('Alert')}</Text>
-                <View style={{ backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14 }}>
-                  <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewHasReminder(!newHasReminder); if (!newHasReminder && !newReminderTime) setNewReminderTime(USUAL_TIME[newTimeBlock]); }} accessibilityRole="switch" accessibilityState={{ checked: newHasReminder }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 48 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Feather name="bell" size={16} color={newHasReminder ? theme.textMain : theme.textSub} /><Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '600' }}>{tr('Remind Me')}</Text></View>
-                    <View style={{ width: 40, height: 22, borderRadius: 11, backgroundColor: newHasReminder ? theme.textMain : theme.surface, borderWidth: 1, borderColor: newHasReminder ? theme.textMain : theme.border, justifyContent: 'center', paddingHorizontal: 2 }}>
-                      <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: newHasReminder ? theme.bg : theme.textSub, alignSelf: newHasReminder ? 'flex-end' : 'flex-start' }} />
-                    </View>
-                  </Pressable>
-                  {newHasReminder && (
-                    <View style={{ gap: 9, paddingVertical: 9, borderTopWidth: 1, borderTopColor: theme.border }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
-                        <TimeInput value={newReminderTime} onChange={setNewReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
-                      </View>
-                      <ReminderType alarm={newReminderAlarm} onChange={setNewReminderAlarm} theme={theme} />
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              {editingId && (() => {
-                // Habits with real history can only be Retired (progress is
-                // respected); only a blank, never-completed habit can be Removed.
-                const editingHabit = useAppStore.getState().habits.find(h => h.id === editingId);
-                const hasHistory = (editingHabit?.history?.length || 0) > 0;
-                const button = { marginTop: 20, height: 44, borderRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const, borderWidth: 1 };
-                if (hasHistory) {
-                  return (
-                    <TouchableOpacity
-                      style={[button, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                      // The question opens once the sheet is out of its way: iOS shows one window at a time.
-                      onPress={() => { closeSheet(); if (editingHabit) setTimeout(() => setRetireTarget(editingHabit), LEAVE + 40); }}
-                    >
-                      <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Retire Habit')}</Text>
-                    </TouchableOpacity>
-                  );
-                }
-                return (
-                  <TouchableOpacity
-                    style={[button, { backgroundColor: theme.danger + '15', borderColor: theme.danger + '30' }]}
-                    onPress={() => { setDeleteConfirmId(editingId); }}
-                  >
-                    <Text style={{ color: theme.danger, fontWeight: '600', fontSize: 14 }}>{tr('Remove Habit')}</Text>
-                  </TouchableOpacity>
-                );
-              })()}
-
-              </>)}
-              </ScrollView>
-            </KeyboardAvoidingView>
-          </Sheet>
-
-
-          {/* ── HABIT DETAIL VIEW — positioned overlay so BottomSheet edit can stack above it ── */}
-          {detailHabit && (() => {
-              const dh = useAppStore.getState().habits.find(h => h.id === detailHabit.id) || detailHabit;
-              const { score: dhStrength, extra: dhExtra } = calculateStrength(dh, getFormatDateStr());
-              const dhStreak = calculateStreak(dh, getFormatDateStr());
-              const dhCreated = new Date(dh.createdAt);
-              const dhDaysActive = diffInDays(getFormatDateStr(dhCreated), getFormatDateStr());
-              const dhTotalCompletions = dh.history.length;
-              const dhNotes = Object.entries(dh.completionNotes || {}).sort(([a], [b]) => b.localeCompare(a));
-
-              // Cross-tab: challenges that link this habit (only active ones worth showing).
-              // Reads the new `links` model, with a legacy linkedHabitIds fallback for
-              // any challenge not yet migrated.
-              const linkedChallenges = (useAppStore.getState().challenges || []).filter(
-                c => (c.links?.some(l => l.habitId === dh.id) || c.linkedHabitIds?.includes(dh.id)) && c.deadState === 'active'
-              );
-
-              // Format a YYYY-MM-DD string according to the active calendar
-              const formatCalDate = (dateStr: string) => {
-                const [y, m, d] = dateStr.split('-').map(Number);
-                const date = new Date(y, m - 1, d);
-                if (calendarType === 'shamsi') {
-                  const parts = getShamsiDateParts(date);
-                  return dayMonth(parts.day, SHAMSI_MONTHS_SHORT[parts.month - 1], parts.year);
-                }
-                return dayMonth(d, GREGORIAN_MONTHS_SHORT[m - 1], y);
-              };
-
-              const cardHeight = openedFrom?.place.height ?? 0;
-              const detailLabel = { fontSize: 11, lineHeight: 16, fontWeight: '600' as const, color: theme.textSub };
-
-              return (
-                <View style={[StyleSheet.absoluteFill, { zIndex: 50 }]}>
-                <Expand
-                  key={detailHabit.id} ref={detailPage} from={openedFrom?.place ?? null} ground={theme.bg} onClosed={forgetDetail}
-                  face={openedFrom && <HabitCard untitled {...openedFrom.face} habit={dh} theme={theme} onAction={nothing} onOpen={nothing} onLocked={nothing} onArchive={nothing} />}
-                >
-                  <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-                    {/* Header */}
-                    <PagePart style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-                      <TouchableOpacity onPress={() => detailPage.current?.close()} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Feather name={dirIcon('chevron-left')} size={20} color={theme.textMain} />
-                        <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '600' }}>{tr('Habits')}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => { openSheet(dh); }} style={{ backgroundColor: theme.surface, paddingHorizontal: 15, paddingVertical: 6, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
-                        <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 13 }}>{tr('Edit')}</Text>
-                      </TouchableOpacity>
-                    </PagePart>
-
-                    <PageScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 }}>
-                      {/* Title + icon: the two parts the card has too, so they travel from their places in it. */}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-                        <Travels rtl={IS_RTL} spot={{ start: CARD_SPOTS.icon.start, middle: cardHeight / 2 }} size={CARD_SPOTS.icon.size / 44} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: hexToRgba(dh.color, 0.15), justifyContent: 'center', alignItems: 'center' }}>
-                          <Feather name={dh.icon} size={19} color={dh.color} />
-                        </Travels>
-                        <View style={{ flex: 1 }}>
-                          <Travels rtl={IS_RTL} spot={{ start: CARD_SPOTS.title.start, middle: CARD_SPOTS.title.top + 11 }} size={CARD_SPOTS.title.fontSize / 21} seen={openedFrom?.face.currentStatus === 'pending' ? 1 : 0.35}>
-                            <Text style={{ color: theme.textMain, fontSize: 21, lineHeight: 29, fontWeight: '800' }}>{dh.title}</Text>
-                          </Travels>
-                          <PagePart><Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr('{targetCount} {unit} • {timeBlock} • {dhDaysActive}d active', { targetCount: dh.targetCount, unit: dh.unit, timeBlock: tr(dh.timeBlock), dhDaysActive })}</Text></PagePart>
-                        </View>
-                      </View>
-
-                      <PagePart>
-
-                      {/* Description — the "why", shown only when set */}
-                      {dh.description ? (
-                        <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '400', lineHeight: 21, marginBottom: 14, opacity: 0.85 }}>{dh.description}</Text>
-                      ) : null}
-
-                      {/* Strength, streak and total: one card, three columns. */}
-                      <View style={{ flexDirection: 'row', backgroundColor: theme.surface, borderRadius: 14, paddingVertical: 11, borderWidth: 1, borderColor: theme.border, marginBottom: 14 }}>
-                        {([
-                          [tr('Strength'), percentText(dhStrength), strengthColor(dhStrength, theme, dh.color)],
-                          [tr('Streak'), num(dhStreak), dhStreak > 0 ? '#FF8C00' : theme.textSub],
-                          [tr('Total'), num(dhTotalCompletions), theme.textMain],
-                        ] as const).map(([label, value, color], i) => (
-                          <View key={label} style={{ flex: 1, alignItems: 'center', paddingHorizontal: 6, borderLeftWidth: i ? 1 : 0, borderLeftColor: theme.border }}>
-                            <Text numberOfLines={1} style={{ fontSize: 22, lineHeight: 30, fontWeight: '800', color }}>{value}</Text>
-                            <Text numberOfLines={1} style={{ fontSize: 11, lineHeight: 16, fontWeight: '500', color: theme.textSub }}>{label}</Text>
-                          </View>
-                        ))}
-                      </View>
-
-                      {/* A full score has nowhere to go: say what doing it still brings. */}
-                      {strengthScoreUnlocked && dhStrength === 100 && dh.status === 'active' && (
-                        <View style={{ marginTop: -4, marginBottom: 14 }}>
-                          <View style={{ height: 3, borderRadius: 2, backgroundColor: theme.border, overflow: 'hidden', marginBottom: 6 }}>
-                            <View style={{ width: `${(dhExtra / MAX_EXTRA) * 100}%`, height: '100%', backgroundColor: dh.color }} />
-                          </View>
-                          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', lineHeight: 18 }}>
-                            {dhExtra >= MAX_EXTRA ? tr('It counts twice in your total. Going on keeps it there.') : tr('At 100, every completion makes this habit count for more in your total, up to twice.')}
-                          </Text>
-                        </View>
-                      )}
-
-                      {/* 30-day strip — larger version */}
-                      <View style={{ marginBottom: 14 }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 7 }}>
-                          <Text style={detailLabel}>{tr('Last 30 days')}</Text>
-                          <Text style={{ fontSize: 10, fontWeight: '500', color: theme.textSub }}>{tr('Today')}</Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', gap: 3, flexWrap: 'nowrap' }}>
-                          {Array.from({ length: 30 }).map((_, i) => {
-                            const d = new Date(); d.setDate(d.getDate() - (29 - i));
-                            const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                            const count = dh.history.filter((h: string) => h === dStr).length;
-                            const isDone = count >= dh.targetCount;
-                            const isRest = dh.restDays?.includes(dStr);
-                            const isSkip = dh.skippedDays?.includes(dStr);
-                            const isFut = dStr > getFormatDateStr();
-                            const color = isFut ? theme.border + '30' : isDone ? dh.color : isRest ? theme.freeze + '60' : isSkip ? theme.danger + '60' : theme.border;
-                            return <View key={i} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: color }} />;
-                          })}
-                        </View>
-                      </View>
-
-                      {/* Schedule info */}
-                      <View style={{ backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}>
-                        <Text style={[detailLabel, { marginBottom: 3 }]}>{tr('Schedule')}</Text>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 }}>
-                          <Text style={{ flexShrink: 1, color: theme.textMain, fontSize: 14, lineHeight: 21, fontWeight: '600' }}>
-                            {scheduleText(dh, dh.scheduleType === 'interval')}
-                          </Text>
-                          {dh.hasReminder && <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr(dh.reminderAlarm ? 'Alarm at {reminderTime}' : 'Reminder at {reminderTime}', { reminderTime: num(dh.reminderTime) })}</Text>}
-                        </View>
-                      </View>
-
-                      <ChainSection habit={dh} theme={theme} />
-
-                      {/* Linked challenges — cross-tab reference */}
-                      {linkedChallenges.length > 0 && (
-                        <View style={{ marginTop: 6, marginBottom: 14 }}>
-                          <Text style={[detailLabel, { marginBottom: 7 }]}>{tr('Powers')}</Text>
-                          {linkedChallenges.map(c => (
-                            <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: theme.border, borderLeftWidth: 3, borderLeftColor: c.color, marginBottom: 6 }}>
-                            <Feather name="award" size={16} color={c.color} />
-                            <View style={{ flex: 1 }}>
-                              <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }} numberOfLines={1}>{c.title}</Text>
-                              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{ratio(c.current, c.target)} {c.unit}</Text>
-                            </View>
-                            <View style={{ width: 60, height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden' }}>
-                              <View style={{ width: `${Math.min(100, (c.current / c.target) * 100)}%`, height: '100%', backgroundColor: c.color }} />
-                            </View>
-                          </View>
-                          ))}
-                        </View>
-                      )}
-
-                      {/* Completion notes */}
-                      {dhNotes.length > 0 && (
-                        <View style={{ marginTop: 6, marginBottom: 14 }}>
-                          <Text style={[detailLabel, { marginBottom: 7 }]}>{tr('Notes')}</Text>
-                          {dhNotes.slice(0, 10).map(([date, note]) => {
-                            const noteIsRtl = /[\u0600-\u06FF]/.test(note);
-                            const daysSince = diffInDays(date, getFormatDateStr());
-                            const isEditable = daysSince <= 3;
-                            return (
-                              <Pressable
-                                key={date}
-                                onPress={() => {
-                                  if (!isEditable) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
-                                  detailPage.current?.leave();
-                                  setTimeout(() => handleNotePress(dh.id, date), LEAVE + 40);
-                                }}
-                                onLongPress={() => {
-                                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                                  setNoteDeleteTarget({ habitId: dh.id, dateStr: date });
-                                }}
-                                delayLongPress={1500}
-                                style={{ backgroundColor: theme.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: theme.border, marginBottom: 8, opacity: isEditable ? 1 : 0.75 }}
-                              >
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                                  <Text style={{ fontSize: 11, fontWeight: '500', color: theme.textSub }}>{formatCalDate(date)}</Text>
-                                  {!isEditable && <Feather name="lock" size={9} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                                </View>
-                                <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '400', lineHeight: 21, textAlign: textAlignFor(noteIsRtl), writingDirection: noteIsRtl ? 'rtl' : 'ltr' }}>{note}</Text>
-                              </Pressable>
-                            );
-                          })}
-                          <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '400', marginTop: 2 }}>{tr('Tap within 3 days to edit. Hold to delete.')}</Text>
-                        </View>
-                      )}
-                      </PagePart>
-                    </PageScroll>
-
-                    {/* Bottom bar — sits on the scene's bottom; tab layout already handles home indicator */}
-                    <PagePart style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: theme.bg }}>
-                      {/* Archive = long-pause: set it aside, comes back later. */}
-                      <TouchableOpacity onPress={() => { putHabitAway(dh.id); detailPage.current?.leave(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Feather name="archive" size={16} color={theme.textSub} />
-                        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Archive')}</Text>
-                      </TouchableOpacity>
-                      {dh.history.length === 0 ? (
-                        // No track record yet → a clean Remove is allowed (mistake scrub).
-                        <TouchableOpacity onPress={() => setDeleteConfirmId(dh.id)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Feather name="trash-2" size={16} color={theme.danger} />
-                          <Text style={{ color: theme.danger, fontSize: 13, fontWeight: '600' }}>{tr('Remove')}</Text>
-                        </TouchableOpacity>
-                      ) : (
-                        // Has history → honor it: Retire keeps the trophy + frozen score.
-                        <TouchableOpacity onPress={() => setRetireTarget(dh)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Feather name="award" size={16} color={theme.textMain} />
-                          <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }}>{tr('Retire')}</Text>
-                        </TouchableOpacity>
-                      )}
-                    </PagePart>
-                  </SafeAreaView>
-                </Expand>
-                </View>
-              );
-            })()}
+          {/* Over the list, so the form can stand above it. */}
+          {detailHabit && (
+            <HabitDetail
+              key={detailHabit.id} habit={detailHabit} from={openedFrom} page={detailPage} today={todayStr} theme={theme} onClosed={forgetDetail}
+              onEdit={openEditor} onRetire={setRetireTarget} onRemove={h => setDeleteConfirmId(h.id)}
+              onNote={handleNotePress} onDeleteNote={(habitId, dateStr) => setNoteDeleteTarget({ habitId, dateStr })}
+            />
+          )}
 
           {pactOpen && <PactSheet theme={theme} today={todayStr} onWhisper={whisper} onClose={() => setPactOpen(false)} />}
 

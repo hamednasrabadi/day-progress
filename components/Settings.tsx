@@ -5,7 +5,7 @@
  * They are read straight from the store, so a toggle re-renders nothing behind the sheet.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, TouchableOpacity, View } from 'react-native';
 import { Text } from '../lib/typography';
 import * as Haptics from 'expo-haptics';
@@ -46,14 +46,14 @@ export function useBackup() {
   const [restoring, setRestoring] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
-  const exportAll = async () => {
+  const exportAll = useCallback(async () => {
     setNote(null);
     const res = await exportBackup(); // no keys = full backup (the one-tap path)
     if (!res.ok) setNote({ kind: 'err', text: res.reason });
     else if (res.videosLeftOut > 0) setNote({ kind: 'err', text: videosLeftOutText(res.videosLeftOut) });
-  };
+  }, []);
 
-  const pick = async () => {
+  const pick = useCallback(async () => {
     setNote(null);
     const res = await pickAndReadBackup();
     if (!res.ok) {
@@ -64,17 +64,18 @@ export function useBackup() {
     // extraction (finalizeMedia, for a .zip) is deferred to confirm so the dialog
     // appears instantly instead of waiting through it.
     setPending({ payload: res.payload, exportedAt: res.envelope?.exportedAt, finalizeMedia: res.finalizeMedia });
-  };
+  }, []);
 
   const restore = async () => {
     if (!pending || restoring) return;
+    const extract = pending.finalizeMedia ?? (async () => {});
     setRestoring(true);
     setProgress(null);
     try {
       // Extract bundled media now (post-confirm) so a cancelled restore writes
       // nothing and the confirm dialog wasn't held up by it. No-op for a .json.
       // The progress callback drives the bar (done / total media files).
-      await pending.finalizeMedia?.((done, total) => setProgress({ done, total }));
+      await extract((done, total) => setProgress({ done, total }));
       // One-tap full restore: every current slice. (Meta — unlock state, counters
       // — always rides along inside applyBackup regardless of the key list.)
       applyBackup(pending.payload, [...ALL_KEYS]);
@@ -82,11 +83,10 @@ export function useBackup() {
       setNote({ kind: 'ok', text: tr('Backup restored.') });
     } catch (e: any) {
       setNote({ kind: 'err', text: errorText(e, tr('Restore failed.')) });
-    } finally {
-      setRestoring(false);
-      setProgress(null);
-      setPending(null);
     }
+    setRestoring(false);
+    setProgress(null);
+    setPending(null);
   };
 
   return { note, pending, restoring, progress, exportAll, pick, restore, cancel: () => { if (!restoring) setPending(null); } };
@@ -162,7 +162,7 @@ function useMissingAccess(): [keyof AlarmAccess | null, () => void] {
   return [lacks, allow];
 }
 
-export function SettingsRows({ theme, backup }: { theme: Theme; backup: Backup }) {
+export const SettingsRows = React.memo(function SettingsRows({ theme, exportAll, pick, note }: Pick<Backup, 'exportAll' | 'pick' | 'note'> & { theme: Theme }) {
   // Read one by one, so a toggle re-renders just this sheet, not the whole Habits screen.
   const themeMode         = useAppStore(s => s.themeMode);
   const setThemeMode      = useAppStore(s => s.setThemeMode);
@@ -247,12 +247,12 @@ export function SettingsRows({ theme, backup }: { theme: Theme; backup: Backup }
       </Group>
 
       <Group label={tr('BACKUP AND DATA')} theme={theme}>
-        <Row theme={theme} icon="download" title={tr('Export everything')} note={tr('Save a .zip backup of all your data — including photos, voice memos and videos.')} onPress={backup.exportAll}>{more}</Row>
-        <Row theme={theme} icon="upload" title={tr('Import from file')} note={tr('Restore everything from a backup file (.zip, or an older .json).')} onPress={backup.pick}>{more}</Row>
+        <Row theme={theme} icon="download" title={tr('Export everything')} note={tr('Save a .zip backup of all your data — including photos, voice memos and videos.')} onPress={exportAll}>{more}</Row>
+        <Row theme={theme} icon="upload" title={tr('Import from file')} note={tr('Restore everything from a backup file (.zip, or an older .json).')} onPress={pick}>{more}</Row>
       </Group>
-      {backup.note ? (
-        <Text accessibilityLiveRegion="polite" style={{ color: backup.note.kind === 'ok' ? theme.success : theme.danger, fontSize: 13, fontWeight: '600', lineHeight: 20, marginTop: -12, marginBottom: 20, paddingHorizontal: 4 }}>
-          {backup.note.text}
+      {note ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: note.kind === 'ok' ? theme.success : theme.danger, fontSize: 13, fontWeight: '600', lineHeight: 20, marginTop: -12, marginBottom: 20, paddingHorizontal: 4 }}>
+          {note.text}
         </Text>
       ) : null}
 
@@ -265,4 +265,4 @@ export function SettingsRows({ theme, backup }: { theme: Theme; backup: Backup }
       <DepthMap visible={depthMapOpen} onClose={() => setDepthMapOpen(false)} theme={theme} isDarkMode={theme.isDark} />
     </>
   );
-}
+});

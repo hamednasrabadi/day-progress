@@ -100,6 +100,15 @@ export function withPending(circles: Circle[], queue: Pending[], me: string | nu
 export const settle = (circles: Circle[], op: Pending, me: string): Circle[] =>
   withPending(circles, [op], me).map((c) => (op.kind === 'message' && c.id === op.circleId ? { ...c, messages: c.messages.map(({ waiting, ...m }) => m) } : c));
 
+/** The answer of the server with every circle that is as it was still the same object, or the old list when all of them are: nothing is drawn or saved again for it. */
+export function keepSame(before: Circle[], now: Circle[]): Circle[] {
+  const next = now.map((circle) => {
+    const old = before.find((c) => c.id === circle.id);
+    return old && JSON.stringify(old) === JSON.stringify(circle) ? old : circle;
+  });
+  return next.length === before.length && next.every((c, i) => c === before[i]) ? before : next;
+}
+
 /** Which day of the circle it is. Before the first one for someone whose date is behind the creator's. */
 export function dayOf(circle: Circle, today: string): { n: number; state: 'soon' | 'running' | 'over' } {
   const n = diffInDays(circle.startsOn, today) + 1;

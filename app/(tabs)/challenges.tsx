@@ -8,7 +8,7 @@ import { Feather } from '@expo/vector-icons';
 import {
   StyleSheet, View, ScrollView, TouchableOpacity, Pressable, Dimensions,
   Platform, Modal, Animated, Easing, Keyboard,
-  StatusBar, LayoutAnimation, UIManager, BackHandler, Switch
+  StatusBar, LayoutAnimation, UIManager, BackHandler, Switch, AppState
 } from 'react-native';
 import { NativeTextInput, Text, TextInput, uiFont } from '../../lib/typography';
 import { GestureHandlerRootView, ScrollView as GHScrollView, Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -29,8 +29,9 @@ import { playSfx } from '../../lib/sounds';
 import Reanimated, { useSharedValue, useAnimatedProps, useAnimatedStyle, withTiming, withDelay, withSequence, withSpring, withRepeat, cancelAnimation, interpolate, Easing as ReEasing, runOnJS, FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { logProgress, tidyLedger } from '../../lib/challengeLog';
-import { getFormatDateStr } from '../../lib/days';
-import { useMinute } from '../../lib/useMinute';
+import { dayToDate, getFormatDateStr } from '../../lib/days';
+import { g2j, j2g, shamsiMonthLength } from '../../lib/shamsi';
+import { useToday } from '../../lib/useMinute';
 import { useAppStore, Task, Habit, CalendarSystem, Challenge, Achievement, AchievementId, Milestone, NoteEntry, DeadState, ChallengeUrgency, UrgencyStyle, NarratorTone, Note, ChallengeLink, LedgerEntry, LedgerSource, Stake, StakeKind, inferChallengeCadence, makeLedgerEntry } from '../../store/useAppStore';
 import { calculateGlobalStrength } from '../../lib/habitScore';
 import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
@@ -103,13 +104,14 @@ const DEADLINE_QUICK_PICKS: { label: string; days: number }[] = [
 ];
 
 // ─── SHAMSI ENGINE ───
-function getShamsiDateParts(date: Date) { const jdm = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29]; let gy = date.getFullYear() - 1600, gm = date.getMonth(), gd = date.getDate() - 1; let g_day_no = 365 * gy + Math.floor((gy + 3) / 4) - Math.floor((gy + 99) / 100) + Math.floor((gy + 399) / 400); for (let i = 0; i < gm; ++i) g_day_no += [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][i]; if (gm > 1 && ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0))) g_day_no++; g_day_no += gd; let j_day_no = g_day_no - 79; let j_np = Math.floor(j_day_no / 12053); j_day_no %= 12053; let jy = 979 + 33 * j_np + 4 * Math.floor(j_day_no / 1461); j_day_no %= 1461; if (j_day_no >= 366) { jy += Math.floor((j_day_no - 1) / 365); j_day_no = (j_day_no - 1) % 365; } let i = 0; for (i; i < 11 && j_day_no >= jdm[i]; ++i) j_day_no -= jdm[i]; return { year: jy, month: i + 1, day: j_day_no + 1 }; }
-function getShamsiMonthDays(y: number, m: number) { if (m <= 6) return 31; if (m <= 11) return 30; const ly = [1, 5, 9, 13, 17, 22, 26, 30]; return ly.includes(y % 33) ? 30 : 29; }
-function shamsiToGregorian(jy: number, jm: number, jd: number) {
-  let gy = jy + 621; let leapJ = (((jy + 38) * 31) % 128) <= 31; let leapG = (gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0);
-  let marchDay = 21; if ((leapJ && !leapG) || (jy % 33 === 1)) marchDay = 22; else if (leapG && !leapJ) marchDay = 20;
-  let days = 0; for (let i = 1; i < jm; i++) days += i <= 6 ? 31 : 30; days += jd - 1;
-  let d = new Date(gy, 2, marchDay); d.setDate(d.getDate() + days); return d;
+function getShamsiDateParts(date: Date) {
+  const [year, month, day] = g2j(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  return { year, month, day };
+}
+
+function shamsiToGregorian(year: number, month: number, day: number) {
+  const [y, m, d] = j2g(year, month, day);
+  return new Date(y, m - 1, d);
 }
 
 // ─── URGENCY & HELPERS ───
@@ -274,7 +276,7 @@ const CalendarPicker = ({ value, onChange, theme, calSystem = 'gregorian' }: { v
   // the only two values we need to lay out the grid.
   const grid = useMemo(() => {
     if (isShamsi) {
-      const dim = getShamsiMonthDays(viewYear, viewMonth);
+      const dim = shamsiMonthLength(viewYear, viewMonth);
       const firstGreg = shamsiToGregorian(viewYear, viewMonth, 1);
       const offset = (firstGreg.getDay() - 6 + 7) % 7;
       return { dim, offset };
@@ -701,23 +703,32 @@ const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, still
       mounted.current = true;
       if (still) return;
       fill.value = withDelay(index * 70 + 120, withTiming(pct, { duration: 800, easing: ReEasing.out(ReEasing.cubic) }));
-      if (hero) {
-        breathe.value = withRepeat(withSequence(
-          withTiming(1, { duration: 1700, easing: ReEasing.inOut(ReEasing.ease) }),
-          withTiming(0, { duration: 1700, easing: ReEasing.inOut(ReEasing.ease) }),
-        ), -1, false);
-        sheen.value = withRepeat(withSequence(
-          withTiming(1, { duration: 1000, easing: ReEasing.in(ReEasing.quad) }),
-          withTiming(1, { duration: 3200 }),
-          withTiming(0, { duration: 0 }),
-        ), -1, false);
-      }
       return;
     }
     // a log happened (c.current changed) — spring the fill + kick the card
     fill.value = withSpring(pct, { damping: 15, stiffness: 150 });
     pop.value = withSequence(withTiming(1, { duration: 110 }), withTiming(0, { duration: 260 }));
   }, [c.current, c.target]);
+
+  // The tab stays mounted when it blurs. Stop both loops rather than spending frames offscreen.
+  useFocusEffect(useCallback(() => {
+    if (!hero || still) return;
+    const start = () => {
+      breathe.value = withRepeat(withSequence(
+        withTiming(1, { duration: 1700, easing: ReEasing.inOut(ReEasing.ease) }),
+        withTiming(0, { duration: 1700, easing: ReEasing.inOut(ReEasing.ease) }),
+      ), -1, false);
+      sheen.value = withRepeat(withSequence(
+        withTiming(1, { duration: 1000, easing: ReEasing.in(ReEasing.quad) }),
+        withTiming(1, { duration: 3200 }),
+        withTiming(0, { duration: 0 }),
+      ), -1, false);
+    };
+    const stop = () => { cancelAnimation(breathe); cancelAnimation(sheen); };
+    if (AppState.currentState === 'active') start();
+    const app = AppState.addEventListener('change', state => { if (state === 'active') start(); else stop(); });
+    return () => { stop(); app.remove(); };
+  }, [hero, still, breathe, sheen]));
 
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(press.value, [0, 1], [1, 0.97]) + pop.value * 0.04 }] }));
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
@@ -1412,7 +1423,7 @@ const LockGate = ({ onUnlock, theme }: { onUnlock: () => void; theme: any }) => 
   // progress; only un-checking a task lowers it. (Was: tasks.filter(...).length.)
   const tasksDone = useAppStore(s => s.tasksCompletedCount ?? 0);
   // Strength also drops by itself, on a day a habit was missed: follow the date too.
-  const today = getFormatDateStr(new Date(useMinute()));
+  const today = useToday();
   const habitScore = useMemo(() => calculateGlobalStrength(allHabits, today), [allHabits, today]);
   const promisesKept = promiseStats.keptTotal;
   // Peak-ever strength for the Sovereign overreach — bump the stored peak from the current
@@ -2872,6 +2883,19 @@ const LedgerModal = ({ visible, theme, insets, onClose }: { visible: boolean; th
 };
 
 // ─── MAIN SCREEN ───
+const saveChallenges = (next: Challenge[], animate = false) => {
+  // Animation is opt-in. The ease-in-out used to fire on every
+  // progress tick, which queued LayoutAnimations for the entire
+  // active list — rapid +1 taps would drop because each one was
+  // waiting on the previous animation cycle. Now only structural
+  // changes (add / remove / state transition) opt into the smooth
+  // animation; field updates snap.
+  if (animate) {
+    try { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); } catch (e) {}
+  }
+  useAppStore.getState().setChallenges(next);
+};
+
 export default function ChallengesScreen() {
   const insets = useSafeAreaInsets();
 
@@ -3086,19 +3110,6 @@ export default function ChallengesScreen() {
     return () => subscription.remove();
   }, [customLogChallenge, habitLinkChallenge, reviewChallenge, achievedVisible, achievementsVisible, detailChallengeId, presetsOpen, storageOpen]));
 
-  const saveChallenges = (next: Challenge[], animate = false) => {
-    // Animation is opt-in. The ease-in-out used to fire on every
-    // progress tick, which queued LayoutAnimations for the entire
-    // active list — rapid +1 taps would drop because each one was
-    // waiting on the previous animation cycle. Now only structural
-    // changes (add / remove / state transition) opt into the smooth
-    // animation; field updates snap.
-    if (animate) {
-      try { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); } catch (e) {}
-    }
-    setChallenges(next);
-  };
-
   const isAchUnlocked = useCallback((id: AchievementId, achs: Achievement[]) => achs.some(a => a.id === id && a.unlockedAt), []);
   const queueNarrator = useCallback((ids: AchievementId[], currentAchs: Achievement[], firstTime = true) => {
     // Single-narration policy: when multiple achievements unlock —
@@ -3145,6 +3156,7 @@ export default function ChallengesScreen() {
       const def = ACHIEVEMENT_DEFS.find(d => d.id === 'you_were_watched');
       if (def) { updated.push({ ...def, unlockedAt: Date.now() }); newIds.push('you_were_watched'); }
     }
+    if (!newIds.length) return;
     setAchievements(updated); queueNarrator(newIds, currentAchs, true);
   }, [setAchievements, queueNarrator]);
 
@@ -3468,15 +3480,16 @@ export default function ChallengesScreen() {
     return out;
   }, [challenges]);
 
+  const today = useToday();
   const todayLabel = useMemo(() => {
     // 3-letter month abbreviations to match Tasks/Notes/Habits/Timeline
     // headers. The full names live in SHAMSI_MONTHS / GREG_MONTHS for
     // calendar use and other surfaces; the tab header is the only
     // place we want them shortened.
-    const d = new Date();
+    const d = dayToDate(today);
     if (calSystem === 'shamsi') { const s = getShamsiDateParts(d); return withWeekday(WEEKDAYS[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[s.month - 1], s.day)); }
     return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
-  }, [calSystem]);
+  }, [calSystem, today]);
 
   // Stable detail-view callbacks. Reading the target id via the
   // detailChallengeId in deps lets each callback close over a constant

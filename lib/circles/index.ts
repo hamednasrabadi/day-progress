@@ -43,7 +43,11 @@ function listen() {
     if (lines.has(id)) continue;
     const line = db.channel(`circle:${id}`, { config: { private: true } }).on('broadcast', { event: 'changed' }, refreshSoon);
     lines.set(id, line);
-    void db.realtime.setAuth().then(() => { if (lines.get(id) === line) line.subscribe(); });
+    void db.realtime.setAuth().then(() => { if (lines.get(id) === line) line.subscribe(); }).catch(() => {
+      if (lines.get(id) !== line) return;
+      lines.delete(id);
+      void db.removeChannel(line);
+    });
   }
 }
 
@@ -64,6 +68,12 @@ export function watchCircles(): () => void {
   const stopUser = useSyncStatus.subscribe((now, before) => { if (now.user !== before.user) signedIn(now); });
   const stopFeed = useCircles.subscribe((now, before) => { if (now.feed !== before.feed) listen(); });
   const app = AppState.addEventListener('change', (state) => { if (state === 'active') go(); listen(); });
-  const timer = setInterval(() => { if (AppState.currentState === 'active') go(); }, EVERY_MS);
-  return () => { stopUser(); stopFeed(); app.remove(); clearInterval(timer); };
+  const timer = setInterval(() => { if (AppState.currentState === 'active') { go(); listen(); } }, EVERY_MS);
+  return () => {
+    stopUser(); stopFeed(); app.remove(); clearInterval(timer);
+    if (soon) clearTimeout(soon);
+    soon = null;
+    for (const line of lines.values()) void db.removeChannel(line);
+    lines.clear();
+  };
 }

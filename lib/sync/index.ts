@@ -107,13 +107,15 @@ export function watchSync(): () => void {
   const stopStore = useAppStore.subscribe(() => { look ??= setTimeout(lookNow, LOOK_MS); });
 
   // Reading everything once takes a moment on an old phone; the first screen goes first.
+  let authTurn: ReturnType<typeof setTimeout> | undefined;
   let stopAuth = () => {};
   const begin = setTimeout(() => {
     sync.start();
     // No Supabase calls inside this callback: it holds the lock they would wait for.
     const { data } = supabase!.auth.onAuthStateChange((_, session) => {
       const user = session ? { id: session.user.id, email: session.user.email ?? '', name: session.user.user_metadata?.full_name || undefined } : null;
-      setTimeout(() => signedInAs(user), 0);
+      clearTimeout(authTurn);
+      authTurn = setTimeout(() => signedInAs(user), 0);
     });
     stopAuth = () => data.subscription.unsubscribe();
   }, 1000);
@@ -124,7 +126,7 @@ export function watchSync(): () => void {
     if (state === 'active' || sync.waiting()) void syncNow();
   });
   const timer = setInterval(() => {
-    if (sync.waiting() || Date.now() - (sync.syncedAt() ?? 0) > IDLE_MS) void syncNow();
+    if (AppState.currentState === 'active' && (sync.waiting() || Date.now() - (sync.syncedAt() ?? 0) > IDLE_MS)) void syncNow();
   }, EVERY_MS);
-  return () => { stopRefresh(); stopStore(); stopAuth(); app.remove(); clearInterval(timer); for (const t of [look, send, begin]) if (t) clearTimeout(t); };
+  return () => { stopRefresh(); stopStore(); stopAuth(); app.remove(); clearInterval(timer); for (const t of [look, send, begin, authTurn]) if (t) clearTimeout(t); };
 }

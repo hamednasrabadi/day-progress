@@ -5,6 +5,8 @@ import type { CalendarSystem } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { daysAgo, daysSince, pickEntryDate, toYmd } from '../../lib/diaryDate';
+import { diffInDays } from '../../lib/days';
+import { useToday } from '../../lib/useMinute';
 import { CalendarPicker } from '../CalendarPicker';
 import { GlidePills } from '../motion/GlidePills';
 import { Sheet, SheetPull } from '../motion/Sheet';
@@ -17,6 +19,9 @@ export function DiaryDatePicker({ visible, value, onPick, onClose, calSystem, th
   marks?: Record<string, string>;
 }) {
   const insets = useSafeAreaInsets();
+  // The picker stays mounted while it is closed, also past midnight.
+  const today = useToday();
+  const ago = diffInDays(toYmd(value), today);
   // The same day again changes nothing, not even the stored moment.
   const pick = (day: number) => (daysSince(day) === daysSince(value) ? onClose() : onPick(day));
   return (
@@ -25,7 +30,7 @@ export function DiaryDatePicker({ visible, value, onPick, onClose, calSystem, th
         <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>{tr('Date for this entry')}</Text>
         <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 16 }}>{tr('Backdate a memory to the day it actually happened.')}</Text>
         <GlidePills
-          ids={['0', '1'] as const} value={daysSince(value) === 0 ? '0' : daysSince(value) === 1 ? '1' : null} onPress={(days) => pick(daysAgo(Number(days)))}
+          ids={['0', '1'] as const} value={ago === 0 ? '0' : ago === 1 ? '1' : null} onPress={(days) => pick(daysAgo(Number(days)))}
           style={{ gap: 8, marginBottom: 12 }} chip={{ flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }}
           off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
         >
@@ -34,7 +39,7 @@ export function DiaryDatePicker({ visible, value, onPick, onClose, calSystem, th
         <CalendarPicker
           value={toYmd(value)} marks={marks}
           onChange={(ymd) => { const day = pickEntryDate(ymd); if (day !== null) pick(day); }}
-          theme={theme} calSystem={calSystem} allowPast required maxDate={toYmd(Date.now())}
+          theme={theme} calSystem={calSystem} allowPast required maxDate={today}
         />
       </SheetPull>
     </Sheet>

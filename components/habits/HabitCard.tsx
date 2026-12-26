@@ -79,6 +79,14 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   const sweepTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSweeping = useRef(false);
   const hasJustSwept = useRef(false);
+  useEffect(() => () => {
+    if (sweepTimeout.current) clearTimeout(sweepTimeout.current);
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    cancelAnimation(progress);
+    progress.value = 0;
+    isSweeping.current = false;
+    hasJustSwept.current = false;
+  }, [habit.id, selectedDateStr, progress]);
 
   // A tick shows on the card at once; the store and all that follows from it (score, intents,
   // goals, reminders, saving) come right after the card is drawn. It names its habit and day,

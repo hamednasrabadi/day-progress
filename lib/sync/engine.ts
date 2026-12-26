@@ -17,6 +17,8 @@ import { TABLES, combined, fingerprint, fromRow, ownTime, toRow, withOldVersion,
 
 export type SyncStorage = { getString(key: string): string | undefined; set(key: string, value: string): void; remove(key: string): unknown };
 export type Remote = {
+  /** The highest seq of every table, so a round without news is one request. Null when the server can't tell. */
+  news(): Promise<Record<string, number | null> | null>;
   /** Rows after `seq`, lowest first. */
   pull(table: string, seq: number, limit: number): Promise<SyncedRow[]>;
   /** The rows the cloud took. One it leaves out was older than what it has. */
@@ -153,23 +155,28 @@ export function createSync({ storage, getState, setState, saveStore, remote, now
 
   async function pull(): Promise<Map<Table, SyncedRow[]>> {
     const rows = new Map<Table, SyncedRow[]>();
+    const news = await remote.news();
+    const cursor = meta!.cursor;
+    const hasNews = (name: string) => !news || !(name in news) || (news[name] ?? 0) > (cursor[name] ?? 0);
     const readAll = async (t: Table) => {
       const all: SyncedRow[] = [];
       for (;;) {
-        const page = await remote.pull(t.name, all[all.length - 1]?.seq ?? meta!.cursor[t.name] ?? 0, PAGE);
+        const page = await remote.pull(t.name, all[all.length - 1]?.seq ?? cursor[t.name] ?? 0, PAGE);
         all.push(...page);
         if (page.length < PAGE) break;
       }
       rows.set(t, all);
     };
-    // The habits last: a day is sent after its habit, so every day read here has its habit there.
-    await Promise.all(TABLES.filter((t) => t.name !== 'habits').map(readAll));
-    await readAll(TABLES.find((t) => t.name === 'habits')!);
+    // The habits last: a day is sent after its habit, so every day read here has its habit there. For
+    // the same reason they are read whenever days are, also when there was no news of them a moment ago.
+    await Promise.all(TABLES.filter((t) => t.name !== 'habits' && hasNews(t.name)).map(readAll));
+    if (hasNews('habits') || hasNews('habit_logs')) await readAll(TABLES.find((t) => t.name === 'habits')!);
     return rows;
   }
 
   function merge(pulled: Map<Table, SyncedRow[]>): void {
     capture();
+    if (![...pulled.values()].some((rows) => rows.length)) return;
     const start = getState();
     let state = start;
     for (const t of TABLES) {
@@ -251,6 +258,7 @@ export function createSync({ storage, getState, setState, saveStore, remote, now
   /** Send one table's queue. False when the cloud has something newer. */
   async function push(t: Table): Promise<boolean> {
     const queue = pending[t.name];
+    if (!Object.keys(queue).length) return true;
     const records = t.records(getState());
     const rows: Row[] = [];
     for (const [id, at] of Object.entries(queue)) {

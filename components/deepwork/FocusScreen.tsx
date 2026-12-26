@@ -11,7 +11,7 @@ import { addTime, closeDeepWork, endNow, togglePause } from './session';
 import { useSessionClock } from './useSessionClock';
 
 export function FocusScreen({ visible, session, celebrating }: { visible: boolean; session: ActiveDeepWork; celebrating: boolean }) {
-  const now = useSessionClock(session);
+  const now = useSessionClock(session, visible);
   const { open, pausedAt } = session;
   const face = clockFace(session, now);
   const progress = open ? 0 : Math.min(1, elapsedMs(session, now) / session.durationMs);
