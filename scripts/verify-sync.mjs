@@ -1,7 +1,7 @@
 /**
  * Checks for the cloud sync (lib/sync): the real engine on several phones against a stand-in
- * cloud that follows the rules of supabase/migrations. Ends with random edits, going offline
- * and crashes, after which every phone has to hold the same data.
+ * cloud that follows the rules of supabase/migrations. Ends with random edits, changes the app makes by itself,
+ * going offline and crashes, after which every phone has to hold the same data.
  *
  * Run: node scripts/verify-sync.mjs   (Node with native TS imports)
  * Exits 0 on PASS, 1 on FAIL.
@@ -17,6 +17,8 @@ registerHooks({
 });
 const { createSync, RefusedRow } = await import('../lib/sync/engine.ts');
 const { TABLES, fingerprint, fromRow, toRow } = await import('../lib/sync/tables.ts');
+const { finishIntent, rollArrived, rollIntents } = await import('../lib/intentRules.ts');
+const { settleChallenges } = await import('../lib/challengeState.ts');
 
 const failures = [];
 const same = (label, got, want) => {
@@ -62,7 +64,7 @@ function makeCloud() {
   return cloud;
 }
 
-const EMPTY = { projects: [], tasks: [], habits: [], notes: [], challenges: [], themeMode: 'light', isDarkMode: false, totalTasksCreated: 0, unlockedFeatures: {}, installDate: null };
+const EMPTY = { projects: [], tasks: [], habits: [], notes: [], challenges: [], intents: [], dayLog: {}, weeklyReflections: {}, deepWorkSessions: [], achievements: [], stakes: [], themeMode: 'light', isDarkMode: false, totalTasksCreated: 0, unlockedFeatures: {}, installDate: null };
 function makePhone(cloud, state = {}, skew = 0) {
   const disk = new Map();
   const phone = { state: { ...EMPTY, ...state }, disk };
@@ -188,6 +190,117 @@ const settle = async (...phones) => { for (let i = 0; i < 3; i++) for (const p o
   same('a new order arrives', b.state.habits.map((h) => h.id), a.state.habits.map((h) => h.id));
 }
 
+// ── The plan, the Pact, ratings, reviews, deep work, achievements and the ledger ──
+const intent = (id, date, more) => ({ id, date, label: id, completed: false, pushCount: 0, createdAt: 1000, ...more });
+const past = (n, more) => ({ level: 1, habits: [{ id: 'h', title: 'h', tier: 1, completed: n, required: 3 }], outcome: 'completed', startedAt: '2026-11-01', endedAt: `2026-11-0${n}`, ...more });
+{
+  const cloud = makeCloud();
+  const full = {
+    intents: [intent('i2', '2026-12-20', { sourceType: 'task', sourceId: 't' }), intent('i1', '2026-12-20'), intent('i3', '2026-12-19', { completed: true })],
+    pact: { level: 2, habits: [{ id: 'h', tier: 2 }], deadline: '2026-12-30', startedAt: '2026-12-01', history: [past(4), past(4), past(6, { outcome: 'failed' })] },
+    dayLog: { '2026-12-19': 'strong', '2026-12-20': 'rough' },
+    weeklyReflections: { '2026-W50': { id: '2026-W50', weekKey: '2026-W50', endedOn: '2026-12-13', text: 'fine', createdAt: 5, mood: 'calm', ratings: { sleep: 4 }, labels: ['a'], stickers: ['s'] } },
+    deepWorkSessions: [{ id: 'd1', startedAt: 1, endedAt: 1500001, durationMs: 1500000, intent: 'free', reflection: 'good', rating: 'ok' }],
+    achievements: [{ id: 'risen', sym: '*', name: 'RISEN', unlockedAt: 7 }],
+    stakes: [{ id: 's2', kind: 'reward', text: 'shoes', done: false, createdAt: 2 }, { id: 's1', kind: 'punishment', text: 'run', done: true, createdAt: 1, doneAt: 3 }],
+  };
+  const KEYS = Object.keys(full);
+  const only = (p) => JSON.parse(JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, p.state[k]]))));
+  const a = makePhone(cloud, full);
+  a.sync.link('u');
+  await a.go();
+  const b = makePhone(cloud);
+  tick(); b.sync.link('u');
+  await b.go();
+  same('a second phone gets all of it, in order', only(b), full);
+  same('nothing waits', [a.sync.waiting(), b.sync.waiting()], [0, 0]);
+  const before = cloud.pushes;
+  await settle(a, b);
+  same('and then it is quiet', cloud.pushes, before);
+
+  // Each phone adds something of its own.
+  cloud.online = false;
+  tick(); a.set({ dayLog: { ...a.state.dayLog, '2026-12-21': 'ok' }, deepWorkSessions: [...a.state.deepWorkSessions, { ...full.deepWorkSessions[0], id: 'd2' }], achievements: [...a.state.achievements, { id: 'ghost', unlockedAt: 9 }] });
+  tick(); b.set({ dayLog: { ...b.state.dayLog, '2026-12-22': 'strong' }, deepWorkSessions: [...b.state.deepWorkSessions, { ...full.deepWorkSessions[0], id: 'd3' }], achievements: [...b.state.achievements, { id: 'cleared', unlockedAt: 9 }], stakes: b.state.stakes.map((s) => ({ ...s, done: true })) });
+  cloud.online = true;
+  await settle(a, b);
+  same('both additions are on both phones', [a, b].map((p) => [Object.keys(p.state.dayLog).length, p.state.deepWorkSessions.length, p.state.achievements.length, p.state.stakes.every((s) => s.done)]), [[4, 3, 3, true], [4, 3, 3, true]]);
+  tick(); a.set({ intents: [a.get('intents', 'i1'), a.get('intents', 'i2'), a.get('intents', 'i3')] });
+  await settle(a, b);
+  same('a new order of the plan arrives', b.state.intents.map((i) => i.id), ['i1', 'i2', 'i3']);
+
+  // The Pact ends on one phone, and without a new one its past stays.
+  tick(); a.set({ pact: undefined, pactHistory: [...full.pact.history, past(8)] });
+  await settle(a, b);
+  same('an ended Pact ends on both, its past stays', [b.state.pact, b.state.pactHistory.map((p) => p.endedAt)], [undefined, ['2026-11-04', '2026-11-04', '2026-11-06', '2026-11-08']]);
+  tick(); b.set({ pact: { level: 1, habits: [{ id: 'h', tier: 1 }], deadline: '2027-01-05', startedAt: '2026-12-23', history: b.state.pactHistory }, pactHistory: undefined });
+  await settle(b, a);
+  same('a new one starts on both', [a.state.pact.startedAt, a.state.pact.history.length, a.state.pactHistory], ['2026-12-23', 4, undefined]);
+
+  // An empty phone that joins first takes nothing away from a full one.
+  const cloud2 = makeCloud();
+  const empty = makePhone(cloud2);
+  empty.sync.link('u'); await empty.go();
+  const old = makePhone(cloud2, full);
+  tick(); old.sync.link('u');
+  await settle(old, empty);
+  same('an empty phone first: the full one keeps everything', only(old), full);
+  same('and shares it', only(empty), full);
+}
+
+// ── What the app does by itself on a phone that was off for days ──
+{
+  const roll = (p, from, today) => p.sync.automatic(() => { p.state = { ...p.state, intents: rollIntents({ ...p.state, intentsRolledOn: from }, today, clock) }; p.saved = p.state; });
+  const settleDeadlines = (p) => p.sync.automatic(() => { p.state = { ...p.state, challenges: settleChallenges(p.state.challenges, clock) }; p.saved = p.state; });
+  const start = async (afterStart) => {
+    const cloud = makeCloud();
+    const a = makePhone(cloud, { intents: [intent('i', '2026-12-20'), intent('j', '2026-12-20')], challenges: [{ id: 'c', title: 'Run', current: 4, target: 5, deadState: 'active', createdAt: 1, deadlineTs: clock + 5000 }] });
+    a.sync.link('u'); await a.go();
+    const b = makePhone(cloud); b.sync.link('u'); await settle(a, b);
+    // On the first phone the challenge is won in time and one line is ticked on its day.
+    tick(); a.set({ challenges: a.state.challenges.map((c) => ({ ...c, current: 5, deadState: 'achieved', achievedAt: clock })), intents: finishIntent(a.state.intents, 'i') });
+    tick(); roll(a, '2026-12-20', '2026-12-21');
+    await a.go();
+    tick(); a.edit('intents', 'j_r2026-12-21', { completed: true });
+    await a.go();
+    // The other one was off. It opens days later, and does its own part before it hears of any of that.
+    tick(9e6);
+    const old = () => { settleDeadlines(b); roll(b, '2026-12-20', '2026-12-21'); };
+    if (afterStart) old();
+    else {
+      b.sync = createSync({ storage: { getString: (k) => b.disk.get(k), set: (k, v) => b.disk.set(k, v), remove: (k) => b.disk.delete(k) }, getState: () => b.state, setState: (part) => { b.state = { ...b.state, ...part }; }, saveStore: () => { b.saved = b.state; }, remote: cloud.remote, now: () => clock });
+      old(); b.sync.start();
+    }
+    same('it did its own part', [b.state.challenges[0].deadState, b.state.intents.length], ['dead', 4]);
+    await settle(b, a);
+    for (const p of [a, b]) {
+      same(`won stays won (${afterStart ? 'open' : 'just started'})`, [p.state.challenges[0].deadState, p.state.challenges[0].current], ['achieved', 5]);
+      same('ticked stays ticked, with one copy and not two', p.state.intents.map((i) => [i.id, i.completed]).sort(), [['i', true], ['j', false], ['j_r2026-12-21', true]]);
+    }
+    same('nothing left to send', [a.sync.waiting(), b.sync.waiting()], [0, 0]);
+    // What a person does there afterwards counts again.
+    tick(); b.edit('challenges', 'c', { title: 'Run far' });
+    await settle(b, a);
+    same('a later edit there still wins', a.state.challenges[0].title, 'Run far');
+  };
+  await start(true);
+  await start(false);
+
+  // The app's own touch does not take the place of an edit that waits to be sent.
+  const cloud = makeCloud();
+  const a = makePhone(cloud, { tasks: [task('t')] }); a.sync.link('u'); await a.go();
+  const b = makePhone(cloud); b.sync.link('u'); await settle(a, b);
+  tick(); a.edit('tasks', 't', { text: 'older' });
+  tick(); b.edit('tasks', 't', { text: 'by hand' });
+  b.sync.automatic(() => { b.state = { ...b.state, tasks: b.state.tasks.map((x) => ({ ...x, status: 'archived' })) }; b.saved = b.state; });
+  await settle(a, b);
+  same('an edit keeps its time when the app adds to it', [a.get('tasks', 't').text, a.get('tasks', 't').status], ['by hand', 'archived']);
+
+  // Yesterday's open line arrives after today has started.
+  same('it comes to today', rollArrived({ tasks: [], habits: [], challenges: [], intents: [intent('x', '2026-12-20'), intent('y', '2026-12-18')] }, '2026-12-21', 1).map((i) => [i.id, i.date]), [['x', '2026-12-20'], ['y', '2026-12-18'], ['x_r2026-12-21', '2026-12-21']]);
+  same('one that was dropped today stays away', rollArrived({ tasks: [], habits: [], challenges: [], intents: [intent('x', '2026-12-20', { carriedToId: 'gone' })] }, '2026-12-21', 1).length, 1);
+}
+
 // ── Trouble ──
 {
   const cloud = makeCloud();
@@ -284,12 +397,14 @@ for (let seed = 1; seed <= 150; seed++) {
   for (let step = 0; step < 80; step++) {
     tick(rnd(4000));
     const p = phones[rnd(3)];
-    const list = ['tasks', 'habits', 'notes', 'projects', 'challenges'][rnd(5)];
+    const list = ['tasks', 'habits', 'notes', 'projects', 'challenges', 'intents', 'stakes'][rnd(7)];
     const pick = p.state[list][rnd(Math.max(1, p.state[list].length))];
     const what = rnd(10);
-    if (what < 2 || !pick) {
+    if (rnd(12) === 0 && pick) {
+      p.sync.automatic(() => { p.state = { ...p.state, [list]: p.state[list].map((x) => (x === pick ? { ...x, color: `auto${n++}` } : x)) }; p.saved = p.state; });
+    } else if (what < 2 || !pick) {
       const id = `${list[0]}${n++}`;
-      p.set({ [list]: [...p.state[list], { tasks: () => task(id), habits: () => habit(id), notes: () => note(id, `w${n}`), projects: () => ({ id, name: id, color: '#fff', createdAt: 1 }), challenges: () => ({ id, title: id, current: 0, target: 5, deadState: 'active', createdAt: 1 }) }[list]()] });
+      p.set({ [list]: [...p.state[list], { tasks: () => task(id), habits: () => habit(id), notes: () => note(id, `w${n}`), projects: () => ({ id, name: id, color: '#fff', createdAt: 1 }), challenges: () => ({ id, title: id, current: 0, target: 5, deadState: 'active', createdAt: 1 }), intents: () => intent(id, `2026-12-0${1 + rnd(5)}`), stakes: () => ({ id, kind: 'reward', text: id, done: false, createdAt: 1 }) }[list]()] });
     } else if (what < 6) {
       if (list === 'habits') { const day = `2026-12-0${1 + rnd(5)}`; p.edit(list, pick.id, { history: pick.history.includes(day) ? pick.history.filter((d) => d !== day) : [...pick.history, day] }); }
       else if (list === 'notes') p.edit(list, pick.id, { content: `w${n++}` });
@@ -297,18 +412,20 @@ for (let seed = 1; seed <= 150; seed++) {
     } else if (what === 6) p.drop(list, pick.id);
     else if (what === 7) p.set({ [list]: [...p.state[list]].reverse() });
     else if (what === 8) p.restart();
+    else if (rnd(3) === 0) p.set(rnd(2) ? { dayLog: { ...p.state.dayLog, [`2026-12-0${1 + rnd(5)}`]: ['strong', 'ok', 'rough'][rnd(3)] } } : p.state.pact ? { pact: undefined, pactHistory: [...(p.state.pact.history ?? []), past(1 + rnd(8))] } : { pact: { level: n++, habits: [], deadline: '2027-01-01', startedAt: '2026-12-01', history: p.state.pactHistory }, pactHistory: undefined });
     else { cloud.online = rnd(4) > 0; await p.go().catch(() => {}); cloud.online = true; }
   }
   tick(60000);
   await settle(...phones);
   await settle(...phones);
   const view = (p) => ({
-    ...Object.fromEntries(['habits', 'projects', 'challenges'].map((k) => [k, p.state[k]])),
+    ...Object.fromEntries(['habits', 'projects', 'challenges', 'intents'].map((k) => [k, p.state[k]])),
     tasks: [...p.state.tasks].sort((x, y) => (x.id < y.id ? -1 : 1)),
+    stakes: [...p.state.stakes].sort((x, y) => (x.id < y.id ? -1 : 1)), dayLog: p.state.dayLog, pact: p.state.pact ? { ...p.state.pact, history: [...(p.state.pact.history ?? [])].sort((x, y) => (x.endedAt < y.endedAt ? -1 : 1)) } : null, pactHistory: [...(p.state.pactHistory ?? [])].sort((x, y) => (x.endedAt < y.endedAt ? -1 : 1)),
     notes: p.state.notes.map(({ history, imageUris, audio, videos, ...x }) => x).sort((x, y) => (x.id < y.id ? -1 : 1)),
   });
   const tidy = (p) => JSON.parse(JSON.stringify(view(p)), (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([key, x]) => !(['completionNotes'].includes(key) && !Object.keys(x).length)).sort()) : k === 'history' ? [...v].sort() : v));
-  for (const p of phones.slice(1)) same(`random days ${seed}: all phones agree`, tidy(p), tidy(phones[0]));
+  for (const p of phones.slice(1)) for (const k of Object.keys(tidy(p))) same(`random days ${seed}: all phones agree on ${k}`, tidy(p)[k], tidy(phones[0])[k]);
   same(`random days ${seed}: nothing is left to send`, phones.map((p) => p.sync.waiting()), [0, 0, 0]);
   if (failures.length > 5) break;
 }

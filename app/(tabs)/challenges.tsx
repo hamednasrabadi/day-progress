@@ -44,6 +44,7 @@ import { Expand, PagePart, placeOf, type ExpandHandle, type Place } from '../../
 import { GlidePills } from '../../components/motion/GlidePills';
 import { Sheet, SheetPull, SheetScroll, useTallSheetTop } from '../../components/motion/Sheet';
 import { settleChallenge } from '../../lib/challengeState';
+import { byItself } from '../../lib/sync/byItself';
 import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
 import { DOT, IS_FA, IS_RTL, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, WEEKDAYS_SHORT, clockTime, gregorianDate, monthDay, monthDayYear, withWeekday } from '../../lib/i18n/dates';
@@ -2968,8 +2969,8 @@ export default function ChallengesScreen() {
     challenges.forEach(c => {
       const reward = c.reward?.trim();
       const punishment = c.punishment?.trim();
-      if (c.deadState === 'achieved' && reward && !seen.has(`${c.id}:reward`)) { addStake('reward', reward, c.id); seen.add(`${c.id}:reward`); }
-      if ((c.deadState === 'dead' || c.deadState === 'buried') && punishment && !seen.has(`${c.id}:punishment`)) { addStake('punishment', punishment, c.id); seen.add(`${c.id}:punishment`); }
+      if (c.deadState === 'achieved' && reward && !seen.has(`${c.id}:reward`)) { byItself(() => addStake('reward', reward, c.id)); seen.add(`${c.id}:reward`); }
+      if ((c.deadState === 'dead' || c.deadState === 'buried') && punishment && !seen.has(`${c.id}:punishment`)) { byItself(() => addStake('punishment', punishment, c.id)); seen.add(`${c.id}:punishment`); }
     });
   }, [challenges, addStake, ledgerUnlocked, setLedgerUnlocked]);
 

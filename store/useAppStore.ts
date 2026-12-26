@@ -328,7 +328,8 @@ export function makeLedgerEntry(delta: number, source: LedgerSource): LedgerEntr
 export type StakeKind = 'reward' | 'punishment';
 export interface Stake { id: string; kind: StakeKind; text: string; done: boolean; createdAt: number; doneAt?: number; sourceId?: string }
 export function makeStake(kind: StakeKind, text: string, sourceId?: string): Stake {
-  return { id: `stk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, kind, text: text.trim(), done: false, createdAt: Date.now(), sourceId };
+  // One of a challenge is named after it: two phones that add it make one.
+  return { id: sourceId ? `stk_${sourceId}_${kind}` : `stk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, kind, text: text.trim(), done: false, createdAt: Date.now(), sourceId };
 }
 
 // Best-effort cadence guess for migrations and for new challenges until the

@@ -3,7 +3,10 @@ import { AppState } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 import { create } from 'zustand';
 import { flushStore, useAppStore } from '../../store/useAppStore';
+import { getFormatDateStr } from '../days';
+import { rollArrived } from '../intentRules';
 import { keepSessionFresh, supabase } from '../supabase';
+import { setByItself } from './byItself';
 import { createSync } from './engine';
 import { supabaseRemote } from './remote';
 
@@ -22,15 +25,25 @@ export const useSyncStatus = create<SyncStatus>(() => ({ user: undefined, otherO
 const LOOK_MS = 60; // before the store writes itself to disk (SAVE_DELAY_MS), so the queue is never behind it
 const SEND_MS = 4000; // a burst of taps goes out together
 const EVERY_MS = 60000;
-const IDLE_MS = 5 * 60000;
+const IDLE_MS = 45000; // so an open app looks for news every time EVERY_MS comes round
+
+/** What came from the cloud. Yesterday's open plan may arrive after today has started on this phone. */
+function arrive(part: Partial<ReturnType<typeof useAppStore.getState>>): void {
+  useAppStore.setState(part);
+  if (!part.intents) return;
+  const state = useAppStore.getState();
+  const intents = rollArrived(state, getFormatDateStr(), Date.now());
+  if (intents !== state.intents) sync.automatic(() => useAppStore.setState({ intents }));
+}
 
 const sync = createSync({
   storage: createMMKV({ id: 'dawn-sync' }),
   getState: useAppStore.getState,
-  setState: (part) => useAppStore.setState(part),
+  setState: arrive,
   saveStore: flushStore,
   remote: supabaseRemote(supabase!), // only used once someone is signed in
 });
+setByItself(sync.automatic);
 const report = (part: Partial<SyncStatus> = {}) => useSyncStatus.setState({ waiting: sync.waiting(), refused: sync.refused(), syncedAt: sync.syncedAt(), ...part });
 const mayRun = () => { const { user } = useSyncStatus.getState(); return !!user && sync.owner() === user.id; };
 

@@ -8,6 +8,8 @@
  * A round reads what is new, merges it, then sends the queue. For a record changed on both sides
  * the newest change wins. Two things are never simply dropped: a note's losing text joins its old
  * versions, and habit days are records of their own, so ticks from two phones add up.
+ * What the app does by itself (`automatic`) counts as older than anything a person did since: a phone
+ * that was off for a week must not bring its own idea of today over what happened on the other one.
  * No React Native here, so scripts/verify-sync.mjs runs it against a stand-in cloud.
  */
 import type { AppState } from '../../store/useAppStore';
@@ -47,13 +49,18 @@ export function createSync({ storage, getState, setState, saveStore, remote, now
   for (const t of TABLES) { base[t.name] = read(`base:${t.name}`, {}); pending[t.name] ??= {}; }
   let seen: AppState | null = null; // the store as it was last looked at
   const refused = new Set<string>();
+  const byApp = new Set<string>(); // changed by the app itself, not looked at yet
 
   const saveMeta = () => storage.set('meta', JSON.stringify(meta));
   const savePending = () => storage.set('pending', JSON.stringify(pending));
   const saveBase = (t: Table) => storage.set(`base:${t.name}`, JSON.stringify(base[t.name]));
   const printOf = (t: Table, id: string, record: any) => fingerprint(t, toRow(t, id, record, 0));
-  // After the version it was made on, even when this phone's clock is behind.
-  const stamp = (t: Table, id: string) => Math.max(now(), (base[t.name][id]?.[1] ?? 0) + 1);
+  // After the version it was made on, even when this phone's clock is behind. The app's own change comes
+  // right after that version, and a record only the app made gives way to any other.
+  const stamp = (t: Table, id: string) => {
+    const made = base[t.name][id]?.[1];
+    return byApp.has(`${t.name}/${id}`) ? (made === undefined ? 0 : made + 1) : Math.max(now(), (made ?? 0) + 1);
+  };
 
   /** Queue what changed in the store since the last look. */
   function capture(): void {
@@ -75,6 +82,8 @@ export function createSync({ storage, getState, setState, saveStore, remote, now
         if (base[t.name][id]?.[0] === print) { if (id in queue) { delete queue[id]; changed = true; } continue; }
         // Queued already, and this change was to something else: it keeps its time.
         if (id in queue && old !== undefined && printOf(t, id, old) === print) continue;
+        // The app added to what a person changed: that keeps its time as well.
+        if (id in queue && byApp.has(`${t.name}/${id}`)) continue;
         queue[id] = stamp(t, id);
         refused.delete(`${t.name}/${id}`);
         changed = true;
@@ -87,6 +96,24 @@ export function createSync({ storage, getState, setState, saveStore, remote, now
       }
     }
     if (changed) savePending();
+  }
+
+  /** Run a change the app makes by itself: a new day, a deadline that passed. */
+  function automatic(change: () => void): void {
+    capture();
+    const before = getState();
+    change();
+    const after = getState();
+    if (!meta || before === after) return;
+    for (const t of TABLES) {
+      const was = t.records(before);
+      const is = t.records(after);
+      if (was === is) continue;
+      for (const [id, record] of is) if (was.get(id) !== record) byApp.add(`${t.name}/${id}`);
+      for (const id of was.keys()) if (!is.has(id)) byApp.add(`${t.name}/${id}`);
+    }
+    // Before start() nothing is looked at yet; it reads the marks then.
+    if (seen) { capture(); byApp.clear(); }
   }
 
   /** Compare everything once: changes a crash kept out of the queue, and records this phone lost. */
@@ -102,6 +129,7 @@ export function createSync({ storage, getState, setState, saveStore, remote, now
       for (const id of lost) delete base[t.name][id];
       if (lost.length) { meta.cursor[t.name] = 0; saveBase(t); saveMeta(); }
     }
+    byApp.clear();
     savePending();
   }
 
@@ -287,7 +315,7 @@ export function createSync({ storage, getState, setState, saveStore, remote, now
   }
 
   return {
-    start, capture, link,
+    start, capture, link, automatic,
     /** One round. A second call waits for the one that is running. */
     sync: (): Promise<void> => (running ??= (meta ? round() : Promise.resolve()).finally(() => { running = null; })),
     owner: () => meta?.owner,

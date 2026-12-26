@@ -46,6 +46,7 @@ import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
 import { askForNotifications } from '../../lib/reminders';
 import { playSfx } from '../../lib/sounds';
+import { byItself } from '../../lib/sync/byItself';
 import { addStep, archiveProject, archiveTask, autoSweep, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, undoSweep, wakeRestingTasks } from '../../lib/taskActions';
 import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
 import { promiseDeadlinePassed } from '../../lib/taskRules';
@@ -145,7 +146,7 @@ export default function TodoScreen() {
   useFocusEffect(useCallback(() => {
     wakeRestingTasks(getFormatDateStr());
     const store = useAppStore.getState();
-    store.syncPromiseMonth();
+    byItself(store.syncPromiseMonth);
     if (store.tasks.some(t => promiseDeadlinePassed(t, Date.now()))) setPromiseCheckOpen(true);
     askForNotifications();
     // One frame later, once the list has measured itself.

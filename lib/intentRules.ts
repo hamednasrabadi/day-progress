@@ -45,9 +45,9 @@ export const canCarryIntent = (intent: Intent, intents: Intent[], today: string)
 export function carryIntent(intents: Intent[], id: string, today: string, copyId: string, now: number): Intent[] {
   const original = intents.find(i => i.id === id);
   if (!original || !canCarryIntent(original, intents, today)) return intents;
-  const already = original.sourceId
+  const already = intents.find(i => i.id === copyId) ?? (original.sourceId
     ? intents.find(i => i.date === today && i.sourceType === original.sourceType && i.sourceId === original.sourceId)
-    : undefined;
+    : undefined);
   const { label, sourceType, sourceId } = original;
   const pushes = { pushCount: (original.pushCount ?? 0) + 1, pushedFromDate: original.pushedFromDate ?? original.date };
   const next = intents.map((i) => {
@@ -65,6 +65,13 @@ function isStillOpen({ sourceType, sourceId }: Intent, s: Pick<AppState, 'tasks'
   return true;
 }
 
+// Named after the intent it comes from, so two phones that start the same day make one copy, not two.
+const copyIdFor = (id: string, today: string) => `${id.replace(/_r\d{4}-\d\d-\d\d$/, '')}_r${today}`;
+
+const carryAll = (s: Pick<AppState, 'intents' | 'tasks' | 'habits' | 'challenges'>, open: Intent[], today: string, now: number) =>
+  open.filter(i => canCarryIntent(i, s.intents, today) && isStillOpen(i, s))
+    .reduce((list, i) => carryIntent(list, i.id, today, copyIdFor(i.id, today), now), s.intents);
+
 /**
  * A new day: what was left open comes to today, each as a copy of its record. It takes the days
  * since the last time (`rolledOn`), and yesterday the first time, so an old list never floods
@@ -74,7 +81,19 @@ export function rollIntents(
   s: Pick<AppState, 'intents' | 'intentsRolledOn' | 'tasks' | 'habits' | 'challenges'>, today: string, now: number,
 ): Intent[] {
   const from = s.intentsRolledOn ?? addDays(today, -1);
-  return s.intents
-    .filter(i => i.date >= from && canCarryIntent(i, s.intents, today) && isStillOpen(i, s))
-    .reduce((list, i, n) => carryIntent(list, i.id, today, `int_${now}_r${n}`, now), s.intents);
+  return carryAll(s, s.intents.filter(i => i.date >= from), today, now);
+}
+
+/** Yesterday's intents that came from another phone after the day had started here. One carried before stays as it is. */
+export const rollArrived = (s: Pick<AppState, 'intents' | 'tasks' | 'habits' | 'challenges'>, today: string, now: number): Intent[] =>
+  carryAll(s, s.intents.filter(i => i.date === addDays(today, -1) && !i.carriedToId), today, now);
+
+/** One phone carried it to a new day while it was ticked on another: that copy has nothing left to ask. */
+export function withoutStrayCopies(intents: Intent[]): Intent[] {
+  const byId = new Map(intents.map(i => [i.id, i]));
+  const next = intents.filter(({ id, completed, carriedFromId }) => {
+    const from = !completed && carriedFromId ? byId.get(carriedFromId) : undefined;
+    return !(from?.completed && from.carriedToId !== id);
+  });
+  return next.length === intents.length ? intents : next;
 }

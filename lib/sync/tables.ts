@@ -3,8 +3,10 @@
  * A field without a column, or with a value its column cannot hold, travels in `extra`, so
  * every record survives the trip unchanged. Pure, so scripts/verify-sync.mjs can load it.
  */
-import type { AppState, Habit, Note } from '../../store/useAppStore';
-import { sanitizeHabit, sanitizeNote, sanitizeProject, sanitizeTask } from '../sanitize';
+import type { AppState, Habit, Intent, Note } from '../../store/useAppStore';
+import { withoutStrayCopies } from '../intentRules';
+import { reorderWithin } from '../reorder';
+import { sanitizeHabit, sanitizeNote, sanitizeProject, sanitizeReflection, sanitizeTask } from '../sanitize';
 
 type Json = Record<string, any>;
 export type Row = Json & { id: string; changed_at: number; deleted: boolean; extra: Json };
@@ -100,26 +102,28 @@ function once<S extends object, T>(make: (source: S) => T): (source: S) => T {
 }
 
 // ─── LISTS ───
-type ListKey = 'projects' | 'tasks' | 'habits' | 'notes' | 'challenges';
+type ListKey = 'projects' | 'tasks' | 'habits' | 'notes' | 'challenges' | 'intents' | 'deepWorkSessions' | 'achievements' | 'stakes';
+const NONE: never[] = [];
 const byId = once((list: { id: string }[]) => new Map(list.map((item) => [item.id, item])));
 
-function list(name: ListKey, columns: Columns, { local = [], tidy = (x: any) => x, first = false }: { local?: string[]; tidy?: (item: any) => any; first?: boolean } = {}): Table {
+type ListRules = { key?: ListKey; local?: string[]; tidy?: (item: any) => any; first?: boolean; after?: (items: any[]) => any[] };
+function list(name: string, columns: Columns, { key = name as ListKey, local = [], tidy = (x) => x, first = false, after = (x) => x }: ListRules = {}): Table {
   return {
     name, columns, local,
-    records: (state) => byId(state[name]),
+    records: (state) => byId(state[key] ?? NONE),
     apply: (state, changes) => {
-      const current = byId(state[name]);
+      const current = byId(state[key] ?? NONE);
       // What stays on this phone stays with the record.
       const arrived = (id: string, record: any) => {
         const mine: Json = current.get(id) ?? {};
         return tidy({ ...record, ...Object.fromEntries(local.filter((f) => mine[f] !== undefined).map((f) => [f, mine[f]])) });
       };
-      const kept = (state[name] as { id: string }[]).flatMap((item) => {
+      const kept = ((state[key] ?? NONE) as { id: string }[]).flatMap((item) => {
         const change = changes.get(item.id);
         return change === undefined ? item : change === null ? [] : arrived(item.id, change);
       });
       const added = [...changes].filter(([id, record]) => record !== null && !current.has(id)).map(([id, record]) => arrived(id, record));
-      return { [name]: first ? [...added, ...kept] : [...kept, ...added] };
+      return { [key]: after(first ? [...added, ...kept] : [...kept, ...added]) };
     },
   };
 }
@@ -169,6 +173,57 @@ const habitLogs: Table = {
   }),
 };
 
+// ─── KEPT BY DAY OR WEEK ───
+// An object in the store, a record per key here.
+function keyed(name: string, key: 'dayLog' | 'weeklyReflections', columns: Columns, record: (value: any) => any, value: (record: any) => any): Table {
+  const records = once((all: Json) => new Map(Object.entries(all).map(([id, v]) => [id, record(v)])));
+  const none = {};
+  return {
+    name, columns,
+    records: (state) => records(state[key] ?? none),
+    apply: (state, changes) => {
+      const next: Json = { ...state[key] };
+      for (const [id, change] of changes) { if (change) next[id] = value(change); else delete next[id]; }
+      return { [key]: next };
+    },
+  };
+}
+
+// ─── THE PACT ───
+// The running one is a record, and so is each one that ended: what two phones add to the past stays.
+const RUNNING = 'now';
+type PactState = Pick<AppState, 'pact' | 'pactHistory'>;
+const pactRecords = ({ pact, pactHistory }: PactState): Map<string, any> => {
+  const records = new Map<string, any>();
+  for (const past of pact?.history ?? pactHistory ?? []) {
+    const id = `${past.startedAt}|${past.endedAt}`;
+    let n = 1;
+    while (records.has(`${id}|${n}`)) n++;
+    records.set(`${id}|${n}`, past);
+  }
+  if (pact) { const { history, ...running } = pact; records.set(RUNNING, running); }
+  return records;
+};
+let lastPact: { of: PactState; records: Map<string, any> } | undefined;
+const pacts: Table = {
+  name: 'pacts',
+  columns: { level: ['level', 'int'], started_at: ['startedAt', 'text'], deadline: ['deadline', 'text'], ended_at: ['endedAt', 'text'], outcome: ['outcome', 'text'] },
+  records: (state) => {
+    if (lastPact?.of.pact !== state.pact || lastPact?.of.pactHistory !== state.pactHistory) lastPact = undefined;
+    return (lastPact ??= { of: { pact: state.pact, pactHistory: state.pactHistory }, records: pactRecords(state) }).records;
+  },
+  apply: (state, changes) => {
+    const records = new Map(pactRecords(state));
+    for (const [id, record] of changes) { if (record) records.set(id, record); else records.delete(id); }
+    const running = records.get(RUNNING);
+    records.delete(RUNNING);
+    const history = [...records.values()].map(({ id, ...past }) => past).sort((a, b) => (a.endedAt < b.endedAt ? -1 : a.endedAt > b.endedAt ? 1 : 0));
+    if (!running) return { pact: undefined, pactHistory: history.length ? history : undefined };
+    const { id, ...pact } = running;
+    return { pact: { ...pact, habits: Array.isArray(pact.habits) ? pact.habits : [], history }, pactHistory: undefined };
+  },
+};
+
 // ─── SETTINGS ───
 // `last`: the newest choice wins. The others only ever grow, so both sides are combined:
 // a phone that just joined cannot take back what was unlocked.
@@ -188,13 +243,21 @@ const SETTINGS: Partial<Record<keyof AppState, keyof typeof RULES>> = {
   allFeaturesUnlocked: 'or', introSeen: 'or', dayConqueredEver: 'or', challengesUnlocked: 'or',
   challengesSeeded: 'or', ledgerUnlocked: 'or', sovereignAwakened: 'or',
   installDate: 'min', challengesTeaserSeenAt: 'min',
-  lastKnownDate: 'max', lastActiveDayCounted: 'max', peakHabitStrength: 'max', maxSingleHabitCompletions: 'max',
+  lastKnownDate: 'max', lastActiveDayCounted: 'max', lastDayConqueredCelebrated: 'max', peakHabitStrength: 'max', maxSingleHabitCompletions: 'max',
   totalTasksCreated: 'max', tasksCompletedCount: 'max', totalNotesCreated: 'max', diaryEntriesCreated: 'max',
   totalHabitsCreated: 'max', totalChallengesCreated: 'max', totalBlocksCreated: 'max',
   dayRatingsCount: 'max', activeDaysWithBlock: 'max',
 };
 const ORDERS = { habitOrder: 'habits', projectOrder: 'projects', challengeOrder: 'challenges' } as const;
 const idsOf = once((items: { id: string }[]) => items.map((item) => item.id));
+
+// The plan's own order, for its latest days: the whole list would travel with every new line.
+const INTENTS_IN_ORDER = 100;
+const intentOrder = once((intents: Intent[]) => {
+  const latest = [...intents].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.id < b.id ? 1 : -1)).slice(0, INTENTS_IN_ORDER);
+  const ids = new Set(latest.map((intent) => intent.id));
+  return idsOf(intents).filter((id) => ids.has(id));
+});
 
 /** Ids the order does not know keep their place after the ones it does. */
 function inOrder<T extends { id: string }>(items: T[], ids: string[]): T[] {
@@ -213,6 +276,7 @@ const settings: Table = {
   records: once((state: AppState) => new Map<string, any>([
     ...Object.keys(SETTINGS).map((key): [string, any] => [key, state[key as keyof AppState]]),
     ...Object.entries(ORDERS).filter(([, key]) => state[key].length).map(([id, key]): [string, any] => [id, idsOf(state[key])]),
+    ...(state.intents?.length ? [['intentOrder', intentOrder(state.intents)] as [string, any]] : []),
   ].filter(([, value]) => value !== undefined && value !== null))),
   apply: (state, changes) => {
     const next: Json = {};
@@ -220,6 +284,7 @@ const settings: Table = {
       if (value === null || value === undefined) continue;
       const order = ORDERS[id as keyof typeof ORDERS];
       if (order) next[order] = inOrder(state[order] as { id: string }[], Array.isArray(value) ? value : []);
+      else if (id === 'intentOrder') next.intents = reorderWithin(state.intents ?? [], Array.isArray(value) ? value : []);
       else if (id in SETTINGS) next[id] = value; // a newer app may know more settings
       if (id === 'themeMode') next.isDarkMode = value !== 'light';
     }
@@ -251,6 +316,17 @@ export const TABLES: Table[] = [
     dead_state: ['deadState', 'text'], current_value: ['current', 'num'], target_value: ['target', 'num'],
     deadline_ts: ['deadlineTs', 'big'], created_at: ['createdAt', 'big'], achieved_at: ['achievedAt', 'big'],
   }),
+  pacts,
+  list('intents', {
+    day: ['date', 'text'], label: ['label', 'text'], completed: ['completed', 'bool'], source_type: ['sourceType', 'text'], source_id: ['sourceId', 'text'], created_at: ['createdAt', 'big'],
+  }, { after: withoutStrayCopies }),
+  keyed('day_ratings', 'dayLog', { rating: ['rating', 'text'] }, (rating) => ({ rating }), (record) => record.rating),
+  keyed('weekly_reviews', 'weeklyReflections', { content: ['text', 'text'], mood: ['mood', 'text'], ended_on: ['endedOn', 'text'], created_at: ['createdAt', 'big'] }, (review) => review, sanitizeReflection),
+  list('deep_work_sessions', {
+    started_at: ['startedAt', 'big'], ended_at: ['endedAt', 'big'], duration_ms: ['durationMs', 'big'], intent: ['intent', 'text'], target_id: ['intentTargetId', 'text'], reflection: ['reflection', 'text'], rating: ['rating', 'text'],
+  }, { key: 'deepWorkSessions' }),
+  list('achievements', { unlocked_at: ['unlockedAt', 'big'] }),
+  list('stakes', { kind: ['kind', 'text'], content: ['text', 'text'], done: ['done', 'bool'], source_id: ['sourceId', 'text'], created_at: ['createdAt', 'big'], done_at: ['doneAt', 'big'] }, { first: true }),
   settings,
 ];
 

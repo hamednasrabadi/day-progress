@@ -6,6 +6,7 @@
 import { useAppStore, type Priority, type ProjectSection, type Task } from '../store/useAppStore';
 import { NEUTRAL_COLOR, DEFAULT_COLOR } from './palette';
 import { getFormatDateStr } from './days';
+import { byItself } from './sync/byItself';
 import { addedToToday, afterDateChange, canSweep, finishTask, isInToday, progressOf, readFolderOrder, takenOutOfToday } from './taskRules';
 
 const store = () => useAppStore.getState();
@@ -68,7 +69,7 @@ export const restTask = (id: string, wakeDate: string) => changeTask(id, { statu
 /** Brings back resting tasks whose day has come. */
 export function wakeRestingTasks(today: string) {
   const isDue = (t: Task) => { const day = t.nextWakeDate || t.deadlineDate; return t.status === 'resting' && !!day && day <= today; };
-  if (store().tasks.some(isDue)) changeTasks(isDue, { status: undefined, nextWakeDate: undefined });
+  if (store().tasks.some(isDue)) byItself(() => changeTasks(isDue, { status: undefined, nextWakeDate: undefined }));
 }
 
 /** Saves a dragged order. `ids` is the whole list, top to bottom. */
@@ -134,7 +135,7 @@ export function autoSweep() {
   const today = getFormatDateStr();
   if (!store().autoSweep || store().lastSweepDay === today) return;
   store().setLastSweepDay(today);
-  sweepDone(today);
+  byItself(() => { sweepDone(today); });
 }
 
 /** Empties the archive of finished tasks; what was put away unfinished stays. */

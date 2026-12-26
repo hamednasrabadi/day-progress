@@ -131,7 +131,7 @@ store().toggleIntent('i');
 check('yesterday can', [intents()[0].completed, store().habits[0].history.length], [true, 3]);
 
 // ─── A past intent goes to today and stays on its day ───
-const row = (i) => [i.id.startsWith('int_') ? 'copy' : i.id, diffInDays(TODAY, i.date), i.completed, i.pushCount, !!i.carriedToId];
+const row = (i) => [i.carriedFromId ? 'copy' : i.id, diffInDays(TODAY, i.date), i.completed, i.pushCount, !!i.carriedToId];
 const begin = (...list) => useAppStore.setState({ intents: list, habits: [], tasks: [{ id: 't', text: 't', completed: false, status: 'active' }] });
 begin(intent('old', -5, { pushCount: 1 }));
 store().carryIntentToToday('old');
