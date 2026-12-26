@@ -16,7 +16,7 @@ import { num, tr } from '../../lib/i18n';
 import { WEEKDAYS_MIN, dayLabel } from '../../lib/i18n/dates';
 import { dirIcon, persianSafeInputStyle, rtlInputStyle, rtlTextStyle } from '../../lib/rtl';
 import { hexToRgba } from '../../lib/timelineTheme';
-import { SERIF, Text, TextInput } from '../../lib/typography';
+import { Text, TextInput } from '../../lib/typography';
 import {
   FEELINGS, MAX_RATING, MAX_STICKERS, RATINGS, REVIEW_GROUP, TOPICS, draftOf, reviewDays, reviewNoteId, reviewQuestions, reviewText, reviewTitle,
   type ReviewDraft, type ReviewOption,
@@ -104,7 +104,7 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
 
             {past ? <PastWeeks C={C} except={anchor} /> : (
               <KeyboardAwareScrollView bottomOffset={40} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 24 }}>
-                <Text style={{ fontFamily: SERIF, color: C.textMain, fontSize: 28, lineHeight: 38, marginBottom: 18 }}>{tr('How was this week?')}</Text>
+                <Text style={{ color: C.textMain, fontSize: 28, lineHeight: 38, marginBottom: 18 }}>{tr('How was this week?')}</Text>
 
                 {/* The days as they were rated. A ring is a day without a rating. */}
                 <View style={{ flexDirection: 'row', marginBottom: 26 }}>
@@ -177,7 +177,7 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
                         </View>
                       ) : null}
                       <TouchableOpacity onPress={() => { Haptics.selectionAsync(); setOther(n => n + 1); }} accessibilityRole="button" accessibilityHint={tr('Asks something else')} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                        <Text style={{ flexShrink: 1, fontFamily: SERIF, color: C.textSub, fontSize: 16, lineHeight: 24 }}>{questions[other % questions.length]}</Text>
+                        <Text style={{ flexShrink: 1, color: C.textSub, fontSize: 16, lineHeight: 24 }}>{questions[other % questions.length]}</Text>
                         <Feather name="refresh-cw" size={12} color={C.faint} />
                       </TouchableOpacity>
                       <TextInput

@@ -50,6 +50,7 @@
       "./wake-plugin.js",
       "./arm64-plugin.js",
       "./gradle-network-plugin.js",
+      "./text-width-plugin.js",
       [
         "expo-notifications",
         {
@@ -75,6 +76,18 @@
                   { "path": "./assets/fonts/DawnSans-ExtraBold.ttf", "weight": 800 },
                   { "path": "./assets/fonts/DawnSans-Black.ttf", "weight": 900 }
                 ]
+              },
+              {
+                "fontFamily": "Dawn Latin",
+                "fontDefinitions": [
+                  { "path": "./assets/fonts/DawnLatin-Light.ttf", "weight": 300 },
+                  { "path": "./assets/fonts/DawnLatin-Regular.ttf", "weight": 400 },
+                  { "path": "./assets/fonts/DawnLatin-Medium.ttf", "weight": 500 },
+                  { "path": "./assets/fonts/DawnLatin-SemiBold.ttf", "weight": 600 },
+                  { "path": "./assets/fonts/DawnLatin-Bold.ttf", "weight": 700 },
+                  { "path": "./assets/fonts/DawnLatin-ExtraBold.ttf", "weight": 800 },
+                  { "path": "./assets/fonts/DawnLatin-Black.ttf", "weight": 900 }
+                ]
               }
             ]
           },
@@ -86,7 +99,14 @@
               "./assets/fonts/DawnSans-SemiBold.ttf",
               "./assets/fonts/DawnSans-Bold.ttf",
               "./assets/fonts/DawnSans-ExtraBold.ttf",
-              "./assets/fonts/DawnSans-Black.ttf"
+              "./assets/fonts/DawnSans-Black.ttf",
+              "./assets/fonts/DawnLatin-Light.ttf",
+              "./assets/fonts/DawnLatin-Regular.ttf",
+              "./assets/fonts/DawnLatin-Medium.ttf",
+              "./assets/fonts/DawnLatin-SemiBold.ttf",
+              "./assets/fonts/DawnLatin-Bold.ttf",
+              "./assets/fonts/DawnLatin-ExtraBold.ttf",
+              "./assets/fonts/DawnLatin-Black.ttf"
             ]
           }
         }

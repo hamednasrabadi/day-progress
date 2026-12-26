@@ -11,7 +11,7 @@
  */
 
 import * as Notifications from 'expo-notifications';
-import notifee, { AndroidImportance } from '@notifee/react-native';
+import notifee, { AlarmType, AndroidImportance, AndroidNotificationSetting } from '@notifee/react-native';
 import { Platform } from 'react-native';
 import { tr } from './i18n';
 
@@ -34,6 +34,16 @@ export const DEEPWORK_CHANNEL_ID = 'deep-work';
 
 /** Android draws a notification's icon from its outline only; the launcher icon would be a blank square. Made by the expo-notifications plugin (app.json). */
 export const SMALL_ICON = 'notification_icon';
+
+/**
+ * How Android should hold an alarm. Both kinds ring on a sleeping phone. Exact is to the
+ * minute, but where "Alarms & reminders" is switched off for the app, notifee drops an exact
+ * one without a word: then a few minutes late is better than never.
+ */
+export async function alarmManager(): Promise<{ type: AlarmType }> {
+  const off = Platform.OS === 'android' && (await notifee.getNotificationSettings()).android.alarm === AndroidNotificationSetting.DISABLED;
+  return { type: off ? AlarmType.SET_AND_ALLOW_WHILE_IDLE : AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE };
+}
 
 let ready = false;
 

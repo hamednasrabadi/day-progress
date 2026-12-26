@@ -72,7 +72,7 @@ export function ReflectionSheet({ visible, session, theme }: { visible: boolean;
             <TouchableOpacity
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setMarkDone(v => !v); }}
               activeOpacity={0.85}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 22, borderRadius: 12, backgroundColor: markDone ? hexToRgba(theme.success, 0.12) : (theme.isDark ? '#111' : theme.bg), borderWidth: 1, borderColor: markDone ? theme.success : theme.border }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 22, borderRadius: 12, backgroundColor: markDone ? hexToRgba(theme.success, 0.12) : theme.bg, borderWidth: 1, borderColor: markDone ? theme.success : theme.border }}
             >
               <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: markDone ? theme.success : theme.border, backgroundColor: markDone ? theme.success : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                 {markDone ? <Feather name="check" size={14} color="#FFF" /> : null}
@@ -97,7 +97,7 @@ export function ReflectionSheet({ visible, session, theme }: { visible: boolean;
                   key={r}
                   onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setRating(sel ? null : r); }}
                   activeOpacity={0.75}
-                  style={{ flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: sel ? color : (theme.isDark ? '#111' : theme.bg), borderWidth: 1, borderColor: sel ? color : theme.border, alignItems: 'center', gap: 8 }}
+                  style={{ flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: sel ? color : theme.bg, borderWidth: 1, borderColor: sel ? color : theme.border, alignItems: 'center', gap: 8 }}
                 >
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: sel ? '#FFF' : color }} />
                   <Text style={{ color: sel ? '#FFF' : theme.textMain, fontSize: 12, fontWeight: '900', letterSpacing: 0.5 }}>{label}</Text>
@@ -113,7 +113,7 @@ export function ReflectionSheet({ visible, session, theme }: { visible: boolean;
             placeholder={tr('Anything worth remembering?')}
             placeholderTextColor={theme.textSub}
             multiline
-            style={{ backgroundColor: theme.isDark ? '#111' : theme.bg, color: theme.textMain, padding: 14, borderRadius: 12, minHeight: 64, fontSize: 14, fontWeight: '600', textAlignVertical: 'top', marginBottom: 22 }}
+            style={{ backgroundColor: theme.bg, color: theme.textMain, padding: 14, borderRadius: 12, minHeight: 64, fontSize: 14, fontWeight: '600', textAlignVertical: 'top', marginBottom: 22 }}
           />
 
           <View style={{ flexDirection: 'row', gap: 10 }}>

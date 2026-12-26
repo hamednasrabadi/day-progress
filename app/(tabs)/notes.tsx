@@ -12,7 +12,9 @@ import { NoteEditor, type NextPage } from "../../components/notes/NoteEditor";
 import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
 import { pageLabel } from "../../components/notes/PageTabs";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
-import { PinIcon } from "../../components/notes/PinIcon";
+import { WhisperToast } from "../../components/WhisperToast";
+import { whisper } from "../../lib/whisper";
+import { NoteMarks } from "../../components/notes/NoteMarks";
 import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
 import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
@@ -41,19 +43,19 @@ import {
   Switch,
   TouchableOpacity,
   UIManager,
-  View,
+  View, useWindowDimensions,
 } from "react-native";
 import { Text, TextInput } from "../../lib/typography";
 import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
-import Animated, { FadeInDown, FadeIn, LayoutAnimationConfig, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, LayoutAnimationConfig, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { FEATURE_IDS, useIsUnlocked } from "../../lib/unlocks";
 
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
 import { Note, NoteStatus, storage, useAppStore } from "../../store/useAppStore";
-import { num, tr } from '../../lib/i18n';
-import { SHAMSI_MONTHS_SHORT, WEEKDAYS, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
+import { IS_FA, tr } from '../../lib/i18n';
+import { SHAMSI_MONTHS_SHORT, WEEKDAYS_SHORT, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
@@ -203,26 +205,15 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
       }}>
         <TouchableOpacity activeOpacity={0.7} onPress={() => onOpen(hit ?? note)} onLongPress={() => onPin(note.id)} delayLongPress={400}>
           <View style={{ backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: 4, borderColor: theme.border, borderLeftColor: note.color, padding: 20 }}>
-            {/* Header row */}
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: note.title ? 8 : 4 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", flex: 1, paddingRight: 8 }}>
-                <Text style={{ fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, color: theme.textSub }}>
-                  {dateStr}{editedStr ? ` ${tr('• Edited')}` : ""}
-                </Text>
-                {note.group && <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "capitalize" }}>{groupLabel(note.group)}</Text></View>}
+            {/* Header row: one line. A long folder name is cut, the date and the icons never are. */}
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: note.title ? 8 : 4 }}>
+              <Text numberOfLines={1} style={{ flexShrink: 0, fontSize: 10, lineHeight: 16, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5, color: theme.textSub }}>
+                {dateStr}{editedStr ? ` ${tr('• Edited')}` : ""}
+              </Text>
+              <View style={{ flex: 1, flexDirection: "row", marginLeft: 8 }}>
+                {note.group ? <View style={{ flexShrink: 1, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text numberOfLines={1} style={{ fontSize: 10, fontWeight: "700", color: theme.textSub, textTransform: "capitalize" }}>{groupLabel(note.group)}</Text></View> : null}
               </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                {pageCount > 0 && (
-                  <View accessible accessibilityLabel={tr('{count} pages', { count: pageCount })} style={{ flexDirection: "row", alignItems: "center", gap: 3, opacity: 0.6 }}>
-                    <Feather name="layers" size={12} color={theme.textSub} />
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: "800" }}>{num(pageCount)}</Text>
-                  </View>
-                )}
-                {note.videos && note.videos.length > 0 && <Feather name="video" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                {note.imageUris && note.imageUris.length > 0 && <Feather name="image" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                {note.audio && note.audio.length > 0 && <Feather name="mic" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                {note.isPinned && <PinIcon size={13} color={theme.textMain} filled />}
-              </View>
+              <NoteMarks note={note} pageCount={pageCount} theme={theme} />
             </View>
 
             {/* Title — same markdown-strip rationale as the preview below.
@@ -323,6 +314,7 @@ export default function NotesScreen() {
   const themeMode = useAppStore(s => s.themeMode);
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -379,9 +371,6 @@ export default function NotesScreen() {
   
   // Time Capsule States
   const [readingCapsule, setReadingCapsule] = useState<Note | null>(null);
-
-  // Narrator toast
-  const [narratorToast, setNarratorToast] = useState<string | null>(null);
 
   // Group management
   const [groupModal, setGroupModal] = useState<{ group: string; action: "rename" | "delete" } | null>(null);
@@ -530,12 +519,7 @@ export default function NotesScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     setReadingCapsule(note);
     addOrUpdateNote({ ...note, isSealed: false, status: 'archived', group: '$SYS_OPENED_CAPSULE' });
-    // Narrator toast
-    const msg = CAPSULE_TOASTS[Math.floor(Math.random() * CAPSULE_TOASTS.length)];
-    setTimeout(() => {
-      setNarratorToast(msg);
-      setTimeout(() => setNarratorToast(null), 4000);
-    }, 800);
+    setTimeout(() => whisper(CAPSULE_TOASTS[Math.floor(Math.random() * CAPSULE_TOASTS.length)]), 800);
   }, [addOrUpdateNote]);
 
   // Diary entries live in the same `notes` slice but render in DiaryView, so
@@ -623,9 +607,9 @@ export default function NotesScreen() {
     const d = new Date();
     if (calendarType === "shamsi") {
       const [, jm, jd] = g2j(d.getFullYear(), d.getMonth() + 1, d.getDate());
-      return withWeekday(WEEKDAYS[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[jm - 1], jd));
+      return withWeekday(WEEKDAYS_SHORT[d.getDay()], monthDay(SHAMSI_MONTHS_SHORT[jm - 1], jd));
     }
-    return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
+    return withWeekday(WEEKDAYS_SHORT[d.getDay()], gregorianDate(d));
   }, [calendarType]);
 
   const handleFilterPress = async (id: string) => {
@@ -805,7 +789,8 @@ export default function NotesScreen() {
           
           <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
-              <Text style={{ fontSize: 36, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>{diaryMode ? tr('Diary.') : tr('Notes.')}</Text>
+              {/* «یادداشت‌ها» is the longest title and has four icons beside it. */}
+              <Text numberOfLines={1} style={{ fontSize: IS_FA && width < 380 ? 30 : 36, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>{diaryMode ? tr('Diary.') : tr('Notes.')}</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: "700" }}>{todayLabel}</Text>
                 <TouchableOpacity onPress={toggleCalendar} hitSlop={15}><Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: "900", letterSpacing: 0.5 }}>• {calendarType === 'shamsi' ? tr('SHAMSI') : tr('GREGORIAN')}</Text></TouchableOpacity>
@@ -1226,11 +1211,7 @@ export default function NotesScreen() {
           </Modal>
 
           {/* NARRATOR TOAST */}
-          {narratorToast && (
-            <Animated.View entering={FadeInDown.duration(600).springify()} style={{ position: "absolute", bottom: 100, left: 24, right: 24, zIndex: 999, backgroundColor: theme.surface, borderRadius: 16, paddingHorizontal: 20, paddingVertical: 16, borderWidth: 1, borderColor: hexToRgba(artAccent, 0.3), shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 16, elevation: 8 }}>
-              <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: "600", fontStyle: "italic", textAlign: "center", lineHeight: 22 }}>{narratorToast}</Text>
-            </Animated.View>
-          )}
+          <WhisperToast theme={theme} bottom={16} />
 
           {/* Last, so it opens above whichever page asked for the photo. */}
           <PhotoViewer photos={viewingImages} onClose={() => setViewingImages(null)} />

@@ -28,6 +28,7 @@ import type { Theme } from '../lib/timelineTheme';
 import { flushStore, useAppStore } from '../store/useAppStore';
 import { useDaysSinceInstall, DEPTH_MAP_ORDER } from '../lib/unlocks';
 import { DepthMap } from './DepthMap';
+import { TimeInput } from './TimeInput';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
 import { videosLeftOutText } from '../lib/noteFiles';
 import { playSfx } from '../lib/sounds';
@@ -55,6 +56,8 @@ export function SettingsSheet({
   const setEndOfWeekDay   = useAppStore(s => s.setEndOfWeekDay);
   const streakRemindersEnabled    = useAppStore(s => s.streakRemindersEnabled);
   const setStreakRemindersEnabled = useAppStore(s => s.setStreakRemindersEnabled);
+  const eveningReminderTime       = useAppStore(s => s.eveningReminderTime);
+  const setEveningReminderTime    = useAppStore(s => s.setEveningReminderTime);
   const soundEnabled              = useAppStore(s => s.soundEnabled);
   const setSoundEnabled           = useAppStore(s => s.setSoundEnabled);
   const noteAutoSave              = useAppStore(s => s.noteAutoSave);
@@ -137,7 +140,7 @@ export function SettingsSheet({
           <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 20 }} />
           <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 24 }}>{tr('Settings')}</Text>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* APPEARANCE — three themes: Light, Dark (graphite), Navy (deep
                 blue). Segmented like End of Week; active = inverted fill. */}
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('APPEARANCE')}</Text>
@@ -206,7 +209,7 @@ export function SettingsSheet({
                 chased by a streak. */}
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('EVENING REMINDER')}</Text>
             <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('A gentle nudge before the day ends if a habit run is still open.')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 22 }}>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: streakRemindersEnabled ? 10 : 22 }}>
               {([{ on: true, label: tr('On') }, { on: false, label: tr('Off') }] as const).map(opt => {
                 const active = streakRemindersEnabled === opt.on;
                 return (
@@ -220,6 +223,12 @@ export function SettingsSheet({
                 );
               })}
             </View>
+            {streakRemindersEnabled ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
+                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
+                <TimeInput required value={eveningReminderTime} onChange={setEveningReminderTime} theme={theme} fill={theme.bg} label={tr('Alert time')} />
+              </View>
+            ) : null}
 
             {/* SOUNDS — in-app effect blips (taps, completions, milestones).
                 Always respects the phone's silent switch; this is the app-wide

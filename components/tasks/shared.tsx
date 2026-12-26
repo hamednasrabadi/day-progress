@@ -12,9 +12,9 @@ import type { CalendarSystem, Task, UrgencyLevel } from '../../store/useAppStore
 
 export { hexToRgba };
 
-export type Theme = BaseTheme & { warning: string; accent: string };
+export type Theme = BaseTheme & { warning: string };
 export const getTheme = (mode: ThemeMode): Theme => ({
-  ...baseTheme(mode), warning: '#F59E0B', accent: mode === 'sovereign' ? '#A855F7' : mode === 'blue' ? '#82AAFF' : '#3B82F6',
+  ...baseTheme(mode), warning: mode === 'sovereign' ? '#E2B15C' : '#F59E0B',
 });
 
 // One Persian letter is enough here: task names often start with a Latin word.

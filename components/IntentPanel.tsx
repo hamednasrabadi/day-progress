@@ -343,7 +343,7 @@ export const IntentPanel = React.memo(function IntentPanel({
                   autoFocus
                   maxLength={INTENT_LABEL_MAX}
                   style={[{
-                    backgroundColor: isDarkMode ? '#111' : theme.bg,
+                    backgroundColor: theme.bg,
                     color: theme.textMain, padding: 14, paddingRight: 50, borderRadius: 12,
                     minHeight: 92, maxHeight: 160, fontSize: 15, fontWeight: '500', lineHeight: 21,
                     textAlignVertical: 'top', borderWidth: 1, borderColor: theme.border,

@@ -51,7 +51,7 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
         <View>
           <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6 }}>{tr('Strength')}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
-            <Text style={{ color: strengthColor(current, theme.isDark, theme.success), fontSize: 56, fontWeight: '900', letterSpacing: -3 }}>{percentText(current)}</Text>
+            <Text style={{ color: strengthColor(current, theme, theme.success), fontSize: 56, fontWeight: '900', letterSpacing: -3 }}>{percentText(current)}</Text>
             <Text style={{ color: diffColor, fontSize: 14, fontWeight: '800' }}>{diffLabel} <Text style={{ color: theme.textSub, fontWeight: '600' }}>{tr('in 30 days')}</Text></Text>
           </View>
         </View>
@@ -63,7 +63,7 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
       {/* Sparkline — vertical bars */}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 140, gap: 2, marginBottom: 10 }}>
         {points.map(p => {
-          const color = strengthColor(p.score, theme.isDark, theme.success);
+          const color = strengthColor(p.score, theme, theme.success);
           return <View key={p.day} style={{ flex: 1, height: `${Math.max(2, (p.score / max) * 100)}%`, backgroundColor: color, opacity: 0.75, borderRadius: 1 }} />;
         })}
       </View>
@@ -99,7 +99,7 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
                 scroll within instead of overflowing off-screen. */}
             <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator nestedScrollEnabled contentContainerStyle={{ gap: 10 }}>
               {scoredHabits.map(({ h, s, extra, share }) => {
-                const c = strengthColor(s, theme.isDark, h.color);
+                const c = strengthColor(s, theme, h.color);
                 return (
                   <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <Feather name={h.icon} size={14} color={h.color} />

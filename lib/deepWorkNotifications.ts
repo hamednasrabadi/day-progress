@@ -5,16 +5,16 @@
  */
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import notifee, { AlarmType, TriggerType } from '@notifee/react-native';
+import notifee, { TriggerType } from '@notifee/react-native';
 import type { ActiveDeepWork } from '../store/useAppStore';
 import { DEEP_WORK_PREFIX, HOUR_MS, allAlertIds, pendingAlerts } from './deepWork';
 import { tr } from './i18n';
-import { DEEPWORK_CHANNEL_ID, SMALL_ICON, ensureAppChannels } from './notifChannels';
+import { DEEPWORK_CHANNEL_ID, SMALL_ICON, alarmManager, ensureAppChannels } from './notifChannels';
 import { askForNotifications } from './reminders';
 
 const textFor = (s: ActiveDeepWork, hours?: number) => (hours
   ? { title: tr(hours === 1 ? '{hours} hour of deep work' : '{hours} hours of deep work', { hours }), body: tr('Still on {targetTitle}?', { targetTitle: s.targetTitle }) }
-  : { title: tr('Deep Work complete'), body: s.targetTitle ? tr("Time's up — {targetTitle}", { targetTitle: s.targetTitle }) : tr("Time's up.") });
+  : { title: tr('Deep Work complete'), body: s.targetTitle ? tr("Time's up: {targetTitle}", { targetTitle: s.targetTitle }) : tr("Time's up.") });
 
 // One at a time: a quick pause and resume must not end with the cancel landing last.
 let queue: Promise<void> = Promise.resolve();
@@ -41,14 +41,14 @@ export const scheduleDeepWorkAlerts = (s: ActiveDeepWork) => inOrder(async () =>
   if (!alerts.length) return;
   askForNotifications();
   await ensureAppChannels();
+  const alarm = await alarmManager();
   for (const { id, at, hours } of alerts) {
     const content = textFor(s, hours);
     if (Platform.OS === 'android') {
       await notifee.createTriggerNotification(
         // An hourly alert leaves when the next one is due, so they never pile up.
         { id, ...content, android: { channelId: DEEPWORK_CHANNEL_ID, smallIcon: SMALL_ICON, pressAction: { id: 'default' }, ...(hours ? { timeoutAfter: HOUR_MS } : {}) } },
-        // Exact and allowed in Doze, so a sleeping phone doesn't hold it back.
-        { type: TriggerType.TIMESTAMP, timestamp: at, alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } },
+        { type: TriggerType.TIMESTAMP, timestamp: at, alarmManager: alarm },
       );
     } else {
       await Notifications.scheduleNotificationAsync({

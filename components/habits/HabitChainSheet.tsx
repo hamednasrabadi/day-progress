@@ -73,12 +73,12 @@ export function ChainSection({ habit, theme }: { habit: Habit; theme: Theme }) {
   const members = habit.chainId ? chainMembers(habits, habit.chainId) : [];
   const linked = members.length > 1;
   return (
-    <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: theme.border, marginBottom: 24 }}>
+    <View style={{ backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 11, fontWeight: '800', color: theme.textSub, textTransform: 'uppercase', letterSpacing: 0.5 }}>{tr('Chain')}</Text>
+        <Text style={{ fontSize: 11, lineHeight: 16, fontWeight: '600', color: theme.textSub }}>{tr('Chain')}</Text>
         <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpen(true); }} hitSlop={12} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Feather name="link" size={12} color={theme.textMain} />
-          <Text style={{ color: theme.textMain, fontSize: 12.5, fontWeight: '800' }}>{linked ? tr('Edit') : tr('Link habits')}</Text>
+          <Text style={{ color: theme.textMain, fontSize: 12.5, fontWeight: '600' }}>{linked ? tr('Edit') : tr('Link habits')}</Text>
         </TouchableOpacity>
       </View>
       {linked ? members.map((h, i) => (
@@ -91,7 +91,7 @@ export function ChainSection({ habit, theme }: { habit: Habit; theme: Theme }) {
           </View>
           <Text numberOfLines={1} style={[{ flex: 1, marginTop: i ? 10 : 0, color: h.id === habit.id ? theme.textMain : theme.textSub, fontSize: 13.5, fontWeight: '700' }, rtlTextStyle(h.title)]}>{h.title}</Text>
         </View>
-      )) : <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', lineHeight: 20, marginTop: 8 }}>{tr('Put it before or after another habit. Finishing one points to the next.')}</Text>}
+      )) : <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '400', lineHeight: 19, marginTop: 4 }}>{tr('Put it before or after another habit. Finishing one points to the next.')}</Text>}
       {open ? <HabitChainSheet habit={habit} theme={theme} onClose={() => setOpen(false)} /> : null}
     </View>
   );

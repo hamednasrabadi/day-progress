@@ -70,5 +70,5 @@ export function dayParts(day: string, calendar: 'gregorian' | 'shamsi'): { day: 
 export function dayLabel(day: string, calendar: 'gregorian' | 'shamsi', { weekday = false } = {}): string {
   const parts = dayParts(day, calendar);
   const date = monthDay(parts.month, parts.day);
-  return weekday ? withWeekday(WEEKDAYS[dayToDate(day).getDay()], date) : date;
+  return weekday ? withWeekday(WEEKDAYS_SHORT[dayToDate(day).getDay()], date) : date;
 }

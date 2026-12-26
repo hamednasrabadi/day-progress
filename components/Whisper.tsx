@@ -22,10 +22,9 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAppStore } from '../store/useAppStore';
 import { FEATURE_META } from '../lib/unlocks';
-import { getTheme } from '../lib/timelineTheme';
+import { getTheme, hexToRgba } from '../lib/timelineTheme';
 import { tr } from '../lib/i18n';
-
-const ACCENT = '#0A84FF';
+import { readingTime } from '../lib/whisper';
 
 // Per-feature badge icon. Anything unmapped falls back to a generic glyph.
 const FEATURE_ICON: Record<string, keyof typeof Feather.glyphMap> = {
@@ -36,12 +35,6 @@ const FEATURE_ICON: Record<string, keyof typeof Feather.glyphMap> = {
   PACT: 'anchor', COMPLETION_NOTES: 'edit-3', STRENGTH_SCORE: 'trending-up', WEEKLY_REVIEW: 'calendar',
 };
 
-function hexA(hex: string, a: number) {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${a})`;
-}
-
 export function Whisper() {
   const insets = useSafeAreaInsets();
   const queue = useAppStore(s => s.whisperQueue || []);
@@ -51,28 +44,27 @@ export function Whisper() {
   const head = queue[0] || null;
   const headKey = head ? head.featureIds.join(',') + '|' + head.message : '';
 
-  // Auto-dismiss so stacked unlocks flow by without a tap each. Re-armed per head.
-  useEffect(() => {
-    if (!headKey) return;
-    const t = setTimeout(() => dismiss(), 4800);
-    return () => clearTimeout(t);
-  }, [headKey, dismiss]);
-
-  if (!head) return null;
-
-  const ids = head.featureIds || [];
+  const ids = head?.featureIds || [];
   const named = ids.filter(id => FEATURE_META[id]); // ids we have a name for
   const icon: keyof typeof Feather.glyphMap = named.length === 1 ? (FEATURE_ICON[named[0]] || 'unlock') : 'gift';
   // 1 named → name + its description. 2 named → join both, message as body.
   // 3+ (collapsed) or unnamed → just the plain message as the title.
-  let title: string; let body: string | null;
+  let title = head?.message || tr('New things unlocked'); let body: string | null = null;
   if (named.length === 1) {
     title = FEATURE_META[named[0]].name; body = FEATURE_META[named[0]].description;
   } else if (named.length === 2) {
-    title = tr('{first} & {second}', { first: FEATURE_META[named[0]].name, second: FEATURE_META[named[1]].name }); body = head.message || null;
-  } else {
-    title = head.message || tr('New things unlocked'); body = null;
+    title = tr('{first} & {second}', { first: FEATURE_META[named[0]].name, second: FEATURE_META[named[1]].name }); body = head?.message || null;
   }
+
+  // Goes by itself once it has been read, so stacked unlocks flow by without a tap each.
+  const stay = readingTime(title + (body ?? ''));
+  useEffect(() => {
+    if (!headKey) return;
+    const t = setTimeout(() => dismiss(), stay);
+    return () => clearTimeout(t);
+  }, [headKey, stay, dismiss]);
+
+  if (!head) return null;
 
   return (
     <Animated.View
@@ -86,15 +78,15 @@ export function Whisper() {
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); dismiss(); }}
         style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}
       >
-        <View style={[styles.badge, { backgroundColor: hexA(ACCENT, theme.isDark ? 0.18 : 0.12) }]}>
-          <Feather name={icon} size={19} color={ACCENT} />
+        <View style={[styles.badge, { backgroundColor: hexToRgba(theme.accent, theme.isDark ? 0.18 : 0.1) }]}>
+          <Feather name={icon} size={17} color={theme.accent} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.label, { color: ACCENT }]}>{tr('UNLOCKED')}</Text>
-          <Text style={[styles.title, { color: theme.textMain }]} numberOfLines={1}>{title}</Text>
-          {body ? <Text style={[styles.body, { color: theme.textSub }]} numberOfLines={2}>{body}</Text> : null}
+          <Text style={[styles.label, { color: theme.accent }]}>{tr('Unlocked')}</Text>
+          <Text style={[styles.title, { color: theme.textMain }]} numberOfLines={2}>{title}</Text>
+          {body ? <Text style={[styles.body, { color: theme.textSub }]} numberOfLines={3}>{body}</Text> : null}
         </View>
-        <Feather name="x" size={16} color={theme.textSub} style={{ opacity: 0.55, marginTop: 1 }} />
+        <Feather name="x" size={16} color={theme.textSub} style={{ opacity: 0.55 }} />
       </Pressable>
     </Animated.View>
   );
@@ -102,9 +94,9 @@ export function Whisper() {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 12, right: 12, zIndex: 50 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1, paddingVertical: 13, paddingHorizontal: 14 },
-  badge: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  label: { fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
-  title: { fontSize: 15, fontWeight: '800', marginTop: 1 },
-  body: { fontSize: 12, fontWeight: '500', lineHeight: 16, marginTop: 2 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 14, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  badge: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  label: { fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  title: { fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  body: { fontSize: 13, lineHeight: 20, fontWeight: '400', marginTop: 1 },
 });

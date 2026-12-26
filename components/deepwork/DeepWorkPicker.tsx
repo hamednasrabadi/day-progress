@@ -5,22 +5,26 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
+import { minutesOf } from '../../lib/clockTime';
 import type { Target } from '../../lib/deepWorkTargets';
-import { num, toLatinDigits, tr } from '../../lib/i18n';
-import { Text, TextInput } from '../../lib/typography';
+import { tr } from '../../lib/i18n';
+import { Text } from '../../lib/typography';
 import { useAppStore } from '../../store/useAppStore';
 import type { Theme } from '../tasks/shared';
+import { TimeInput } from '../TimeInput';
 import { HistorySheet } from './HistorySheet';
 import { TargetField } from './TargetField';
 import { begin, closeDeepWork } from './session';
 import { useKeyboardBottomPad } from './useKeyboardBottomPad';
+
+const LONGEST_MIN = 600;
 
 export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; preset?: Target; theme: Theme }) {
   const sessionCount = useAppStore(s => s.deepWorkSessions.length);
   const [target, setTarget] = useState<Target | null>(preset ?? null);
   const [query, setQuery] = useState('');
   const [durationMin, setDurationMin] = useState(45);
-  const [customMin, setCustomMin] = useState('');
+  const [custom, setCustom] = useState(''); // "HH:MM", empty while a ready-made length is on
   const [openMode, setOpenMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const sheetBottomPadStyle = useKeyboardBottomPad();
@@ -28,7 +32,7 @@ export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; p
   // With nothing chosen, what was typed is the target; with nothing typed, free focus.
   const start = () => begin(
     target ?? { intent: 'free', title: query.trim() || tr('Free focus') },
-    openMode ? null : Math.min(Number(customMin) || durationMin, 600));
+    openMode ? null : minutesOf(custom) || durationMin);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => closeDeepWork()}>
@@ -58,34 +62,36 @@ export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; p
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('DURATION')}</Text>
             <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
               {[15, 25, 45, 60, 90].map(min => {
-                const active = !openMode && !customMin && durationMin === min;
+                const active = !openMode && !custom && durationMin === min;
                 return (
                   <TouchableOpacity
                     key={min}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpenMode(false); setDurationMin(min); setCustomMin(''); }}
-                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: active ? theme.textMain : (theme.isDark ? '#111' : theme.bg), alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border, opacity: openMode ? 0.4 : 1 }}
+                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpenMode(false); setDurationMin(min); setCustom(''); }}
+                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border, opacity: openMode ? 0.4 : 1 }}
                   >
                     <Text style={{ color: active ? theme.bg : theme.textMain, fontSize: 13, fontWeight: '900' }}>{tr('{min}m', { min })}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
               <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', opacity: openMode ? 0.4 : 1 }}>{tr('or custom')}</Text>
-              <TextInput
-                value={num(customMin)}
-                onChangeText={t => { setOpenMode(false); setCustomMin(toLatinDigits(t).replace(/[^0-9]/g, '').slice(0, 3)); }}
-                placeholder={tr('min')}
-                placeholderTextColor={theme.textSub}
-                keyboardType="number-pad"
-                editable={!openMode}
-                style={{ flex: 1, backgroundColor: theme.isDark ? '#111' : theme.bg, color: theme.textMain, padding: 10, borderRadius: 10, fontSize: 13, fontWeight: '700', textAlign: 'center', borderWidth: 1, borderColor: customMin && !openMode ? theme.textMain : 'transparent', opacity: openMode ? 0.4 : 1 }}
+              <TimeInput
+                value={custom}
+                onChange={setCustom}
+                longest={LONGEST_MIN}
+                disabled={openMode}
+                theme={custom && !openMode ? { ...theme, border: theme.textMain } : theme}
+                fill={theme.bg}
+                label={tr('Custom length')}
               />
+              {/* In minutes like the row above, so 4:05 is not taken for 45. */}
+              {custom && !openMode ? <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700' }}>{tr('{totalM}m', { totalM: minutesOf(custom) })}</Text> : null}
             </View>
             <TouchableOpacity
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpenMode(o => !o); }}
               activeOpacity={0.85}
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, marginBottom: 24, backgroundColor: openMode ? theme.textMain : (theme.isDark ? '#111' : theme.bg), borderWidth: 1, borderColor: openMode ? theme.textMain : theme.border }}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, marginBottom: 24, backgroundColor: openMode ? theme.textMain : theme.bg, borderWidth: 1, borderColor: openMode ? theme.textMain : theme.border }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Text style={{ color: openMode ? theme.bg : theme.textMain, fontSize: 18, fontWeight: '900' }}>∞</Text>

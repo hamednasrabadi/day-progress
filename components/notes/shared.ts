@@ -7,6 +7,7 @@ import { num, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, dayMonth } from '../../lib/i18n/dates';
 import { daysSince } from '../../lib/diaryDate';
 import { g2j } from '../../lib/shamsi';
+import { getTheme as baseTheme, type Theme as BaseTheme, type ThemeMode } from '../../lib/timelineTheme';
 
 export const artAccent = '#8B5CF6';
 
@@ -22,19 +23,13 @@ export function hexToRgba(hex: string, alpha: number): string {
 // other group name is the user's own text and is shown untouched.
 export const groupLabel = (group: string) => (group === 'weekly review' ? tr(group) : group);
 
-export type Theme = { bg: string; surface: string; border: string; textMain: string; textSub: string; danger: string; success: string; focusText: string; accent: string; };
-export function getTheme(mode: 'light' | 'dark' | 'blue' | 'sovereign'): Theme {
-  switch (mode) {
-    case 'sovereign':
-      return { bg: "#120A22", surface: "#1E1538", border: "#342856", textMain: "#EAE5F5", textSub: "#988BBC", danger: "#F43F5E", success: "#10B981", focusText: "#DED5F1", accent: "#A855F7" };
-    case 'blue':
-      return { bg: "#0B1A2B", surface: "#122A40", border: "#1E3A52", textMain: "#E8F0F8", textSub: "#7FA0BC", danger: "#F43F5E", success: "#10B981", focusText: "#D8E6F4", accent: "#8B5CF6" };
-    case 'dark':
-      return { bg: "#121214", surface: "#1C1C20", border: "#2C2C30", textMain: "#F4F4F5", textSub: "#8A8A92", danger: "#F43F5E", success: "#10B981", focusText: "#DDDDDD", accent: "#8B5CF6" };
-    default:
-      return { bg: "#F8F9FA", surface: "#FFFFFF", border: "#E5E5EA", textMain: "#111111", textSub: "#888888", danger: "#F43F5E", success: "#10B981", focusText: "#333333", accent: "#8B5CF6" };
-  }
-}
+export type Theme = BaseTheme & { focusText: string };
+const FOCUS_TEXT: Record<ThemeMode, string> = { light: '#333333', dark: '#DDDDDD', blue: '#D8E6F4', sovereign: '#E2DBEE' };
+/** The app's theme with the violet the Notes tab uses for its accent. */
+export const getTheme = (mode: ThemeMode): Theme => {
+  const base = baseTheme(mode);
+  return { ...base, accent: mode === 'sovereign' ? base.accent : artAccent, focusText: FOCUS_TEXT[mode] };
+};
 
 export const formatDisplayDate = (ms: number, cal: CalendarSystem, withYear = true) => {
   const d = new Date(ms);

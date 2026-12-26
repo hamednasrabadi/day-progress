@@ -14,7 +14,7 @@ import { AppState, Pressable, ScrollView, useWindowDimensions, View } from 'reac
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
-import { SERIF, Text } from '../../lib/typography';
+import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { entryDateOf, pickEntryDate, toYmd } from '../../lib/diaryDate';
 import { diaryRows, entriesByDay, type DiaryRow } from '../../lib/diaryDays';
@@ -55,8 +55,8 @@ function Memories({ notes, paper: C, onOpen }: { notes: Note[]; paper: Paper; on
           return (
             <Pressable key={note.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpen(note); }} style={{ width: 250, backgroundColor: C.raised, borderRadius: 18, borderWidth: 1, borderColor: C.line, paddingVertical: 14, paddingHorizontal: 18 }}>
               <Text style={{ color: C.accent, fontSize: 12, fontWeight: '800', marginBottom: 6 }}>{yearsAgo === 1 ? tr('1 year ago') : tr('{yearsAgo} years ago', { yearsAgo })}</Text>
-              {note.title ? <Text numberOfLines={1} style={{ fontFamily: SERIF, color: C.ink, fontSize: 16, marginBottom: 4, ...line(note.title) }}>{note.title}</Text> : null}
-              {words ? <Text numberOfLines={3} style={{ fontFamily: SERIF, color: C.sub, fontSize: 15, lineHeight: 24, ...line(words) }}>{words}</Text> : null}
+              {note.title ? <Text numberOfLines={1} style={{ color: C.ink, fontSize: 16, marginBottom: 4, ...line(note.title) }}>{note.title}</Text> : null}
+              {words ? <Text numberOfLines={3} style={{ color: C.sub, fontSize: 15, lineHeight: 24, ...line(words) }}>{words}</Text> : null}
             </Pressable>
           );
         })}
@@ -161,7 +161,7 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
       return (
         <View style={{ alignItems: 'center', paddingTop: 34, paddingHorizontal: 40 }}>
           <EmptyScene name="book" ink={C.sub} sun={C.accent} />
-          <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 20, marginTop: 18, marginBottom: 6 }}>{tr('Your diary is empty.')}</Text>
+          <Text style={{ color: C.ink, fontSize: 20, marginTop: 18, marginBottom: 6 }}>{tr('Your diary is empty.')}</Text>
           <Text style={{ color: C.sub, fontSize: 14, fontWeight: '500', textAlign: 'center', lineHeight: 22 }}>{tr('Start with one line about today. Future-you will be glad you did.')}</Text>
         </View>
       );
@@ -169,7 +169,7 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
     if (item.kind === 'month') {
       return (
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 14, paddingHorizontal: 24, paddingTop: 26, paddingBottom: 6, borderTopWidth: 1, borderTopColor: C.line }}>
-          <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 28, lineHeight: 40 }}>{monthLabel(item.day, today, calSystem)}</Text>
+          <Text style={{ color: C.ink, fontSize: 28, lineHeight: 40 }}>{monthLabel(item.day, today, calSystem)}</Text>
           {item.count > 0 ? <Text style={{ color: C.faint, fontSize: 13, fontWeight: '700' }}>{item.count === 1 ? tr('1 day written') : tr('{count} days written', { count: item.count })}</Text> : null}
         </View>
       );
@@ -187,7 +187,7 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 34 }}>
         <View style={{ marginBottom: 20 }}><EmptyScene name="lens" ink={C.sub} sun={C.accent} /></View>
-        <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 22, marginBottom: 8 }}>{tr('No matches.')}</Text>
+        <Text style={{ color: C.ink, fontSize: 22, marginBottom: 8 }}>{tr('No matches.')}</Text>
         <Text style={{ color: C.sub, fontSize: 14, fontWeight: '500', textAlign: 'center', lineHeight: 21 }}>{tr('Try a different search.')}</Text>
       </View>
     );

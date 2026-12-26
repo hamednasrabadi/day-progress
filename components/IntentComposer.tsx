@@ -137,7 +137,7 @@ export function IntentComposer({
             <TouchableOpacity
               key={c.key}
               onPress={() => { if (c.key === cat) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCat(c.key); setDraft(''); if (c.key !== 'custom') Keyboard.dismiss(); }}
-              style={{ flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center', backgroundColor: active ? theme.textMain : (isDarkMode ? '#111' : theme.bg), borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
+              style={{ flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center', backgroundColor: active ? theme.textMain : theme.bg, borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
             >
               <Text style={{ color: active ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{c.label}</Text>
             </TouchableOpacity>
@@ -157,7 +157,7 @@ export function IntentComposer({
             onSubmitEditing={() => commit(draft)}
             returnKeyType="done"
             style={[{
-              flex: 1, backgroundColor: isDarkMode ? '#111' : theme.bg,
+              flex: 1, backgroundColor: theme.bg,
               color: theme.textMain, paddingVertical: 10, paddingHorizontal: 14,
               borderRadius: 11, fontSize: 14.5, fontWeight: '500',
               borderWidth: 1, borderColor: theme.border,

@@ -28,7 +28,7 @@ export function TargetField({ theme, target, query, onQuery, onPick }: {
   const groups = useMemo(
     () => targetGroups({ tasks, habits, challenges, sessions, today: getFormatDateStr(), now: Date.now(), query }),
     [tasks, habits, challenges, sessions, query]);
-  const fill = theme.isDark ? '#111' : theme.bg;
+  const fill = theme.bg;
   const pick = (t: Target | null) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPick(t); };
 
   if (target) return (

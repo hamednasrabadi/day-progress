@@ -207,8 +207,8 @@ export const TaskCard = React.memo(function TaskCard({
 
                 {task.priority !== 'Low' && !task.completed ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: theme.border, gap: 6 }}>
-                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: task.priority === 'High' ? theme.warning : '#3B82F6' }} />
-                    <Text style={{ fontSize: 10, fontWeight: '900', color: task.priority === 'High' ? theme.warning : '#3B82F6', letterSpacing: 0.5 }}>{tr(task.priority).toUpperCase()}</Text>
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: task.priority === 'High' ? theme.warning : theme.accent }} />
+                    <Text style={{ fontSize: 10, fontWeight: '900', color: task.priority === 'High' ? theme.warning : theme.accent, letterSpacing: 0.5 }}>{tr(task.priority).toUpperCase()}</Text>
                   </View>
                 ) : null}
 

@@ -4,7 +4,7 @@ import { Keyboard, Pressable, View, useWindowDimensions } from 'react-native';
 import { BottomSheetModal, BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { tr } from '../../lib/i18n';
 import { DEFAULT_COLOR, PROJECT_PALETTE } from '../../lib/palette';
-import { Text, uiFont } from '../../lib/typography';
+import { Text, fontFor } from '../../lib/typography';
 import { useAppStore, type Project } from '../../store/useAppStore';
 import { ColorPicker } from '../ColorPicker';
 import { FolderIconPicker } from './FolderIconPicker';
@@ -55,7 +55,7 @@ export function ProjectEditorSheet({ ref: handle, theme }: { ref: React.Ref<Proj
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 }}>
         {/* Name first (most important). The sheet itself stays locked by topInset. */}
         <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('NAME')}</Text>
-        <BottomSheetTextInput style={[uiFont, { backgroundColor: theme.surface, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, fontSize: 15, fontWeight: '700', marginBottom: 20, borderWidth: 1, borderColor: theme.border }, persianSafeInputStyle, rtlInputStyle(name)]} placeholder={tr('Project name...')} placeholderTextColor={theme.textSub} value={name} onChangeText={setName} />
+        <BottomSheetTextInput style={[fontFor(name), { backgroundColor: theme.surface, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, fontSize: 15, fontWeight: '700', marginBottom: 20, borderWidth: 1, borderColor: theme.border }, persianSafeInputStyle, rtlInputStyle(name)]} placeholder={tr('Project name...')} placeholderTextColor={theme.textSub} value={name} onChangeText={setName} />
         <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 10 }}>{tr('ICON')}</Text>
         <FolderIconPicker value={icon} color={color} theme={theme} onChange={setIcon} />
         <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginTop: 20, marginBottom: 10 }}>{tr('COLOR')}</Text>
