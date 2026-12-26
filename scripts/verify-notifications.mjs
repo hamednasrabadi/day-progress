@@ -70,7 +70,7 @@ registerHooks({
 
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
-const { joinTime, momentOf, readTime, splitTime } = await load('lib/clockTime.ts');
+const { joinLength, joinTime, minutesOf, momentOf, readTime, splitTime } = await load('lib/clockTime.ts');
 const { planReminders, DAYS_PLANNED } = await load('lib/reminderPlan.ts');
 const { calculateStreak } = await load('lib/habitScore.ts');
 const { settleChallenges } = await load('lib/challengeState.ts');
@@ -94,6 +94,9 @@ const store = () => useAppStore.getState();
 check('times as people type them', ['9', '930', '09:30', '93:0', '۲۱:۰۵', '2575', '', undefined].map(readTime), ['09:00', '09:30', '09:30', '09:30', '21:05', '23:59', '', '']);
 check('a time in two boxes', [['09', '30'], ['9', ''], ['7', '5'], ['25', '70'], ['', '30'], ['', '']].map(([h, m]) => joinTime(h, m)), ['09:30', '09:00', '07:05', '23:59', '', '']);
 check('and out of them', ['09:30', '930', '', undefined].map(splitTime), [['09', '30'], ['09', '30'], ['', ''], ['', '']]);
+check('a length in two boxes: either one is enough, 90 minutes is an hour and a half, ten hours at most',
+  [['1', '30'], ['', '40'], ['2', ''], ['', '90'], ['10', '30'], ['0', '0'], ['', '']].map(([h, m]) => joinLength(h, m, 600)), ['01:30', '00:40', '02:00', '01:30', '10:00', '', '']);
+check('a length in minutes', ['01:30', '00:40', '10:00', ''].map(minutesOf), [90, 40, 600, 0]);
 
 // ─── The plan ─── on a fixed Thursday at noon
 const TODAY = '2026-12-24';
@@ -108,7 +111,7 @@ const task = (id, extra = {}) => ({
   priority: 'Medium', color: '#10B981', subTasks: [], hasProgress: false, progress: 0, recurType: 'none', ...extra,
 });
 const challenge = (id, extra = {}) => ({ id, title: id, icon: 'target', color: '#10B981', current: 3, target: 10, unit: '', createdAt: 1, deadState: 'active', ...extra });
-const none = { habits: [], pact: undefined, streakRemindersEnabled: true, tasks: [], projects: [], challenges: [], notes: [] };
+const none = { habits: [], pact: undefined, streakRemindersEnabled: true, eveningReminderTime: '20:00', tasks: [], projects: [], challenges: [], notes: [] };
 const plan = (data, now = NOON, limit = 300) => [...planReminders({ ...none, ...data }, now, limit)];
 const days = (list) => list.map(([, r]) => getFormatDateStr(new Date(r.at)));
 const run = (n, from = -1) => Array.from({ length: n }, (_, i) => day(from - i));
@@ -135,6 +138,8 @@ check('next due day, not tomorrow', days(nudges([habit('h', { frequency: ['Thu']
 check('two runs, one nudge', nudges([habit('a', { history: run(5) }), habit('b', { history: run(4) })]).map(([, r]) => r.body), ['Still open: a, b.']);
 check('a short run, or the setting off', [nudges([habit('h', { history: run(2) })]), nudges([habit('h', { history: run(5) })], { streakRemindersEnabled: false })], [[], []]);
 check('after eight there is no run left to keep', nudges([habit('h', { history: run(5) })], NOON) && plan({ habits: [habit('h', { hasReminder: false, history: run(5) })] }, momentOf(TODAY, '21:00')), []);
+check('the evening nudge comes at the chosen time, at eight without one', ['21:30', ''].map((eveningReminderTime) => nudges([habit('h', { history: run(5) })], { eveningReminderTime }).map(([, r]) => r.at)),
+  [[momentOf(TODAY, '21:30')], [momentOf(TODAY, '20:00')]]);
 check('streaks: today open, off-days, rest, skip, miss', [
   calculateStreak(habit('h', { history: run(4) }), TODAY), calculateStreak(habit('h', { frequency: ['Thu', 'Mon'], history: [0, -3, -7, -10].map(day) }), TODAY),
   calculateStreak(habit('h', { history: [0, -1, -3].map(day), restDays: [day(-2)] }), TODAY), calculateStreak(habit('h', { history: [0, -2].map(day), skippedDays: [day(-1)] }), TODAY),

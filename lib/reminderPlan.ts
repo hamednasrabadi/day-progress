@@ -6,7 +6,7 @@
  */
 import type { AppState, Challenge, Habit, Task } from '../store/useAppStore';
 import { getUnlockMoment } from './capsule';
-import { momentOf } from './clockTime';
+import { momentOf, readTime } from './clockTime';
 import { addDays, diffInDays, getFormatDateStr } from './days';
 import { calculateStreak, isHabitScheduledOn } from './habitScore';
 import { LIST_SEPARATOR, num, tr } from './i18n';
@@ -15,7 +15,7 @@ import { upcomingReminders } from './taskRules';
 
 export type ReminderKind = 'habit' | 'task' | 'challenge' | 'capsule';
 export type Reminder = { kind: ReminderKind; at: number; title: string; body: string };
-export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'tasks' | 'projects' | 'challenges' | 'notes'>;
+export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'>;
 
 const DAY_MS = 86400000;
 /** Repeating things are planned this far ahead. Each time the app opens the window moves on. */
@@ -55,7 +55,7 @@ function* habitReminders(habits: Habit[], days: string[]): Generator<[string, Re
  * One evening nudge for the runs that would end that night. Each run is named once, on
  * the first day it is still open: after that evening there is no run left to keep.
  */
-function* streakNudges(habits: Habit[], days: string[]): Generator<[string, Reminder]> {
+function* streakNudges(habits: Habit[], days: string[], time: string): Generator<[string, Reminder]> {
   const open = new Map<string, { title: string; streak: number }[]>();
   for (const h of habits) {
     const streak = calculateStreak(h, days[0]);
@@ -65,7 +65,7 @@ function* streakNudges(habits: Habit[], days: string[]): Generator<[string, Remi
   for (const [day, runs] of open) {
     const titles = runs.map(r => r.title);
     yield [`habit_streak_warn_${day}`, {
-      kind: 'habit', at: momentOf(day, EVENING)!, title: tr('Before the day ends'),
+      kind: 'habit', at: momentOf(day, readTime(time) || EVENING)!, title: tr('Before the day ends'),
       body: runs.length === 1
         ? tr("{titles} is still open. There's time to keep your {streak}-day run.", { titles: titles[0], streak: runs[0].streak })
         : titles.length > 3
@@ -132,7 +132,7 @@ export function planReminders(s: ReminderSource, now: number, limit: number): Ma
   const hiddenProjects = new Set(s.projects.filter(p => p.status === 'archived').map(p => p.id));
   const all: [string, Reminder][] = [
     ...habitReminders(habits, days),
-    ...(s.streakRemindersEnabled ? streakNudges(habits, days) : []),
+    ...(s.streakRemindersEnabled ? streakNudges(habits, days, s.eveningReminderTime) : []),
     ...pactReminders(s.pact, s.habits, today),
     ...s.tasks.filter(t => !t.projectId || !hiddenProjects.has(t.projectId)).flatMap(t => [...taskReminders(t, now, now + DAYS_PLANNED * DAY_MS)]),
     ...s.challenges.flatMap(c => [...challengeReminders(c)]),

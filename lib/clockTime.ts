@@ -1,4 +1,4 @@
-/** Times of day as "HH:MM". Pure. */
+/** Times of day, and lengths of time, as "HH:MM". Pure. */
 import { toLatinDigits } from './i18n';
 
 /**
@@ -26,6 +26,21 @@ export function splitTime(time: string | undefined): [hours: string, minutes: st
 /** Back to "HH:MM". No minutes means on the hour; no hours means no time. */
 export const joinTime = (hours: string, minutes: string): string =>
   (hours ? readTime(`${hours.padStart(2, '0')}${minutes.padStart(2, '0')}`) : '');
+
+/** "01:30" as minutes: 90. Nothing is 0. */
+export const minutesOf = (length: string): number => {
+  const [hours, minutes] = splitTime(length);
+  return Number(hours) * 60 + Number(minutes);
+};
+
+/**
+ * The two boxes as a length of time, at most `max` minutes. Either box is enough, and 90
+ * typed as minutes is an hour and a half. Empty when it comes to nothing.
+ */
+export function joinLength(hours: string, minutes: string, max: number): string {
+  const total = Math.min(max, Number(hours) * 60 + Number(minutes));
+  return total ? joinTime(String(Math.floor(total / 60)), String(total % 60)) : '';
+}
 
 /** A time on a day, in ms on the user's own clock. Null when either is missing or broken. */
 export function momentOf(day: string | undefined, time: string | undefined): number | null {
