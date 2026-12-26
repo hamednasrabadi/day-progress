@@ -27,7 +27,7 @@ import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib
 import { dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
 import { WhisperToast } from '../../components/WhisperToast';
-import { Expand, PagePart, Travels, type ExpandHandle, type Place } from '../../components/motion/Expand';
+import { Expand, PagePart, PageScroll, Travels, type ExpandHandle, type Place } from '../../components/motion/Expand';
 import { GlidePills } from '../../components/motion/GlidePills';
 import { Sheet, useTallSheetTop } from '../../components/motion/Sheet';
 import { LEAVE, SHEET } from '../../lib/springs';
@@ -60,6 +60,8 @@ import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WE
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 const nothing = () => {};
+/** A habit card as it stood when it was tapped: its own props, `currentStatus` among them. */
+type CardFace = { currentStatus: string };
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch(e){}
@@ -264,7 +266,7 @@ export default function HabitsScreen() {
   }, []);
   const [detailHabit, setDetailHabit] = useState<Habit | null>(null);
   // The card the page opened from, and goes back into.
-  const [openedFrom, setOpenedFrom] = useState<{ place: Place; face: object } | null>(null);
+  const [openedFrom, setOpenedFrom] = useState<{ place: Place; face: CardFace } | null>(null);
   const detailPage = useRef<ExpandHandle>(null);
   const forgetDetail = useCallback(() => setDetailHabit(null), []);
   // Global settings sheet (rehomed from the Timeline — the surface that
@@ -685,7 +687,7 @@ export default function HabitsScreen() {
     if (action === 'done') tickHabit(id, dateStr); else toggleHabitAction(id, action as any, dateStr);
   }, [tickHabit, toggleHabitAction]);
 
-  const handleOpenDetail = useCallback((habit: Habit, place: Place | null, face: object) => {
+  const handleOpenDetail = useCallback((habit: Habit, place: Place | null, face: CardFace) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const fresh = useAppStore.getState().habits.find(h => h.id === habit.id);
     setOpenedFrom(place && { place, face });
@@ -1551,7 +1553,7 @@ export default function HabitsScreen() {
                 <View style={[StyleSheet.absoluteFill, { zIndex: 50 }]}>
                 <Expand
                   key={detailHabit.id} ref={detailPage} from={openedFrom?.place ?? null} ground={theme.bg} onClosed={forgetDetail}
-                  face={openedFrom && <HabitCard {...openedFrom.face} habit={dh} theme={theme} onAction={nothing} onOpen={nothing} onLocked={nothing} onArchive={nothing} />}
+                  face={openedFrom && <HabitCard untitled {...openedFrom.face} habit={dh} theme={theme} onAction={nothing} onOpen={nothing} onLocked={nothing} onArchive={nothing} />}
                 >
                   <SafeAreaView style={{ flex: 1 }} edges={['top']}>
                     {/* Header */}
@@ -1565,14 +1567,14 @@ export default function HabitsScreen() {
                       </TouchableOpacity>
                     </PagePart>
 
-                    <GHScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 }}>
+                    <PageScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 }}>
                       {/* Title + icon: the two parts the card has too, so they travel from their places in it. */}
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
                         <Travels rtl={IS_RTL} spot={{ start: CARD_SPOTS.icon.start, middle: cardHeight / 2 }} size={CARD_SPOTS.icon.size / 44} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: hexToRgba(dh.color, 0.15), justifyContent: 'center', alignItems: 'center' }}>
                           <Feather name={dh.icon} size={19} color={dh.color} />
                         </Travels>
                         <View style={{ flex: 1 }}>
-                          <Travels rtl={IS_RTL} spot={{ start: CARD_SPOTS.title.start, middle: CARD_SPOTS.title.top + 11 }} size={CARD_SPOTS.title.fontSize / 21}>
+                          <Travels rtl={IS_RTL} spot={{ start: CARD_SPOTS.title.start, middle: CARD_SPOTS.title.top + 11 }} size={CARD_SPOTS.title.fontSize / 21} seen={openedFrom?.face.currentStatus === 'pending' ? 1 : 0.35}>
                             <Text style={{ color: theme.textMain, fontSize: 21, lineHeight: 29, fontWeight: '800' }}>{dh.title}</Text>
                           </Travels>
                           <PagePart><Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr('{targetCount} {unit} • {timeBlock} • {dhDaysActive}d active', { targetCount: dh.targetCount, unit: dh.unit, timeBlock: tr(dh.timeBlock), dhDaysActive })}</Text></PagePart>
@@ -1700,7 +1702,7 @@ export default function HabitsScreen() {
                         </View>
                       )}
                       </PagePart>
-                    </GHScrollView>
+                    </PageScroll>
 
                     {/* Bottom bar — sits on the scene's bottom; tab layout already handles home indicator */}
                     <PagePart style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: theme.bg }}>

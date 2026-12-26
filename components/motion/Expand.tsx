@@ -6,6 +6,7 @@
  */
 import React, { createContext, use, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { LEAVE, PAGE } from '../../lib/springs';
 
@@ -20,7 +21,7 @@ export function placeOf(card: React.RefObject<View | null>, then: (place: Place 
 }
 
 /** 0 the card, 1 the page; and how much smaller the page starts. */
-const Opening = createContext<{ open: SharedValue<number>; shrink: number; fromCard: boolean; page: React.RefObject<View | null> } | null>(null);
+const Opening = createContext<{ open: SharedValue<number>; shrink: number; fromCard: boolean; page: React.RefObject<View | null>; settled: boolean } | null>(null);
 
 export function Expand({ ref, from, face, ground, radius = 16, onClosed, children }: {
   ref?: React.Ref<ExpandHandle>;
@@ -38,10 +39,12 @@ export function Expand({ ref, from, face, ground, radius = 16, onClosed, childre
   const [room, setRoom] = useState<Place | null>(null);
   const open = useSharedValue(0);
   const closing = useRef(false);
+  const [settled, setSettled] = useState(false);
 
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    setSettled(false);
     open.value = withTiming(0, { duration: from ? LEAVE + 40 : LEAVE, easing: Easing.bezier(0.4, 0, 0.2, 1) }, (finished) => { if (finished) runOnJS(onClosed)(); });
   }, [from, onClosed, open]);
   useImperativeHandle(ref, () => ({ close }), [close]);
@@ -49,7 +52,7 @@ export function Expand({ ref, from, face, ground, radius = 16, onClosed, childre
   const start = () => box.current?.measureInWindow((x, y, width, height) => {
     if (!width || !height) return;
     setRoom({ x, y, width, height });
-    if (!closing.current && open.value === 0) open.value = withSpring(1, PAGE);
+    if (!closing.current && open.value === 0) open.value = withSpring(1, PAGE, (finished) => { if (finished) runOnJS(setSettled)(true); });
   });
 
   const W = room?.width ?? 1;
@@ -85,7 +88,7 @@ export function Expand({ ref, from, face, ground, radius = 16, onClosed, childre
                 <View style={{ width: from.width, height: from.height, transformOrigin: 'top', transform: [{ scale: 1 / shrink }] }}>{face}</View>
               </Animated.View>
             ) : null}
-            <View ref={page} collapsable={false} style={{ flex: 1 }}><Opening value={{ open, shrink, fromCard, page }}>{children}</Opening></View>
+            <View ref={page} collapsable={false} style={{ flex: 1 }}><Opening value={{ open, shrink, fromCard, page, settled }}>{children}</Opening></View>
           </Animated.View>
         </Animated.View>
       </Animated.View>
@@ -100,12 +103,24 @@ export function PagePart({ style, children }: { style?: StyleProp<ViewStyle>; ch
   return <Animated.View style={[style, look]}>{children}</Animated.View>;
 }
 
+/** The page's scroll view. While the page is on its way, what travels to the card may leave it: the card's title stands higher than where the scrolling part begins. */
+export function PageScroll({ children, ...props }: React.ComponentProps<typeof ScrollView>) {
+  const { settled } = use(Opening)!;
+  const [scrolled, setScrolled] = useState(false);
+  return (
+    <ScrollView {...props} style={{ flex: 1, overflow: settled || scrolled ? 'hidden' : 'visible' }} scrollEventThrottle={64} onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y > 1)}>
+      {children}
+    </ScrollView>
+  );
+}
+
 /**
  * A part the card has too, like its title: it travels from its place in the card. `spot` is
  * that place, the middle of its leading edge counted from the card's leading top corner;
- * `size` how large it is there compared with the page.
+ * `size` how large it is there compared with the page. `seen`: how strongly it shows there, for
+ * a part the card's face leaves out; without it, it takes over from the face's own.
  */
-export function Travels({ spot, size, rtl, style, children }: { spot: { start: number; middle: number }; size: number; rtl: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+export function Travels({ spot, size, seen, rtl, style, children }: { spot: { start: number; middle: number }; size: number; seen?: number; rtl: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const { open, shrink, fromCard, page } = use(Opening)!;
   const [mine, setMine] = useState<{ start: number; middle: number } | null>(null);
   const view = useRef<View>(null);
@@ -118,8 +133,8 @@ export function Travels({ spot, size, rtl, style, children }: { spot: { start: n
   const dy = mine ? spot.middle / shrink - mine.middle : 0;
   const from = size / shrink;
   const look = useAnimatedStyle(() => (fromCard
-    ? { opacity: interpolate(open.value, [0, 0.12], [0, 1], 'clamp'), transform: [{ translateX: dx * (1 - open.value) }, { translateY: dy * (1 - open.value) }, { scale: interpolate(open.value, [0, 1], [from, 1]) }] }
-    : { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }), [fromCard, dx, dy, from]);
+    ? { opacity: seen === undefined ? interpolate(open.value, [0, 0.12], [0, 1], 'clamp') : interpolate(open.value, [0, 0.4], [seen, 1], 'clamp'), transform: [{ translateX: dx * (1 - open.value) }, { translateY: dy * (1 - open.value) }, { scale: interpolate(open.value, [0, 1], [from, 1]) }] }
+    : { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }), [fromCard, dx, dy, from, seen]);
   return <Animated.View ref={view} onLayout={measure} style={[{ transformOrigin: rtl ? 'right' : 'left' }, style, look]}>{children}</Animated.View>;
 }
 

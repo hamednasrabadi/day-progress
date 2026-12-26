@@ -62,8 +62,9 @@ export const CARD_SPOTS = { icon: { start: 24, size: 28 }, title: { start: 68, t
 
 // ─── MEMOIZED HABIT CARD ───
 // `chain`: its place among the linked habits of the day, "2/3"; `isNext`: the one before it is done, so it
-// is this one's turn; `joinsNext`: the card below is the next step.
-export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount: savedCount, currentStatus: savedStatus, currentStreak, strengthScore, theme, chain, isNext, joinsNext, onAction, onOpen, onLocked, onArchive, onNotePress, notesUnlocked }: any) {
+// is this one's turn; `joinsNext`: the card below is the next step. `untitled`: the face of the page it opens
+// into, whose own title stands in for this one.
+export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr, todayCount: savedCount, currentStatus: savedStatus, currentStreak, strengthScore, theme, chain, isNext, joinsNext, onAction, onOpen, onLocked, onArchive, onNotePress, notesUnlocked, untitled }: any) {
   const progress = useSharedValue(0);
   const scale = useSharedValue(1);
   const shake = useSharedValue(0);
@@ -293,7 +294,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
             </TouchableOpacity>
 
             <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={handlePress} style={{ flex: 1 }}>
-              <Text style={[{ fontSize: 16, fontWeight: '800' }, currentStatus !== 'pending' ? { textDecorationLine: 'line-through', color: theme.textSub } : { color: theme.textMain }]}>{habit.title}</Text>
+              <Text style={[{ fontSize: 16, fontWeight: '800', opacity: untitled ? 0 : 1 }, currentStatus !== 'pending' ? { textDecorationLine: 'line-through', color: theme.textSub } : { color: theme.textMain }]}>{habit.title}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                 {currentStatus === 'rest' && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: theme.freeze + '20' }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.freeze }}>{tr('REST DAY')}</Text></View>}
                 {currentStatus === 'pending' && habit.targetCount > 1 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hexToRgba(theme.textSub, 0.15) }}><Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{ratio(todayCount, habit.targetCount, ' / ')} {habit.unit}</Text></View>}
