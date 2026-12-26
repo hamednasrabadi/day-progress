@@ -13,6 +13,7 @@ import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
 import { pageLabel } from "../../components/notes/PageTabs";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
+import { RefinedCard, refined } from "../../components/notes/prototype/RefinedCard";
 import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
 import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
@@ -202,6 +203,10 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
         else if (dir === "right") { if (note.status === "trash") onDeleteForever(note.id); else onStatusChange(note.id, "trash"); }
       }}>
         <TouchableOpacity activeOpacity={0.7} onPress={() => onOpen(hit ?? note)} onLongPress={() => onPin(note.id)} delayLongPress={400}>
+          {refined() ? (
+            <RefinedCard note={note} hit={hit} pageCount={pageCount} theme={theme} calSystem={calSystem}
+              mark={searchQuery ? (text, style) => <HighlightText text={text} highlight={searchQuery} theme={theme} style={style} /> : undefined} />
+          ) : (
           <View style={{ backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: 4, borderColor: theme.border, borderLeftColor: note.color, padding: 20 }}>
             {/* Header row */}
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: note.title ? 8 : 4 }}>
@@ -276,6 +281,7 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
               </View>
             ) : null}
           </View>
+          )}
         </TouchableOpacity>
       </Swipeable>
     </View>
