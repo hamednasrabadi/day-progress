@@ -63,7 +63,7 @@ export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; p
                   <TouchableOpacity
                     key={min}
                     onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpenMode(false); setDurationMin(min); setCustomMin(''); }}
-                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: active ? theme.textMain : (theme.isDark ? '#111' : theme.bg), alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border, opacity: openMode ? 0.4 : 1 }}
+                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: active ? theme.textMain : theme.bg, alignItems: 'center', borderWidth: 1, borderColor: active ? theme.textMain : theme.border, opacity: openMode ? 0.4 : 1 }}
                   >
                     <Text style={{ color: active ? theme.bg : theme.textMain, fontSize: 13, fontWeight: '900' }}>{tr('{min}m', { min })}</Text>
                   </TouchableOpacity>
@@ -79,13 +79,13 @@ export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; p
                 placeholderTextColor={theme.textSub}
                 keyboardType="number-pad"
                 editable={!openMode}
-                style={{ flex: 1, backgroundColor: theme.isDark ? '#111' : theme.bg, color: theme.textMain, padding: 10, borderRadius: 10, fontSize: 13, fontWeight: '700', textAlign: 'center', borderWidth: 1, borderColor: customMin && !openMode ? theme.textMain : 'transparent', opacity: openMode ? 0.4 : 1 }}
+                style={{ flex: 1, backgroundColor: theme.bg, color: theme.textMain, padding: 10, borderRadius: 10, fontSize: 13, fontWeight: '700', textAlign: 'center', borderWidth: 1, borderColor: customMin && !openMode ? theme.textMain : 'transparent', opacity: openMode ? 0.4 : 1 }}
               />
             </View>
             <TouchableOpacity
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpenMode(o => !o); }}
               activeOpacity={0.85}
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, marginBottom: 24, backgroundColor: openMode ? theme.textMain : (theme.isDark ? '#111' : theme.bg), borderWidth: 1, borderColor: openMode ? theme.textMain : theme.border }}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, marginBottom: 24, backgroundColor: openMode ? theme.textMain : theme.bg, borderWidth: 1, borderColor: openMode ? theme.textMain : theme.border }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Text style={{ color: openMode ? theme.bg : theme.textMain, fontSize: 18, fontWeight: '900' }}>∞</Text>

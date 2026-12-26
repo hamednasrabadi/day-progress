@@ -91,8 +91,8 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
   const insets = useSafeAreaInsets();
   const themeMode = useAppStore(s => s.themeMode);
   const theme = getTheme(themeMode);
-  // Amethyst accent for the Sovereign easter-egg theme; the usual blue otherwise.
-  const accent = themeMode === 'sovereign' ? '#A855F7' : ACCENT;
+  // Amethyst for the Sovereign easter-egg theme; the usual blue otherwise.
+  const accent = themeMode === 'sovereign' ? theme.accent : ACCENT;
   const challengesUnlocked = useIsUnlocked(FEATURE_IDS.CHALLENGES_TAB);
   const challengesIsNew = useIsNew(FEATURE_IDS.CHALLENGES_TAB);
   const days = useDaysSinceInstall();

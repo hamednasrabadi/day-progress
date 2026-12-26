@@ -12,7 +12,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Modal, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardProvider, KeyboardStickyView } from 'react-native-keyboard-controller';
-import { SERIF, Text } from '../../lib/typography';
+import { Text } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -144,7 +144,7 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
               {/* The day this is about, as the title of the page. */}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', rowGap: 4, minHeight: 52, marginBottom: 12 }}>
                 <TouchableOpacity onPress={() => step(() => setPickingDate(true))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${tr('Date for this entry')}: ${dayLabel(day, calSystem)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 30, lineHeight: 42 }}>{dayLabel(day, calSystem)}</Text>
+                  <Text style={{ color: C.ink, fontSize: 30, lineHeight: 42 }}>{dayLabel(day, calSystem)}</Text>
                   <Feather name="chevron-down" size={20} color={C.sub} />
                 </TouchableOpacity>
                 {/* On the corner of the page; a long date sends them to a line of their own. */}
@@ -152,12 +152,12 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
               </View>
               <MoodRow small mood={mood} paper={C} onPick={(next) => { setMood(next); setPromptBump(0); }} />
               <TouchableOpacity activeOpacity={0.7} onPress={() => setPromptBump(b => b + 1)} accessibilityRole="button" accessibilityHint={tr('Asks something else')} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 22, marginBottom: 12 }}>
-                <Text style={{ flex: 1, fontFamily: SERIF, color: C.sub, fontSize: 17, lineHeight: 26 }}>{prompt}</Text>
+                <Text style={{ flex: 1, color: C.sub, fontSize: 17, lineHeight: 26 }}>{prompt}</Text>
                 <Feather name="refresh-cw" size={13} color={C.faint} style={{ marginTop: 7 }} />
               </TouchableOpacity>
               <NoteBody
                 page={page} theme={skin} accent={accent} minHeight={120}
-                textStyle={{ fontFamily: SERIF, color: C.ink, fontSize: 19, lineHeight: 31 }}
+                textStyle={{ color: C.ink, fontSize: 19, lineHeight: 31 }}
                 placeholder={tr('Start where you are…')} placeholderColor={C.faint}
                 player={{ activeAudioUri, setActiveAudioUri }} onOpenPhotos={setPhotos}
               />
@@ -179,7 +179,7 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
             {saved ? (
               <Animated.View entering={FadeIn.duration(220)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Feather name="check" size={26} color={accent} />
-                <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 24, marginTop: 12 }}>{tr('Kept.')}</Text>
+                <Text style={{ color: C.ink, fontSize: 24, marginTop: 12 }}>{tr('Kept.')}</Text>
                 <Text style={{ color: C.sub, fontSize: 14, marginTop: 6 }}>{daysSince(day) === 0 ? tr('That’s today.') : dayLabel(day, calSystem)}</Text>
               </Animated.View>
             ) : null}

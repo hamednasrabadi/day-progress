@@ -26,12 +26,14 @@ import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
 import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib/weeklyReview';
 import { dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
+import { WhisperToast } from '../../components/WhisperToast';
+import { whisper, whisperOnce } from '../../lib/whisper';
+import { useTappedItem } from '../../lib/tappedItem';
 import notifee from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
-import { BlurView } from 'expo-blur';
 import { Feather } from '@expo/vector-icons';
 import { GestureHandlerRootView, ScrollView as GHScrollView } from 'react-native-gesture-handler';
-import Animated, { FadeInDown, FadeIn, FadeOut, Easing, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
 
 import { useFocusEffect } from 'expo-router';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -43,12 +45,13 @@ import { readTime } from '../../lib/clockTime';
 import { habitRemindersBroken, notificationsAllowed } from '../../lib/reminders';
 import { EmptyState } from '../../components/EmptyState';
 import { ColorPicker } from '../../components/ColorPicker';
+import { TimeInput } from '../../components/TimeInput';
 import { useAppStore, Habit, HabitStatus, TimeBlock } from '../../store/useAppStore';
 import { MAX_EXTRA, calculateGlobalStrength, calculateStreak, calculateStrength, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked, useIsNew } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
-import { LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS_SHORT, dayLabel, dayMonth } from '../../lib/i18n/dates';
+import { IS_FA, LIST_SEPARATOR, num, percentText, ratio, toLatinDigits, tr } from '../../lib/i18n';
+import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_SHORT, dayLabel, dayMonth } from '../../lib/i18n/dates';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -190,7 +193,7 @@ export default function HabitsScreen() {
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
     addOrUpdateHabit, deleteHabit, reorderHabits, retireHabit, unretireHabit, updateHabitStatus, toggleHabitAction, tickHabit,
-    setHabitCompletionNote, markWhisperSeen,
+    setHabitCompletionNote,
     lastDayConqueredCelebrated, setLastDayConqueredCelebrated,
     weeklyReflections, pact, setPact,
   } = useAppStore(useShallow(s => ({
@@ -198,7 +201,7 @@ export default function HabitsScreen() {
     habits: s.habits, isDarkMode: s.isDarkMode, themeMode: s.themeMode, calendarType: s.calendarType, toggleCalendar: s.toggleCalendar,
     addOrUpdateHabit: s.addOrUpdateHabit, deleteHabit: s.deleteHabit, reorderHabits: s.reorderHabits, retireHabit: s.retireHabit,
     unretireHabit: s.unretireHabit, updateHabitStatus: s.updateHabitStatus, toggleHabitAction: s.toggleHabitAction, tickHabit: s.tickHabit,
-    setHabitCompletionNote: s.setHabitCompletionNote, markWhisperSeen: s.markWhisperSeen,
+    setHabitCompletionNote: s.setHabitCompletionNote,
     lastDayConqueredCelebrated: s.lastDayConqueredCelebrated, setLastDayConqueredCelebrated: s.setLastDayConqueredCelebrated,
     weeklyReflections: s.weeklyReflections, pact: s.pact, setPact: s.setPact,
   })));
@@ -265,16 +268,6 @@ export default function HabitsScreen() {
   const [bringBackId, setBringBackId] = useState<string | null>(null);
   const [returnToDetail, setReturnToDetail] = useState<string | null>(null);
 
-  // ── Whisper system (must be declared early — used by effects below) ──
-  const [whisperText, setWhisperText] = useState<string | null>(null);
-
-  const lastWhisperRef = useRef(0);
-  const showWhisper = useCallback((text: string) => {
-    if (Date.now() - lastWhisperRef.current < 10000) return;
-    lastWhisperRef.current = Date.now();
-    setWhisperText(text);
-    setTimeout(() => setWhisperText(null), 4000);
-  }, []);
   const [storageTab, setStorageTab] = useState<'trophies' | 'active' | 'paused'>('trophies');
 
   const [habitModalVisible, setHabitModalVisible] = useState(false);
@@ -348,14 +341,7 @@ export default function HabitsScreen() {
     const todayStr = getFormatDateStr();
     const activeHabits = habits.filter(h => h.status === 'active');
     if (activeHabits.length === 0) return;
-    const seen = useAppStore.getState().whispersSeen || {};
-
-    const tryFire = (key: string, line: string, delay = 1500) => {
-      if (seen[key]) return false;
-      markWhisperSeen(key);
-      setTimeout(() => showWhisper(line), delay);
-      return true;
-    };
+    const tryFire = (key: string, line: string, delay = 1500) => whisperOnce(key, line, delay);
 
     // Ghost Mode — returning after absence
     const lastDate = activeHabits.reduce((last, h) => h.history.reduce((a, d) => (d > a ? d : a), last), '');
@@ -384,7 +370,7 @@ export default function HabitsScreen() {
     if (avg >= 80 && overall >= 80 && activeHabits.length >= 2) {
       tryFire('strength_global_80', tr('{avg}% across the board. That is not chance.', { avg: overall }));
     }
-  }, [habits, showWhisper, markWhisperSeen]));
+  }, [habits]));
 
   // Checked when the tab opens, when the app comes back (from the phone's settings) and after an edit.
   useFocusEffect(useCallback(() => {
@@ -405,12 +391,6 @@ export default function HabitsScreen() {
       if (!await notificationsAllowed()) { await notifee.openNotificationSettings(); return; }
       setNotifCompromised(await habitRemindersBroken());
     } catch (e) { console.warn('Could not repair reminders', e); }
-  }, []);
-
-  const handleReminderTimeChange = useCallback((text: string) => {
-    let cleaned = toLatinDigits(text).replace(/[^0-9]/g, '').slice(0, 4);
-    if (cleaned.length >= 3) { cleaned = cleaned.slice(0, 2) + ':' + cleaned.slice(2); }
-    setNewReminderTime(cleaned);
   }, []);
 
   const openSheet = useCallback((habit?: Habit, { templates = false, isNew = false } = {}) => {
@@ -450,11 +430,8 @@ export default function HabitsScreen() {
     // Monotonic unlock counter (PACT + STORAGE at >=3).
     store.incrementTotalHabitsCreated();
     // First-habit whisper, once ever.
-    if (store.habits.length <= 1 && !store.whispersSeen?.first_habit) {
-      markWhisperSeen('first_habit');
-      setTimeout(() => showWhisper(tr("One habit. That's how everything starts.")), 800);
-    }
-  }, [markWhisperSeen, showWhisper]);
+    if (store.habits.length <= 1) whisperOnce('first_habit', tr("One habit. That's how everything starts."), 800);
+  }, []);
 
   const addTemplate = useCallback((template: HabitTemplate) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -678,28 +655,16 @@ export default function HabitsScreen() {
         // Recovery whisper — fires exactly once ever (first time user returns after 3+ day gap)
         const sorted = [...h.history].sort().reverse();
         const lastDone = sorted[0];
-        if (lastDone && diffInDays(lastDone, dateStr) >= 3) {
-          const seen = useAppStore.getState().whispersSeen || {};
-          if (!seen['recovery']) {
-            markWhisperSeen('recovery');
-            setTimeout(() => showWhisper(tr('You missed. You returned. The record continues.')), 1000);
-          }
-        }
+        if (lastDone && diffInDays(lastDone, dateStr) >= 3) whisperOnce('recovery', tr('You missed. You returned. The record continues.'), 1000);
         // Past-completion whisper — fires exactly once ever
         const gap = diffInDays(dateStr, todayStr);
-        if (gap >= 1 && gap <= 3) {
-          const seen = useAppStore.getState().whispersSeen || {};
-          if (!seen['past_completion']) {
-            markWhisperSeen('past_completion');
-            setTimeout(() => showWhisper(tr('The past was rewritten. The system permits this.')), 1000);
-          }
-        }
+        if (gap >= 1 && gap <= 3) whisperOnce('past_completion', tr('The past was rewritten. The system permits this.'), 1000);
       }
     }
     // A tick moves the linked intent and challenges forward (tickHabit). Skip, rest and
     // clear don't, and clearing a habit doesn't take a challenge back: that is its own −1.
     if (action === 'done') tickHabit(id, dateStr); else toggleHabitAction(id, action as any, dateStr);
-  }, [tickHabit, toggleHabitAction, showWhisper, markWhisperSeen]);
+  }, [tickHabit, toggleHabitAction]);
 
   const handleOpenDetail = useCallback((habit: Habit) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -710,8 +675,8 @@ export default function HabitsScreen() {
   // Days ahead and days more than 3 back are look-only. Say why for the past; ahead, the buzz is enough.
   const handleLocked = useCallback((dateStr: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    if (dateStr < getFormatDateStr()) showWhisper(tr('Only the last 3 days can be changed.'));
-  }, [showWhisper]);
+    if (dateStr < getFormatDateStr()) whisper(tr('Only the last 3 days can be changed.'));
+  }, []);
 
   const handleNotePress = useCallback((habitId: string, dateStr: string) => {
     if (!isEditableDay(dateStr, getFormatDateStr())) { handleLocked(dateStr); return; }
@@ -877,11 +842,28 @@ export default function HabitsScreen() {
     if (list && Keyboard.isVisible()) list.scrollToOffset({ offset: list.getAbsoluteLastScrollOffset() + by, animated: true });
   }, []);
 
+  const tappedRows = useRef(flashListData);
+  useEffect(() => { tappedRows.current = flashListData; }, [flashListData]);
+  // A tapped reminder: today's list, moved to the habit, where it can be ticked. The Pact opens its sheet.
+  useTappedItem('/habits', (item) => {
+    setHabitModalVisible(false); setShowSettings(false); setDetailHabit(null); storageSheetRef.current?.dismiss();
+    goToDay(getFormatDateStr());
+    if (item === 'pact') { setPactOpen(true); return; }
+    // Once the list for today is there.
+    setTimeout(() => {
+      const row = tappedRows.current.findIndex(r => r.type === 'habit' && r.habit?.id === item);
+      if (row >= 0) listRef.current?.scrollToIndex({ index: row, viewPosition: 0.3, animated: true });
+    }, 350);
+  });
+
   // Memoized frequency toggle
   const handleFrequencyToggle = useCallback((day: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setNewFrequency(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
   }, []);
+
+  const formLabel = { fontSize: 11, fontWeight: '600' as const, color: theme.textSub, marginBottom: 7 };
+  const formField = { height: 42, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg };
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -924,8 +906,8 @@ export default function HabitsScreen() {
                     <Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: '900', letterSpacing: 0.5 }}>• {calendarType === 'shamsi' ? tr('SHAMSI') : tr('GREGORIAN')}</Text>
                   </TouchableOpacity>
                   {globalStrength !== null && strengthScoreUnlocked && (
-                    <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowStrengthHistory(true); }} hitSlop={10} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: hexToRgba(strengthColor(globalStrength, theme.isDark, theme.success), 0.15) }}>
-                      <Text style={{ fontSize: 10, fontWeight: '900', color: strengthColor(globalStrength, theme.isDark, theme.success) }}>{percentText(globalStrength)}</Text>
+                    <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowStrengthHistory(true); }} hitSlop={10} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: hexToRgba(strengthColor(globalStrength, theme, theme.success), 0.15) }}>
+                      <Text style={{ fontSize: 10, fontWeight: '900', color: strengthColor(globalStrength, theme, theme.success) }}>{percentText(globalStrength)}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -969,8 +951,8 @@ export default function HabitsScreen() {
                       <Pressable onPress={repairNotifications} style={{ marginBottom: 12, padding: 14, borderRadius: 14, backgroundColor: hexToRgba(theme.danger, 0.1), borderWidth: 1, borderColor: hexToRgba(theme.danger, 0.3), flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <Feather name="alert-circle" size={18} color={theme.danger} />
                         <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 13 }}>{tr('Notifications compromised')}</Text>
-                          <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('Tap to repair permissions and reschedule alerts.')}</Text>
+                          <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 13 }}>{tr("Reminders won't ring")}</Text>
+                          <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('Tap to fix it.')}</Text>
                         </View>
                       </Pressable>
                     )}
@@ -1338,24 +1320,24 @@ export default function HabitsScreen() {
           >
             <View style={{ flex: 1, backgroundColor: theme.surface }}>
               <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: theme.bg }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: theme.bg }}>
                   {/* With ready-made ones there is nothing to cancel, only Done: the space stays. */}
                   <Pressable hitSlop={15} onPress={closeSheet} disabled={!editingId && showTemplates} style={{ opacity: !editingId && showTemplates ? 0 : 1 }}>
-                    <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 16 }}>{tr('Cancel')}</Text>
+                    <Text style={{ color: theme.textSub, fontWeight: '600', fontSize: 14 }}>{tr('Cancel')}</Text>
                   </Pressable>
                   <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 2 }}>{editingId ? tr('EDIT HABIT') : tr('NEW HABIT')}</Text>
                   {/* Ready-made ones are saved by their own +. */}
-                  <Pressable onPress={!editingId && showTemplates ? closeSheet : saveHabit} style={{ backgroundColor: theme.textMain, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100 }}>
-                    <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 13 }}>{!editingId && showTemplates ? tr('Done') : tr('Commit')}</Text>
+                  <Pressable onPress={!editingId && showTemplates ? closeSheet : saveHabit} style={{ backgroundColor: theme.textMain, paddingHorizontal: 15, paddingVertical: 7, borderRadius: 100 }}>
+                    <Text style={{ color: theme.bg, fontWeight: '700', fontSize: 13 }}>{!editingId && showTemplates ? tr('Done') : tr('Commit')}</Text>
                   </Pressable>
                 </View>
             <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 16, paddingBottom: 60, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 14, paddingBottom: 40, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
               
               {!editingId && (
-                <View style={{ flexDirection: 'row', backgroundColor: theme.bg, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 20 }}>
+                <View style={{ flexDirection: 'row', backgroundColor: theme.bg, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 16 }}>
                   {[false, true].map(ready => (
-                    <Pressable key={String(ready)} onPress={() => { Haptics.selectionAsync(); Keyboard.dismiss(); setShowTemplates(ready); }} accessibilityRole="tab" accessibilityState={{ selected: showTemplates === ready }} style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8, backgroundColor: showTemplates === ready ? theme.surface : 'transparent' }}>
+                    <Pressable key={String(ready)} onPress={() => { Haptics.selectionAsync(); Keyboard.dismiss(); setShowTemplates(ready); }} accessibilityRole="tab" accessibilityState={{ selected: showTemplates === ready }} style={{ flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 9, backgroundColor: showTemplates === ready ? theme.surface : 'transparent' }}>
                       <Text style={{ color: showTemplates === ready ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 13 }}>{ready ? tr('Ready-made') : tr('Your own')}</Text>
                     </Pressable>
                   ))}
@@ -1365,124 +1347,114 @@ export default function HabitsScreen() {
               {!editingId && showTemplates ? (
                 <HabitTemplates habits={habits} theme={theme} onAdd={addTemplate} onEdit={t => openSheet(habitFromTemplate(t, '', getFormatDateStr(), Date.now()), { isNew: true })} />
               ) : (<>
-              <TextInput style={[{ fontSize: 28, fontWeight: '900', marginBottom: 12, color: theme.textMain }, persianSafeInputStyle]} placeholder={tr("What's the habit?")} placeholderTextColor={theme.textSub} value={newTitle} onChangeText={setNewTitle} />
+              <TextInput style={[{ fontSize: 22, fontWeight: '800', padding: 0, marginBottom: 6, color: theme.textMain }, persianSafeInputStyle]} placeholder={tr("What's the habit?")} placeholderTextColor={theme.textSub} value={newTitle} onChangeText={setNewTitle} />
 
-              <TextInput style={[{ fontSize: 15, fontWeight: '500', lineHeight: 22, marginBottom: 24, color: theme.textSub }, persianSafeInputStyle]} placeholder={tr('Why it matters (optional)')} placeholderTextColor={theme.textSub} value={newDescription} onChangeText={setNewDescription} multiline maxLength={200} />
+              <TextInput style={[{ fontSize: 14, fontWeight: '400', lineHeight: 21, padding: 0, marginBottom: 18, color: theme.textSub }, persianSafeInputStyle]} placeholder={tr('Why it matters (optional)')} placeholderTextColor={theme.textSub} value={newDescription} onChangeText={setNewDescription} multiline maxLength={200} />
 
-              <View style={{flexDirection: 'row', gap: 15, marginBottom: 30}}>
-                <View style={{flex: 1}}>
-                  <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginBottom: 8 }}>{tr('Daily Target')}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDarkMode ? '#111' : '#F0F0F0', borderRadius: 14, paddingHorizontal: 8, paddingVertical: 4 }}>
-                    <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTargetCount(prev => Math.max(1, parseInt(prev||'1') - 1).toString()); }} style={{ padding: 12 }}><Feather name="minus" size={20} color={theme.textMain} /></Pressable>
-                    <TextInput style={{ flex: 1, color: theme.textMain, fontSize: 18, fontWeight: '800', textAlign: 'center' }} value={num(newTargetCount)} onChangeText={(val) => setNewTargetCount(toLatinDigits(val).replace(/[^0-9]/g, ''))} keyboardType="numeric" />
-                    <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTargetCount(prev => (parseInt(prev||'1') + 1).toString()); }} style={{ padding: 12 }}><Feather name="plus" size={20} color={theme.textMain} /></Pressable>
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={formLabel}>{tr('Daily Target')}</Text>
+                  <View style={[formField, { flexDirection: 'row', alignItems: 'center' }]}>
+                    <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTargetCount(prev => Math.max(1, parseInt(prev||'1') - 1).toString()); }} hitSlop={4} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><Feather name="minus" size={16} color={theme.textMain} /></Pressable>
+                    <TextInput style={{ flex: 1, padding: 0, color: theme.textMain, fontSize: 16, fontWeight: '700', textAlign: 'center' }} value={num(newTargetCount)} onChangeText={(val) => setNewTargetCount(toLatinDigits(val).replace(/[^0-9]/g, ''))} keyboardType="numeric" />
+                    <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTargetCount(prev => (parseInt(prev||'1') + 1).toString()); }} hitSlop={4} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><Feather name="plus" size={16} color={theme.textMain} /></Pressable>
                   </View>
                 </View>
-                <View style={{flex: 1}}>
-                  <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginBottom: 8 }}>{tr('Unit')}</Text>
-                  <TextInput style={[{ fontSize: 16, fontWeight: '700', paddingHorizontal: 16, borderRadius: 14, backgroundColor: isDarkMode ? '#111' : '#F0F0F0', color: theme.textMain, flex: 1, paddingVertical: 0 }, persianSafeInputStyle]} placeholder={tr('e.g. ml')} placeholderTextColor={theme.textSub} value={newUnit} onChangeText={setNewUnit} />
+                <View style={{ flex: 1 }}>
+                  <Text style={formLabel}>{tr('Unit')}</Text>
+                  <TextInput style={[formField, { fontSize: 14, fontWeight: '600', paddingHorizontal: 12, paddingVertical: 0, color: theme.textMain }, persianSafeInputStyle]} placeholder={tr('e.g. ml')} placeholderTextColor={theme.textSub} value={newUnit} onChangeText={setNewUnit} />
                 </View>
               </View>
 
-              <View style={{ marginBottom: 30 }}>
-                <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginBottom: 12 }}>{tr('Time Block')}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+              <View style={{ marginBottom: 20 }}>
+                <Text style={formLabel}>{tr('Time Block')}</Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
                   {TIME_BLOCKS.map(block => {
                     const isSelected = newTimeBlock === block.id;
                     return (
-                      <Pressable key={block.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTimeBlock(block.id); }} style={{ width: '48%', padding: 16, borderRadius: 20, borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}><Feather name={block.icon} size={22} color={isSelected ? theme.bg : theme.textSub} />{isSelected && <Feather name="check-circle" size={16} color={theme.bg} />}</View>
-                        <Text style={{ color: isSelected ? theme.bg : theme.textMain, fontSize: 16, fontWeight: '800', marginTop: 12 }}>{block.label}</Text>
+                      <Pressable key={block.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTimeBlock(block.id); }} accessibilityRole="radio" accessibilityState={{ selected: isSelected }} style={{ flex: 1, alignItems: 'center', gap: 5, paddingVertical: 10, borderRadius: 12, borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border }}>
+                        <Feather name={block.icon} size={16} color={isSelected ? theme.bg : theme.textSub} />
+                        <Text numberOfLines={1} style={{ color: isSelected ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '600' }}>{block.label}</Text>
                       </Pressable>
                     )
                   })}
                 </View>
               </View>
 
-              <View style={{ marginBottom: 30 }}>
-                <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginBottom: 12 }}>{tr('How Often?')}</Text>
-                <View style={{ flexDirection: 'row', backgroundColor: theme.bg, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 16 }}>
+              <View style={{ marginBottom: 20 }}>
+                <Text style={formLabel}>{tr('How Often?')}</Text>
+                <View style={{ flexDirection: 'row', backgroundColor: theme.bg, padding: 3, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 8 }}>
                   {(['days', 'interval'] as const).map(type => (
-                    <Pressable key={type} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewScheduleType(type); }} style={{ flex: 1, paddingVertical: 10, alignItems: 'center', backgroundColor: newScheduleType === type ? theme.surface : 'transparent', borderRadius: 8 }}>
-                      <Text style={{ color: newScheduleType === type ? theme.textMain : theme.textSub, fontWeight: '800', fontSize: 13, textTransform: 'capitalize' }}>{type === 'days' ? tr('Specific Days') : tr('Intervals')}</Text>
+                    <Pressable key={type} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewScheduleType(type); }} style={{ flex: 1, paddingVertical: 8, alignItems: 'center', backgroundColor: newScheduleType === type ? theme.surface : 'transparent', borderRadius: 9 }}>
+                      <Text style={{ color: newScheduleType === type ? theme.textMain : theme.textSub, fontWeight: '600', fontSize: 13 }}>{type === 'days' ? tr('Specific Days') : tr('Intervals')}</Text>
                     </Pressable>
                   ))}
                 </View>
-                
-                <View>
-                  {newScheduleType === 'days' ? (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-                      {UI_DAYS.map(day => {
-                        const isSelected = newFrequency.includes(day);
+
+                {newScheduleType === 'days' ? (
+                  // The whole week on one line. Persian day names only fit as their first letter.
+                  <View style={{ flexDirection: 'row', gap: 5 }}>
+                    {UI_DAYS.map(day => {
+                      const isSelected = newFrequency.includes(day);
+                      const at = JS_DAYS.indexOf(day);
+                      return (
+                        <Pressable key={day} onPress={() => handleFrequencyToggle(day)} accessibilityRole="checkbox" accessibilityLabel={WEEKDAYS[at]} accessibilityState={{ checked: isSelected }} style={{ flex: 1, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border }}>
+                          <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: '600', fontSize: 12.5 }}>{(IS_FA ? WEEKDAYS_MIN : WEEKDAYS_SHORT)[at]}</Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                ) : (
+                  <View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14, paddingVertical: 8 }}>
+                      <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Every')}</Text>
+                      <TextInput style={{ width: 52, height: 34, padding: 0, borderRadius: 9, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, color: theme.textMain, fontSize: 15, fontWeight: '600', textAlign: 'center' }} value={num(newIntervalDays)} onChangeText={(val) => setNewIntervalDays(toLatinDigits(val))} keyboardType="numeric" />
+                      <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Days')}</Text>
+                    </View>
+                    <Text style={[formLabel, { marginTop: 14 }]}>{tr('Starting From:')}</Text>
+                    <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                      {next14Days.map(date => {
+                        const dStr = getFormatDateStr(date);
+                        const isSelected = newStartDate === dStr;
+                        const isToday = dStr === getFormatDateStr(new Date());
+                        const dateNum = calendarType === 'shamsi' ? getShamsiDateParts(date).day : date.getDate();
                         return (
-                          <Pressable key={day} onPress={() => handleFrequencyToggle(day)} style={{ paddingHorizontal: 0, paddingVertical: 10, borderRadius: 12, width: '22%', minWidth: 60, alignItems: 'center', borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border }}>
-                            <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12, textTransform: 'uppercase' }}>{WEEKDAYS_SHORT[JS_DAYS.indexOf(day)]}</Text>
+                          <Pressable key={dStr} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewStartDate(dStr); }} style={{ minWidth: 48, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border, alignItems: 'center' }}>
+                            <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: '600', fontSize: 10 }}>{isToday ? tr('Today') : WEEKDAYS_SHORT[date.getDay()]}</Text>
+                            <Text style={{ color: isSelected ? theme.bg : theme.textMain, fontWeight: '700', fontSize: 15 }}>{num(dateNum)}</Text>
                           </Pressable>
                         )
                       })}
-                    </View>
-                  ) : (
-                    <View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.border, padding: 16 }}>
-                        <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 16, flex: 1 }}>{tr('Every')}</Text>
-                        <TextInput style={{ fontSize: 16, fontWeight: '700', paddingHorizontal: 16, borderRadius: 14, backgroundColor: isDarkMode ? '#111' : '#F0F0F0', color: theme.textMain, width: 80, textAlign: 'center', paddingVertical: 8, marginHorizontal: 12 }} value={num(newIntervalDays)} onChangeText={(val) => setNewIntervalDays(toLatinDigits(val))} keyboardType="numeric" />
-                        <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 16, flex: 1 }}>{tr('Days')}</Text>
-                      </View>
-                      <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginTop: 16, marginBottom: 8 }}>{tr('Starting From:')}</Text>
-                      <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 5 }}>
-                        {next14Days.map(date => {
-                          const dStr = getFormatDateStr(date);
-                          const isSelected = newStartDate === dStr;
-                          const isToday = dStr === getFormatDateStr(new Date());
-                          const dateNum = calendarType === 'shamsi' ? getShamsiDateParts(date).day : date.getDate();
-                          return (
-                            <Pressable key={dStr} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewStartDate(dStr); }} style={{ paddingVertical: 10, borderRadius: 12, borderWidth: 1, width: 'auto', paddingHorizontal: 16, backgroundColor: isSelected ? theme.textMain : theme.surface, borderColor: isSelected ? theme.textMain : theme.border, alignItems: 'center' }}>
-                              <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 10, textTransform: 'uppercase' }}>{isToday ? tr('Today') : WEEKDAYS_SHORT[date.getDay()]}</Text>
-                              <Text style={{ color: isSelected ? theme.bg : theme.textMain, fontWeight: '900', fontSize: 16, marginTop: 2 }}>{num(dateNum)}</Text>
-                            </Pressable>
-                          )
-                        })}
-                      </GHScrollView>
-                    </View>
-                  )}
-                </View>
+                    </GHScrollView>
+                  </View>
+                )}
               </View>
 
-              <View style={{ marginBottom: 30 }}>
-                <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginBottom: 12 }}>{tr('Appearance')}</Text>
-                <ColorPicker colors={PALETTE} value={newColor} onChange={setNewColor} ringColor={theme.textMain} borderColor={theme.border} style={{ marginBottom: 20 }} />
-                <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              <View style={{ marginBottom: 20 }}>
+                <Text style={formLabel}>{tr('Appearance')}</Text>
+                <ColorPicker colors={PALETTE} value={newColor} onChange={setNewColor} ringColor={theme.textMain} borderColor={theme.border} gap={12} maxSize={34} style={{ marginBottom: 14 }} />
+                <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                   {ICONS.map(i => (
-                    <Pressable key={i} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewIcon(i); }} style={{ padding: 12, backgroundColor: newIcon === i ? theme.textMain : theme.bg, borderRadius: 14, borderWidth: 1, borderColor: newIcon === i ? theme.textMain : theme.border }}>
-                      <Feather name={i} size={22} color={newIcon === i ? theme.bg : theme.textSub} />
+                    <Pressable key={i} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewIcon(i); }} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: newIcon === i ? theme.textMain : theme.bg, borderRadius: 11, borderWidth: 1, borderColor: newIcon === i ? theme.textMain : theme.border }}>
+                      <Feather name={i} size={17} color={newIcon === i ? theme.bg : theme.textSub} />
                     </Pressable>
                   ))}
                 </GHScrollView>
               </View>
 
               <View>
-                <Text style={{ fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, color: theme.textSub, marginBottom: 12 }}>{tr('Alert')}</Text>
-                <View style={{ backgroundColor: theme.bg, borderRadius: 16, borderWidth: 1, borderColor: theme.border, overflow: 'hidden' }}>
-                  <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewHasReminder(!newHasReminder); if (!newHasReminder && !newReminderTime) setNewReminderTime(USUAL_TIME[newTimeBlock]); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Feather name="bell" size={20} color={newHasReminder ? theme.textMain : theme.textSub} /><Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '700' }}>{tr('Send Notification')}</Text></View>
-                    <View style={{ width: 44, height: 24, borderRadius: 12, backgroundColor: newHasReminder ? theme.textMain : theme.surface, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', paddingHorizontal: 2 }}>
-                      <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: newHasReminder ? theme.bg : theme.textSub, alignSelf: newHasReminder ? 'flex-end' : 'flex-start' }} />
+                <Text style={formLabel}>{tr('Alert')}</Text>
+                <View style={{ backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14 }}>
+                  <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewHasReminder(!newHasReminder); if (!newHasReminder && !newReminderTime) setNewReminderTime(USUAL_TIME[newTimeBlock]); }} accessibilityRole="switch" accessibilityState={{ checked: newHasReminder }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 48 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Feather name="bell" size={16} color={newHasReminder ? theme.textMain : theme.textSub} /><Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '600' }}>{tr('Send Notification')}</Text></View>
+                    <View style={{ width: 40, height: 22, borderRadius: 11, backgroundColor: newHasReminder ? theme.textMain : theme.surface, borderWidth: 1, borderColor: newHasReminder ? theme.textMain : theme.border, justifyContent: 'center', paddingHorizontal: 2 }}>
+                      <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: newHasReminder ? theme.bg : theme.textSub, alignSelf: newHasReminder ? 'flex-end' : 'flex-start' }} />
                     </View>
                   </Pressable>
                   {newHasReminder && (
-                    <View style={{ paddingHorizontal: 20, paddingBottom: 20, paddingTop: 5, borderTopWidth: 1, borderTopColor: theme.border }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
-                        <Text style={{ color: theme.textSub, fontWeight: '800', flex: 1 }}>{tr('Time (24h)')}</Text>
-                        <TextInput 
-                          style={{ fontSize: 16, fontWeight: '700', paddingHorizontal: 16, borderRadius: 14, backgroundColor: isDarkMode ? '#111' : '#F0F0F0', color: theme.textMain, width: 90, textAlign: 'center', paddingVertical: 8 }} 
-                          placeholder={num('08:30')} 
-                          placeholderTextColor={theme.textSub} 
-                          value={num(newReminderTime)} 
-                          onChangeText={handleReminderTimeChange} 
-                          onBlur={() => setNewReminderTime(readTime(newReminderTime))} 
-                          keyboardType="numeric" 
-                        />
-                      </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 9, borderTopWidth: 1, borderTopColor: theme.border }}>
+                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
+                      <TimeInput value={newReminderTime} onChange={setNewReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
                     </View>
                   )}
                 </View>
@@ -1493,22 +1465,23 @@ export default function HabitsScreen() {
                 // respected); only a blank, never-completed habit can be Removed.
                 const editingHabit = useAppStore.getState().habits.find(h => h.id === editingId);
                 const hasHistory = (editingHabit?.history?.length || 0) > 0;
+                const button = { marginTop: 20, height: 44, borderRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const, borderWidth: 1 };
                 if (hasHistory) {
                   return (
                     <TouchableOpacity
-                      style={{ marginTop: 24, padding: 16, backgroundColor: theme.surface, borderRadius: 16, alignItems: 'center', borderWidth: 1, borderColor: theme.border }}
+                      style={[button, { backgroundColor: theme.surface, borderColor: theme.border }]}
                       onPress={() => { closeSheet(); if (editingHabit) setRetireTarget(editingHabit); }}
                     >
-                      <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 16 }}>{tr('Retire Habit')}</Text>
+                      <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Retire Habit')}</Text>
                     </TouchableOpacity>
                   );
                 }
                 return (
                   <TouchableOpacity
-                    style={{ marginTop: 24, padding: 16, backgroundColor: theme.danger + '15', borderRadius: 16, alignItems: 'center', borderWidth: 1, borderColor: theme.danger + '30' }}
+                    style={[button, { backgroundColor: theme.danger + '15', borderColor: theme.danger + '30' }]}
                     onPress={() => { setDeleteConfirmId(editingId); }}
                   >
-                    <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 16 }}>{tr('Remove Habit')}</Text>
+                    <Text style={{ color: theme.danger, fontWeight: '600', fontSize: 14 }}>{tr('Remove Habit')}</Text>
                   </TouchableOpacity>
                 );
               })()}
@@ -1549,68 +1522,71 @@ export default function HabitsScreen() {
                 return dayMonth(d, GREGORIAN_MONTHS_SHORT[m - 1], y);
               };
 
+              const detailLabel = { fontSize: 11, lineHeight: 16, fontWeight: '600' as const, color: theme.textSub };
+
               return (
                 <Animated.View entering={FadeInDown.duration(260)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.bg, zIndex: 50 }}>
                   <SafeAreaView style={{ flex: 1 }} edges={['top']}>
                     {/* Header */}
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border }}>
                       <TouchableOpacity onPress={() => setDetailHabit(null)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
-                        <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Habits')}</Text>
+                        <Feather name={dirIcon('chevron-left')} size={20} color={theme.textMain} />
+                        <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '600' }}>{tr('Habits')}</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity onPress={() => { openSheet(dh); }} style={{ backgroundColor: theme.surface, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
-                        <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 13 }}>{tr('Edit')}</Text>
+                      <TouchableOpacity onPress={() => { openSheet(dh); }} style={{ backgroundColor: theme.surface, paddingHorizontal: 15, paddingVertical: 6, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
+                        <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 13 }}>{tr('Edit')}</Text>
                       </TouchableOpacity>
                     </View>
 
-                    <GHScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingBottom: 120 }}>
+                    <GHScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 }}>
                       {/* Title + icon */}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 24 }}>
-                        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: hexToRgba(dh.color, 0.15), justifyContent: 'center', alignItems: 'center' }}>
-                          <Feather name={dh.icon} size={24} color={dh.color} />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: hexToRgba(dh.color, 0.15), justifyContent: 'center', alignItems: 'center' }}>
+                          <Feather name={dh.icon} size={19} color={dh.color} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -0.5 }}>{dh.title}</Text>
-                          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 2 }}>{tr('{targetCount} {unit} • {timeBlock} • {dhDaysActive}d active', { targetCount: dh.targetCount, unit: dh.unit, timeBlock: tr(dh.timeBlock), dhDaysActive })}</Text>
+                          <Text style={{ color: theme.textMain, fontSize: 21, lineHeight: 29, fontWeight: '800' }}>{dh.title}</Text>
+                          <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr('{targetCount} {unit} • {timeBlock} • {dhDaysActive}d active', { targetCount: dh.targetCount, unit: dh.unit, timeBlock: tr(dh.timeBlock), dhDaysActive })}</Text>
                         </View>
                       </View>
 
                       {/* Description — the "why", shown only when set */}
                       {dh.description ? (
-                        <Text style={{ color: theme.textMain, fontSize: 15, fontWeight: '500', lineHeight: 22, marginBottom: 24, opacity: 0.85 }}>{dh.description}</Text>
+                        <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '400', lineHeight: 21, marginBottom: 14, opacity: 0.85 }}>{dh.description}</Text>
                       ) : null}
 
-                      {/* Strength Score — large */}
-                      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 24 }}>
-                        <View style={{ flex: 1, backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 18, paddingHorizontal: 8, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-                          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 32, fontWeight: '900', color: strengthColor(dhStrength, theme.isDark, dh.color) }}>{percentText(dhStrength)}</Text>
-                          <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '700', color: theme.textSub, marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{tr('Strength')}</Text>
-                        </View>
-                        <View style={{ flex: 1, backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 18, paddingHorizontal: 8, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-                          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 32, fontWeight: '900', color: dhStreak > 0 ? '#FF8C00' : theme.textSub }}>{num(dhStreak)}</Text>
-                          <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '700', color: theme.textSub, marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{tr('Streak')}</Text>
-                        </View>
-                        <View style={{ flex: 1, backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 18, paddingHorizontal: 8, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}>
-                          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 32, fontWeight: '900', color: theme.textMain }}>{num(dhTotalCompletions)}</Text>
-                          <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '700', color: theme.textSub, marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{tr('Total')}</Text>
-                        </View>
+                      {/* Strength, streak and total: one card, three columns. */}
+                      <View style={{ flexDirection: 'row', backgroundColor: theme.surface, borderRadius: 14, paddingVertical: 11, borderWidth: 1, borderColor: theme.border, marginBottom: 14 }}>
+                        {([
+                          [tr('Strength'), percentText(dhStrength), strengthColor(dhStrength, theme, dh.color)],
+                          [tr('Streak'), num(dhStreak), dhStreak > 0 ? '#FF8C00' : theme.textSub],
+                          [tr('Total'), num(dhTotalCompletions), theme.textMain],
+                        ] as const).map(([label, value, color], i) => (
+                          <View key={label} style={{ flex: 1, alignItems: 'center', paddingHorizontal: 6, borderLeftWidth: i ? 1 : 0, borderLeftColor: theme.border }}>
+                            <Text numberOfLines={1} style={{ fontSize: 22, lineHeight: 30, fontWeight: '800', color }}>{value}</Text>
+                            <Text numberOfLines={1} style={{ fontSize: 11, lineHeight: 16, fontWeight: '500', color: theme.textSub }}>{label}</Text>
+                          </View>
+                        ))}
                       </View>
 
                       {/* A full score has nowhere to go: say what doing it still brings. */}
                       {strengthScoreUnlocked && dhStrength === 100 && dh.status === 'active' && (
-                        <View style={{ marginTop: -12, marginBottom: 24 }}>
-                          <View style={{ height: 4, borderRadius: 2, backgroundColor: theme.border, overflow: 'hidden', marginBottom: 8 }}>
+                        <View style={{ marginTop: -4, marginBottom: 14 }}>
+                          <View style={{ height: 3, borderRadius: 2, backgroundColor: theme.border, overflow: 'hidden', marginBottom: 6 }}>
                             <View style={{ width: `${(dhExtra / MAX_EXTRA) * 100}%`, height: '100%', backgroundColor: dh.color }} />
                           </View>
-                          <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19 }}>
+                          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', lineHeight: 18 }}>
                             {dhExtra >= MAX_EXTRA ? tr('It counts twice in your total. Going on keeps it there.') : tr('At 100, every completion makes this habit count for more in your total, up to twice.')}
                           </Text>
                         </View>
                       )}
 
                       {/* 30-day strip — larger version */}
-                      <View style={{ marginBottom: 24 }}>
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: theme.textSub, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>{tr('Last 30 days')}</Text>
+                      <View style={{ marginBottom: 14 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 7 }}>
+                          <Text style={detailLabel}>{tr('Last 30 days')}</Text>
+                          <Text style={{ fontSize: 10, fontWeight: '500', color: theme.textSub }}>{tr('Today')}</Text>
+                        </View>
                         <View style={{ flexDirection: 'row', gap: 3, flexWrap: 'nowrap' }}>
                           {Array.from({ length: 30 }).map((_, i) => {
                             const d = new Date(); d.setDate(d.getDate() - (29 - i));
@@ -1620,36 +1596,34 @@ export default function HabitsScreen() {
                             const isRest = dh.restDays?.includes(dStr);
                             const isSkip = dh.skippedDays?.includes(dStr);
                             const isFut = dStr > getFormatDateStr();
-                            const color = isFut ? theme.border + '30' : isDone ? dh.color : isRest ? theme.freeze + '60' : isSkip ? theme.danger + '60' : theme.border + '40';
+                            const color = isFut ? theme.border + '30' : isDone ? dh.color : isRest ? theme.freeze + '60' : isSkip ? theme.danger + '60' : theme.border;
                             return <View key={i} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: color }} />;
                           })}
-                        </View>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-                          <Text style={{ fontSize: 9, fontWeight: '700', color: theme.textSub, opacity: 0.5 }}>{tr('30d ago')}</Text>
-                          <Text style={{ fontSize: 9, fontWeight: '700', color: theme.textSub, opacity: 0.5 }}>{tr('Today')}</Text>
                         </View>
                       </View>
 
                       {/* Schedule info */}
-                      <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: theme.border, marginBottom: 24 }}>
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: theme.textSub, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>{tr('Schedule')}</Text>
-                        <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '600' }}>
-                          {scheduleText(dh, dh.scheduleType === 'interval')}
-                        </Text>
-                        {dh.hasReminder && <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>{tr('Reminder at {reminderTime}', { reminderTime: num(dh.reminderTime) })}</Text>}
+                      <View style={{ backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}>
+                        <Text style={[detailLabel, { marginBottom: 3 }]}>{tr('Schedule')}</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 }}>
+                          <Text style={{ flexShrink: 1, color: theme.textMain, fontSize: 14, lineHeight: 21, fontWeight: '600' }}>
+                            {scheduleText(dh, dh.scheduleType === 'interval')}
+                          </Text>
+                          {dh.hasReminder && <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr('Reminder at {reminderTime}', { reminderTime: num(dh.reminderTime) })}</Text>}
+                        </View>
                       </View>
 
                       <ChainSection habit={dh} theme={theme} />
 
                       {/* Linked challenges — cross-tab reference */}
                       {linkedChallenges.length > 0 && (
-                        <View style={{ marginBottom: 24 }}>
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: theme.textSub, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>{tr('Powers')}</Text>
+                        <View style={{ marginTop: 6, marginBottom: 14 }}>
+                          <Text style={[detailLabel, { marginBottom: 7 }]}>{tr('Powers')}</Text>
                           {linkedChallenges.map(c => (
-                            <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: theme.border, borderLeftWidth: 3, borderLeftColor: c.color, marginBottom: 8 }}>
+                            <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: theme.border, borderLeftWidth: 3, borderLeftColor: c.color, marginBottom: 6 }}>
                             <Feather name="award" size={16} color={c.color} />
                             <View style={{ flex: 1 }}>
-                              <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800' }} numberOfLines={1}>{c.title}</Text>
+                              <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }} numberOfLines={1}>{c.title}</Text>
                               <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{ratio(c.current, c.target)} {c.unit}</Text>
                             </View>
                             <View style={{ width: 60, height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden' }}>
@@ -1662,8 +1636,8 @@ export default function HabitsScreen() {
 
                       {/* Completion notes */}
                       {dhNotes.length > 0 && (
-                        <View style={{ marginBottom: 24 }}>
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: theme.textSub, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>{tr('Notes')}</Text>
+                        <View style={{ marginTop: 6, marginBottom: 14 }}>
+                          <Text style={[detailLabel, { marginBottom: 7 }]}>{tr('Notes')}</Text>
                           {dhNotes.slice(0, 10).map(([date, note]) => {
                             const noteIsRtl = /[\u0600-\u06FF]/.test(note);
                             const daysSince = diffInDays(date, getFormatDateStr());
@@ -1681,39 +1655,39 @@ export default function HabitsScreen() {
                                   setNoteDeleteTarget({ habitId: dh.id, dateStr: date });
                                 }}
                                 delayLongPress={1500}
-                                style={{ backgroundColor: theme.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: theme.border, marginBottom: 8, opacity: isEditable ? 1 : 0.75 }}
+                                style={{ backgroundColor: theme.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: theme.border, marginBottom: 8, opacity: isEditable ? 1 : 0.75 }}
                               >
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                  <Text style={{ fontSize: 10, fontWeight: '800', color: theme.textSub }}>{formatCalDate(date)}</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                                  <Text style={{ fontSize: 11, fontWeight: '500', color: theme.textSub }}>{formatCalDate(date)}</Text>
                                   {!isEditable && <Feather name="lock" size={9} color={theme.textSub} style={{ opacity: 0.5 }} />}
                                 </View>
-                                <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '500', lineHeight: 20, textAlign: textAlignFor(noteIsRtl), writingDirection: noteIsRtl ? 'rtl' : 'ltr' }}>{note}</Text>
+                                <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '400', lineHeight: 21, textAlign: textAlignFor(noteIsRtl), writingDirection: noteIsRtl ? 'rtl' : 'ltr' }}>{note}</Text>
                               </Pressable>
                             );
                           })}
-                          <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '600', opacity: 0.5, marginTop: 4, fontStyle: 'italic' }}>{tr('Tap within 3 days to edit. Hold to delete.')}</Text>
+                          <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '400', marginTop: 2 }}>{tr('Tap within 3 days to edit. Hold to delete.')}</Text>
                         </View>
                       )}
                     </GHScrollView>
 
                     {/* Bottom bar — sits on the scene's bottom; tab layout already handles home indicator */}
-                    <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 24, paddingVertical: 14, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: theme.bg }}>
+                    <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: theme.bg }}>
                       {/* Archive = long-pause: set it aside, comes back later. */}
                       <TouchableOpacity onPress={() => { updateHabitStatus(dh.id, 'archived'); setDetailHabit(null); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Feather name="archive" size={18} color={theme.textSub} />
-                        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('Archive')}</Text>
+                        <Feather name="archive" size={16} color={theme.textSub} />
+                        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Archive')}</Text>
                       </TouchableOpacity>
                       {dh.history.length === 0 ? (
                         // No track record yet → a clean Remove is allowed (mistake scrub).
                         <TouchableOpacity onPress={() => { setDetailHabit(null); setDeleteConfirmId(dh.id); }} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Feather name="trash-2" size={18} color={theme.danger} />
-                          <Text style={{ color: theme.danger, fontSize: 13, fontWeight: '800' }}>{tr('Remove')}</Text>
+                          <Feather name="trash-2" size={16} color={theme.danger} />
+                          <Text style={{ color: theme.danger, fontSize: 13, fontWeight: '600' }}>{tr('Remove')}</Text>
                         </TouchableOpacity>
                       ) : (
                         // Has history → honor it: Retire keeps the trophy + frozen score.
                         <TouchableOpacity onPress={() => setRetireTarget(dh)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Feather name="award" size={18} color={theme.textMain} />
-                          <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800' }}>{tr('Retire')}</Text>
+                          <Feather name="award" size={16} color={theme.textMain} />
+                          <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600' }}>{tr('Retire')}</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -1722,7 +1696,7 @@ export default function HabitsScreen() {
               );
             })()}
 
-          {pactOpen && <PactSheet theme={theme} today={todayStr} onWhisper={showWhisper} onClose={() => setPactOpen(false)} />}
+          {pactOpen && <PactSheet theme={theme} today={todayStr} onWhisper={whisper} onClose={() => setPactOpen(false)} />}
 
           {pactQuestion && (
             <DeadlineCheck
@@ -1742,39 +1716,7 @@ export default function HabitsScreen() {
             />
           )}
 
-          {/* ── WHISPER TOAST — V4 Bare Sentence with glass panel ── */}
-          {whisperText && (
-            <Animated.View
-              entering={FadeIn.duration(900).easing(Easing.out(Easing.cubic))}
-              exiting={FadeOut.duration(700).easing(Easing.in(Easing.cubic))}
-              style={{
-                position: 'absolute', bottom: 130, left: 24, right: 24, zIndex: 999,
-                borderRadius: 20, overflow: 'hidden',
-                ...Platform.select({
-                  ios: { shadowColor: '#000', shadowOpacity: isDarkMode ? 0.55 : 0.18, shadowRadius: 30, shadowOffset: { width: 0, height: 12 } },
-                  android: {}, // elevation causes a square opaque shadow that ignores borderRadius — skip
-                }),
-              }}
-              pointerEvents="none"
-            >
-              <BlurView
-                intensity={isDarkMode ? 40 : 60}
-                tint={isDarkMode ? 'dark' : 'light'}
-                style={{
-                  paddingHorizontal: 24, paddingVertical: 18,
-                  alignItems: 'center',
-                  backgroundColor: isDarkMode ? 'rgba(20,20,22,0.55)' : 'rgba(255,255,255,0.55)',
-                  borderWidth: 1,
-                  borderColor: isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-                }}
-              >
-                <Text style={{
-                  color: theme.textMain, fontSize: 17, fontWeight: '500', textAlign: 'center',
-                  lineHeight: 26, fontStyle: 'italic', letterSpacing: 0.3,
-                }}>{whisperText}</Text>
-              </BlurView>
-            </Animated.View>
-          )}
+          <WhisperToast theme={theme} bottom={16} />
 
         </SafeAreaView>
       </BottomSheetModalProvider>

@@ -9,7 +9,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
-import { SERIF, Text } from '../../lib/typography';
+import { Text } from '../../lib/typography';
 import { num, tr } from '../../lib/i18n';
 import { WEEKDAYS, clockTime } from '../../lib/i18n/dates';
 import { dayToDate, diffInDays } from '../../lib/days';
@@ -68,7 +68,7 @@ function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
   const photos = media.flatMap((m) => (m.kind === 'photo' ? [m.uri] : []));
   const clips = media.flatMap((m) => (m.kind === 'video' ? [m.clip] : []));
   const memos = media.flatMap((m) => (m.kind === 'voice' ? [m.memo] : []));
-  const words = { fontFamily: SERIF, color: C.ink, fontSize: 17, lineHeight: 29 };
+  const words = { color: C.ink, fontSize: 17, lineHeight: 29 };
   return (
     <Pressable
       onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpen(); }}
@@ -84,7 +84,7 @@ function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
           {time !== null ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clockTime(new Date(time), undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}</Text> : null}
         </View>
       ) : null}
-      {note.title ? <Text numberOfLines={2} style={{ fontFamily: SERIF, color: C.ink, fontSize: 20, lineHeight: 29, fontWeight: '700', ...directionOf(note.title) }}>{note.title}</Text> : null}
+      {note.title ? <Text numberOfLines={2} style={{ color: C.ink, fontSize: 20, lineHeight: 29, fontWeight: '700', ...directionOf(note.title) }}>{note.title}</Text> : null}
       {search ? <MarkdownContent text={note.content} theme={theme} accent={C.accent} size="list" highlight={search} /> : lines.length > 0 ? (
         <View>
           {/* Each paragraph goes in its own direction. */}
@@ -124,7 +124,7 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, player, sea
   return (
     <View style={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 26 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: asking ? 18 : 14 }}>
-        <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 40, lineHeight: 50 }}>{num(date)}</Text>
+        <Text style={{ color: C.ink, fontSize: 40, lineHeight: 50 }}>{num(date)}</Text>
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.ink, fontSize: 15, fontWeight: '800' }}>{ago === 0 ? tr('Today') : ago === 1 ? tr('Yesterday') : WEEKDAYS[dayToDate(day).getDay()]}</Text>
           <Text style={{ color: C.sub, fontSize: 12, fontWeight: '600', marginTop: 1 }}>{ago > 1 ? monthLabel(day, today, calSystem) : WEEKDAYS[dayToDate(day).getDay()]}</Text>
@@ -138,12 +138,12 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, player, sea
 
       {asking ? (
         <View style={{ gap: 18 }}>
-          {only ? null : <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 21, lineHeight: 30 }}>{ago === 0 ? tr('How are you right now?') : tr('How was that day?')}</Text>}
+          {only ? null : <Text style={{ color: C.ink, fontSize: 21, lineHeight: 30 }}>{ago === 0 ? tr('How are you right now?') : tr('How was that day?')}</Text>}
           {only?.stickers?.length ? <StickerRow ids={only.stickers} size={48} /> : null}
           <MoodRow mood={only?.mood ?? null} paper={C} onPick={(mood) => onMood(mood, only)} />
           <TouchableOpacity onPress={tap(() => (only ? onOpen(only) : onCreate()))} activeOpacity={0.8} accessibilityRole="button" style={{ minHeight: 52, borderRadius: 16, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line }}>
             <Feather name="edit-3" size={16} color={C.accent} />
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: SERIF, color: C.sub, fontSize: 17 }}>{ago === 0 ? tr('What’s on your mind?') : tr('What do you remember of that day?')}</Text>
+            <Text numberOfLines={1} style={{ flex: 1, color: C.sub, fontSize: 17 }}>{ago === 0 ? tr('What’s on your mind?') : tr('What do you remember of that day?')}</Text>
           </TouchableOpacity>
         </View>
       ) : (

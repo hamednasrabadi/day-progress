@@ -8,6 +8,7 @@
  * Exits 0 on PASS, 1 on FAIL.
  */
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +21,7 @@ if (!process.env.VERIFY_NOTIFICATIONS_ZONE) {
 }
 
 // ─── The stand-in phone ─── `list` is what notifee remembers, `alarms` what would really ring.
-const phone = globalThis.phone = { list: new Map(), alarms: new Map(), expo: new Set(['old-task-uuid', 'birthday-1']), allowed: true, asked: 0, appState: 'active', listeners: new Set(), foreground: new Set() };
+const phone = globalThis.phone = { list: new Map(), alarms: new Map(), expo: new Set(['old-task-uuid', 'birthday-1']), allowed: true, exact: true, asked: 0, appState: 'active', listeners: new Set(), foreground: new Set() };
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 globalThis.phoneDelay = () => wait(1);
 const STAND_INS = {
@@ -29,7 +30,7 @@ const STAND_INS = {
     export const AppState = { get currentState() { return phone.appState; }, addEventListener: (_, fn) => { phone.listeners.add(fn); return { remove: () => phone.listeners.delete(fn) }; } };`,
   '@expo/vector-icons': 'export const Feather = {};',
   expo: 'export const reloadAppAsync = async () => {};',
-  '@notifee/react-native': `export const TriggerType = { TIMESTAMP: 0 }, AlarmType = { SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 }, AndroidImportance = { HIGH: 4 }, EventType = { PRESS: 1, DISMISSED: 0 };
+  '@notifee/react-native': `export const TriggerType = { TIMESTAMP: 0 }, AlarmType = { SET_AND_ALLOW_WHILE_IDLE: 1, SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 }, AndroidNotificationSetting = { DISABLED: 0, ENABLED: 1 }, AndroidImportance = { HIGH: 4 }, EventType = { PRESS: 1, DISMISSED: 0 };
     const drop = (ids) => ids.forEach((id) => { phone.list.delete(id); phone.alarms.delete(id); });
     export default {
       createChannel: phoneDelay,
@@ -37,8 +38,11 @@ const STAND_INS = {
         await phoneDelay();
         if (trigger.timestamp <= Date.now()) throw new Error('in the past');
         if (!n.android.pressAction || !n.android.channelId || !n.title) throw new Error('would not work: ' + n.id);
-        phone.list.set(n.id, { ...n, at: trigger.timestamp }); phone.alarms.set(n.id, trigger.timestamp);
+        phone.list.set(n.id, { ...n, at: trigger.timestamp });
+        // As notifee does it: listed, but an exact alarm that isn't allowed is never set, and nobody is told.
+        if (phone.exact || trigger.alarmManager.type !== AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE) phone.alarms.set(n.id, trigger.timestamp);
       },
+      getNotificationSettings: async () => ({ android: { alarm: phone.exact ? 1 : 0 } }),
       getTriggerNotificationIds: async () => { await phoneDelay(); return [...phone.list.keys()]; },
       cancelTriggerNotifications: async (ids) => { await phoneDelay(); drop(ids); },
       cancelNotification: async (id) => { await phoneDelay(); drop([id]); },
@@ -66,13 +70,14 @@ registerHooks({
 
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
-const { momentOf, readTime } = await load('lib/clockTime.ts');
+const { joinTime, momentOf, readTime, splitTime } = await load('lib/clockTime.ts');
 const { planReminders, DAYS_PLANNED } = await load('lib/reminderPlan.ts');
 const { calculateStreak } = await load('lib/habitScore.ts');
 const { settleChallenges } = await load('lib/challengeState.ts');
 const { watchChallenges } = await load('lib/challengeActions.ts');
 const { habitRemindersBroken, syncReminders, watchReminders } = await load('lib/reminders.ts');
 const deepWorkAlerts = await load('lib/deepWorkNotifications.ts');
+const { notificationItem } = await load('lib/notificationRoutes.ts');
 const { listenForTaps, notificationTapped, openTapsWith } = await load('lib/notificationTaps.ts');
 const { upcomingReminders } = await load('lib/taskRules.ts');
 const { useAppStore } = await load('store/useAppStore.ts');
@@ -87,6 +92,8 @@ const store = () => useAppStore.getState();
 
 // ─── Typed times ───
 check('times as people type them', ['9', '930', '09:30', '93:0', '۲۱:۰۵', '2575', '', undefined].map(readTime), ['09:00', '09:30', '09:30', '09:30', '21:05', '23:59', '', '']);
+check('a time in two boxes', [['09', '30'], ['9', ''], ['7', '5'], ['25', '70'], ['', '30'], ['', '']].map(([h, m]) => joinTime(h, m)), ['09:30', '09:00', '07:05', '23:59', '', '']);
+check('and out of them', ['09:30', '930', '', undefined].map(splitTime), [['09', '30'], ['09', '30'], ['', ''], ['', '']]);
 
 // ─── The plan ─── on a fixed Thursday at noon
 const TODAY = '2026-12-24';
@@ -116,7 +123,9 @@ check('skipped or rested today', [days(plan({ habits: [habit('h', { skippedDays:
 check('put away, retired, reminder off or without a time: silent', plan({ habits: [habit('a', { status: 'archived' }), habit('b', { status: 'retired' }), habit('c', { hasReminder: false }), habit('d', { reminderTime: '' })] }), []);
 check('at the time chosen', plan({ habits: [habit('h')] }).every(([, r]) => new Date(r.at).getHours() === 18 && new Date(r.at).getMinutes() === 0), true);
 const glasses = (n) => plan({ habits: [habit('h', { targetCount: 3, history: Array(n).fill(TODAY) })] });
-check('one of three: the text and the id follow', [glasses(1)[0][1].body.includes('1/3'), glasses(0)[0][0] !== glasses(1)[0][0], glasses(0)[1][0] === glasses(1)[1][0]], [true, true, true]);
+check('one of three: the text and the id follow', [glasses(1)[0][1].body === '1 of 3 done.', glasses(0)[0][0] !== glasses(1)[0][0], glasses(0)[1][0] === glasses(1)[1][0]], [true, true, true]);
+const line = (extra) => plan({ habits: [habit('h', extra)] })[0][1];
+check('what a habit reminder says', [line({}), line({ description: ' Sleep better ' }), line({ targetCount: 3 }), line({ targetCount: 3, unit: 'glasses' })].map((r) => `${r.title}: ${r.body}`), ["h: It's time.", 'h: Sleep better', 'h: 3 times today.', 'h: 3 glasses today.']);
 check('no id is used for two days', new Set(plan({ habits: [habit('h')] }).map(([id]) => id)).size, DAYS_PLANNED);
 
 const nudges = (habits, extra = {}) => plan({ habits: habits.map((h) => ({ ...h, hasReminder: false })), ...extra });
@@ -201,17 +210,28 @@ check('a start clears alerts of a lost session and keeps the running one', alert
 deepWorkAlerts.cancelDeepWorkAlerts(running); deepWorkAlerts.scheduleDeepWorkAlerts(running); deepWorkAlerts.cancelDeepWorkAlerts(running); await wait(200);
 check('in the order asked', alerts(), []);
 
+// ─── "Alarms & reminders" switched off for the app ───
+phone.exact = false; phone.list.clear(); phone.alarms.clear();
+useAppStore.setState({ habits: [habit('quiet')], tasks: [], challenges: [], notes: [], pact: undefined }); await syncReminders();
+check('reminders still ring, a little less exactly', [phone.list.size > 0, phone.alarms.size === phone.list.size], [true, true]);
+deepWorkAlerts.scheduleDeepWorkAlerts(running); await wait(100);
+check('so does the end of Deep Work', phone.alarms.has(`dw_end_${running.startedAt}`), true);
+deepWorkAlerts.cancelDeepWorkAlerts(running); await wait(100); phone.exact = true;
+
 // ─── Taps ───
+check('every planned reminder leads to what it is about', planReminders({ ...none, habits: [habit('h_1')], tasks: [task('t_2')], challenges: [challenge('c-3', { deadlineTs: NOON + 5 * 86400000 })] }, NOON, 300).keys().toArray().map(notificationItem).filter((x, i, all) => all.indexOf(x) === i).sort(), ['c-3', 'h_1', 't_2']);
+check('the app listens before anything else starts', readFileSync(new URL('../index.js', import.meta.url), 'utf8').match(/import '([^']+)'/g), ["import './lib/notificationBackground'", "import 'expo-router/entry'"]);
 const opened = [];
 notificationTapped('task_1_2_a');
-let close = openTapsWith((target) => opened.push(target));
+const note1 = ({ target, item }) => opened.push(item ? `${target} ${item}` : target);
+let close = openTapsWith(note1);
 notificationTapped('task_1_2_a'); notificationTapped('task_1_2_a');
-check('before the app is ready, and reported three times: opened once', opened, ['/todo']);
+check('before the app is ready, and reported three times: opened once', opened, ['/todo 1']);
 notificationTapped('habit_day_h_2026-12-24_x'); notificationTapped('something else'); notificationTapped(undefined);
-check('the next one opens too', opened, ['/todo', '/habits']);
+check('the next one opens too, on the habit it is about', opened, ['/todo 1', '/habits h']);
 close();
 phone.initial = { notification: { id: 'habit_day_h_2026-12-24_x' } };
-const stopTaps = listenForTaps(); close = openTapsWith((target) => opened.push(target)); await wait(5);
+const stopTaps = listenForTaps(); close = openTapsWith(note1); await wait(5);
 check('not again after a reload', opened.length, 2);
 stopTaps(); close();
 

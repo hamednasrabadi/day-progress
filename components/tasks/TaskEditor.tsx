@@ -21,16 +21,12 @@ import { FEATURE_IDS, useIsNew, useIsUnlocked } from '../../lib/unlocks';
 import { useAppStore, type CalendarSystem, type Priority, type Project, type RecurType, type SubTask, type Task } from '../../store/useAppStore';
 import { CalendarPicker } from '../CalendarPicker';
 import { ColorPicker } from '../ColorPicker';
+import { TimeInput } from '../TimeInput';
 import { FolderIcon } from './FolderMark';
 import { formatDisplayDate, persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
 
 const REPEAT_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'custom'] as RecurType[];
 
-// ─── HELPER FUNCTIONS ───
-const handleTimeChange = (t: string, setter: (s: string) => void) => {
-  let raw = toLatinDigits(t).replace(/[^0-9]/g, ''); if (raw.length > 4) raw = raw.slice(0,4);
-  if (raw.length >= 3) setter(`${raw.slice(0,2)}:${raw.slice(2,4)}`); else setter(raw);
-};
 export function TaskEditor({ visible, task, projectId: startIn, sectionId, projects, theme, calSystem, onClose, onAdded }: {
   visible: boolean;
   /** Undefined writes a new task into `projectId` (under `sectionId`), or into the Inbox. */
@@ -121,6 +117,9 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
     onClose();
   };
 
+  const line = { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 12, minHeight: 38 };
+  const lineLabel = { flexShrink: 1, color: theme.textMain, fontWeight: '700' as const, fontSize: 14 };
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => onClose()}>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
@@ -171,7 +170,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
               <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3 }}>{tr('PROJECT')}</Text>
               {projectsIsNew ? (
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 6 }} />
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.accent, marginLeft: 6 }} />
               ) : null}
             </View>
             <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -232,26 +231,31 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
                     <TouchableOpacity onPress={() => { setDeadlineDate(''); setDeadlineTime(''); setHasReminder(false); setReminderTime(''); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={{ color: theme.danger, fontSize: 12, fontWeight: '800' }}>{tr('Clear Deadline')}</Text></TouchableOpacity>
                   </View>
                 ) : null}
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                  <TextInput style={{ flex: 1, backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Due time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(deadlineTime)} onChangeText={(t) => handleTimeChange(t, setDeadlineTime)} onBlur={() => setDeadlineTime(readTime(deadlineTime))} keyboardType="numeric" />
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingHorizontal: 4 }}>
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Remind Me')}</Text>
-                  <Switch value={hasReminder} onValueChange={(on) => { setHasReminder(on); if (on && !reminderTime) setReminderTime(readTime(deadlineTime) || '09:00'); }} trackColor={{ true: theme.textMain }} thumbColor="#FFF" />
-                </View>
-                {hasReminder ? (
-                  <View style={{ marginTop: 12 }}>
-                    <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('WHEN')}</Text>
-                    <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-                      {([{ v: 0, l: tr('Same day') }, { v: 1, l: tr('1 day before') }, { v: 2, l: tr('2 days before') }, { v: 7, l: tr('1 week before') }]).map(o => (
-                        <TouchableOpacity key={o.v} onPress={() => setReminderOffsetDays(o.v)} style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: reminderOffsetDays === o.v ? theme.textMain : theme.surface, borderWidth: 1, borderColor: reminderOffsetDays === o.v ? theme.textMain : theme.border }}>
-                          <Text style={{ color: reminderOffsetDays === o.v ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 11 }}>{o.l}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <TextInput style={{ backgroundColor: theme.surface, color: theme.textMain, padding: 12, borderRadius: 10, textAlign: 'center', fontWeight: '700', fontSize: 13, borderWidth: 1, borderColor: theme.border }} placeholder={tr('Alert time (HH:MM)')} placeholderTextColor={theme.textSub} value={num(reminderTime)} onChangeText={(t) => handleTimeChange(t, setReminderTime)} onBlur={() => setReminderTime(readTime(reminderTime))} keyboardType="numeric" />
+                <View style={{ gap: 12, marginTop: 14 }}>
+                  <View style={line}>
+                    <Text style={lineLabel}>{tr('Due time')}</Text>
+                    <TimeInput value={deadlineTime} onChange={setDeadlineTime} theme={theme} fill={theme.surface} label={tr('Due time')} />
                   </View>
-                ) : null}
+                  <View style={line}>
+                    <Text style={lineLabel}>{tr('Remind Me')}</Text>
+                    <Switch value={hasReminder} onValueChange={(on) => { setHasReminder(on); if (on && !reminderTime) setReminderTime(readTime(deadlineTime) || '09:00'); }} trackColor={{ true: theme.accent }} thumbColor="#FFF" />
+                  </View>
+                  {hasReminder ? (
+                    <>
+                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                        {([{ v: 0, l: tr('Same day') }, { v: 1, l: tr('1 day before') }, { v: 2, l: tr('2 days before') }, { v: 7, l: tr('1 week before') }]).map(o => (
+                          <TouchableOpacity key={o.v} onPress={() => setReminderOffsetDays(o.v)} style={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8, backgroundColor: reminderOffsetDays === o.v ? theme.textMain : theme.surface, borderWidth: 1, borderColor: reminderOffsetDays === o.v ? theme.textMain : theme.border }}>
+                            <Text style={{ color: reminderOffsetDays === o.v ? theme.bg : theme.textSub, fontWeight: '700', fontSize: 11 }}>{o.l}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <View style={line}>
+                        <Text style={lineLabel}>{tr('Alert time')}</Text>
+                        <TimeInput value={reminderTime} onChange={setReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
+                      </View>
+                    </>
+                  ) : null}
+                </View>
               </>
             )}
             {scheduleNotice ? (
@@ -275,7 +279,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('PROMISE')}</Text>
               {promiseIsNew ? (
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 8 }} />
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.accent, marginLeft: 8 }} />
               ) : null}
             </View>
             <TouchableOpacity
@@ -312,7 +316,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('REPEAT ROUTINE')}</Text>
               {recurringIsNew ? (
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 8 }} />
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.accent, marginLeft: 8 }} />
               ) : null}
             </View>
             <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 24 }}>
@@ -385,7 +389,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('SUB-TASKS')}</Text>
               {subtasksIsNew ? (
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#3B82F6', marginLeft: 8 }} />
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.accent, marginLeft: 8 }} />
               ) : null}
             </View>
             {subTasks.map((s, i) => (

@@ -14,17 +14,14 @@ import { Animated, Easing, View, Modal, StatusBar } from 'react-native';
 import { Text } from '../lib/typography';
 import { Feather } from '@expo/vector-icons';
 import { tr } from '../lib/i18n';
+import { getTheme } from '../lib/timelineTheme';
 
 const OBSIDIAN = '#0A0712';
-const AMETHYST = '#A855F7';
 const AMETHYST_BRIGHT = '#E9D5FF';
 
-// The Sovereign palette (mirrors getTheme 'sovereign') — shown in the theme reveal.
-const S_BG = '#120A22';
-const S_SURFACE = '#1E1538';
-const S_BORDER = '#342856';
-const S_TEXT = '#EAE5F5';
-const S_SUB = '#988BBC';
+// The real palette, shown in the theme reveal.
+const S = getTheme('sovereign');
+const AMETHYST = S.accent;
 
 // edit freely
 const DURATION = 9000;
@@ -66,7 +63,7 @@ export function SovereignCeremony({ onDone }: { onDone: () => void }) {
   const themeS = t.interpolate({ inputRange: [0.64, 0.76], outputRange: [0.9, 1], extrapolate: 'clamp' });
   const glowO = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.14, 0.30] });
 
-  const swatches = [S_BG, S_SURFACE, S_BORDER, AMETHYST];
+  const swatches = [S.bg, S.surface, S.border, AMETHYST];
 
   return (
     <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={() => {}}>
@@ -87,14 +84,14 @@ export function SovereignCeremony({ onDone }: { onDone: () => void }) {
       <Animated.View pointerEvents="none" style={[fillCenter, { opacity: themeO, transform: [{ scale: themeS }] }]}>
         <Text style={{ color: AMETHYST, fontSize: 12, fontWeight: '900', letterSpacing: 3, marginBottom: 18 }}>{THEME_LABEL}</Text>
         {/* a mock app surface wearing the Sovereign theme */}
-        <View style={{ width: 250, backgroundColor: S_BG, borderColor: S_BORDER, borderWidth: 1, borderRadius: 16, padding: 14 }}>
+        <View style={{ width: 250, backgroundColor: S.bg, borderColor: S.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: S_SURFACE, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: S.surface, alignItems: 'center', justifyContent: 'center' }}>
               <Feather name="hexagon" size={14} color={AMETHYST} />
             </View>
             <View style={{ flex: 1 }}>
-              <View style={{ height: 8, width: '62%', borderRadius: 4, backgroundColor: S_TEXT }} />
-              <View style={{ height: 6, width: '40%', borderRadius: 3, backgroundColor: S_SUB, marginTop: 7 }} />
+              <View style={{ height: 8, width: '62%', borderRadius: 4, backgroundColor: S.textMain }} />
+              <View style={{ height: 6, width: '40%', borderRadius: 3, backgroundColor: S.textSub, marginTop: 7 }} />
             </View>
           </View>
           <View style={{ height: 2, backgroundColor: AMETHYST, borderRadius: 1, marginTop: 16 }} />
@@ -105,7 +102,7 @@ export function SovereignCeremony({ onDone }: { onDone: () => void }) {
             <View key={i} style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: c, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }} />
           ))}
         </View>
-        <Text style={{ color: S_SUB, fontSize: 11, marginTop: 18 }}>{THEME_HINT}</Text>
+        <Text style={{ color: S.textSub, fontSize: 11, marginTop: 18 }}>{THEME_HINT}</Text>
       </Animated.View>
     </Animated.View>
     </Modal>

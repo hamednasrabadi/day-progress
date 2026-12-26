@@ -32,7 +32,9 @@ import { TaskEditor } from '../../components/tasks/TaskEditor';
 import { TodayPicker } from '../../components/tasks/TodayPicker';
 import { ToolTiles } from '../../components/tasks/ToolTiles';
 import { UndoBar } from '../../components/tasks/UndoBar';
-import { WhisperToast, whisperOnce } from '../../components/tasks/WhisperToast';
+import { WhisperToast } from '../../components/WhisperToast';
+import { useTappedItem } from '../../lib/tappedItem';
+import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
 import { completionsOn } from '../../lib/pactRules';
 import { getFormatDateStr } from '../../lib/days';
@@ -139,7 +141,8 @@ export default function TodoScreen() {
     requestAnimationFrame(() => {
       listRef.current?.scrollToOffset({ offset: isUnlocked(FEATURE_IDS.DEEP_WORK) ? TILES_HEIGHT - TILES_PEEK : 0, animated: false });
     });
-    return () => storage.current?.close();
+    // A question left open would cover the next tab too. It is asked again here.
+    return () => { storage.current?.close(); setPromiseCheckOpen(false); };
   }, []));
 
   // Open the folder with the most pressing task, once. After that it is the user's list.
@@ -190,6 +193,20 @@ export default function TodoScreen() {
       if (project) setOrdering({ title: project.name, tasks: projectOrder.get(project.id) ?? [], place: 'rank', project });
     }
   }, []);
+
+  // A tapped reminder: the task opens where it stands, in Today or in its folder.
+  useTappedItem('/todo', (id) => {
+    const task = useAppStore.getState().tasks.find(t => t.id === id);
+    if (!task) return;
+    setEditor(e => ({ ...e, visible: false }));
+    if (task.projectId) { autoExpanded.current = true; setExpandedProjectId(task.projectId); }
+    setExpandedId(id);
+    // After the tab has scrolled itself to its usual place.
+    setTimeout(() => {
+      const row = latestFeed.current.rows.findIndex(r => r.type === 'task' && r.task.id === id);
+      if (row >= 0) listRef.current?.scrollToIndex({ index: row, viewPosition: 0.2, animated: true });
+    }, 350);
+  });
 
   // The cards slide off, then the tasks are archived and Undo shows for a while.
   const [sweeping, setSweeping] = useState(false);
@@ -304,7 +321,7 @@ export default function TodoScreen() {
             {swept.length ? <UndoBar key={swept[0].id} message={tr(swept.length === 1 ? '{count} task moved to the archive' : '{count} tasks moved to the archive', { count: swept.length })} theme={theme} onUndo={() => { undoSweep(swept); playSfx('undo'); forgetSwept(); }} onGone={forgetSwept} /> : null}
           </View>
           <QuickAddBar theme={theme} onAdded={firstTaskAdded} />
-          <WhisperToast theme={theme} />
+          <WhisperToast theme={theme} bottom={96} />
 
           <TaskEditor
             key={editor.opened} visible={editor.visible} task={editor.task} projectId={editor.projectId} sectionId={editor.sectionId}

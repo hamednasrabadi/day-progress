@@ -29,6 +29,15 @@ const STREAK_WORTH_KEEPING = 3;
 const isAnswered = (h: Habit, day: string) =>
   completionsOn(h, day) >= h.targetCount || !!h.restDays?.includes(day) || !!h.skippedDays?.includes(day);
 
+/** Under the habit's name: how much is left, or the user's own reason for it. */
+const habitLine = (h: Habit, done: number): string => {
+  if (h.targetCount > 1) {
+    if (done) return tr('{done} of {targetCount} done.', { done, targetCount: h.targetCount });
+    return h.unit ? tr('{amount} today.', { amount: `${num(h.targetCount)} ${h.unit}` }) : tr('{targetCount} times today.', { targetCount: h.targetCount });
+  }
+  return h.description?.trim() || tr("It's time.");
+};
+
 function* habitReminders(habits: Habit[], days: string[]): Generator<[string, Reminder]> {
   for (const h of habits) {
     if (!h.hasReminder) continue;
@@ -36,8 +45,7 @@ function* habitReminders(habits: Habit[], days: string[]): Generator<[string, Re
       const at = momentOf(day, h.reminderTime);
       if (at === null || !isHabitScheduledOn(h, day) || isAnswered(h, day)) continue;
       yield [`habit_day_${h.id}_${day}`, {
-        kind: 'habit', at, title: tr('Reminder: {title}', { title: h.title }),
-        body: tr('Time to get it done! ({todayCount}/{targetCount})', { todayCount: completionsOn(h, day), targetCount: h.targetCount }),
+        kind: 'habit', at, title: h.title, body: habitLine(h, completionsOn(h, day)),
       }];
     }
   }
@@ -57,9 +65,9 @@ function* streakNudges(habits: Habit[], days: string[]): Generator<[string, Remi
   for (const [day, runs] of open) {
     const titles = runs.map(r => r.title);
     yield [`habit_streak_warn_${day}`, {
-      kind: 'habit', at: momentOf(day, EVENING)!, title: tr('Before the sun sets'),
+      kind: 'habit', at: momentOf(day, EVENING)!, title: tr('Before the day ends'),
       body: runs.length === 1
-        ? tr('{titles} is still open — keep your {streak}-day run going, if you like.', { titles: titles[0], streak: runs[0].streak })
+        ? tr("{titles} is still open. There's time to keep your {streak}-day run.", { titles: titles[0], streak: runs[0].streak })
         : titles.length > 3
           ? tr('Still open: {titles} + {count} more.', { titles: titles.slice(0, 3).join(LIST_SEPARATOR), count: titles.length - 3 })
           : tr('Still open: {titles}.', { titles: titles.join(LIST_SEPARATOR) }),
@@ -76,7 +84,7 @@ function* pactReminders(pact: AppState['pact'], habits: Habit[], today: string):
     yield [`habit_pact_deadline_${day}`, {
       kind: 'habit', at: momentOf(day, MORNING)!,
       title: remaining === 0 ? tr('Pact ends today') : remaining === 1 ? tr('Pact ends tomorrow') : tr('Pact ends in {remaining} days', { remaining }),
-      body: tr('Your Level {level} Pact — show up or face the fall.', { level: pact.level }),
+      body: tr("Level {level}. Take a look at what's left.", { level: pact.level }),
     }];
   }
 }
@@ -86,11 +94,11 @@ function* taskReminders(t: Task, now: number, until: number): Generator<[string,
   const body = t.notes ? t.notes.substring(0, 80)
     : offset > 0
       ? tr(t.deadlineTime ? 'Due {offsetLabel} at {deadlineTime}' : 'Due {offsetLabel}', { offsetLabel: offset === 1 ? tr('tomorrow') : tr('in {offset} days', { offset }), deadlineTime: num(t.deadlineTime) })
-      : t.deadlineTime ? tr('Reminder for task due at {deadlineTime}', { deadlineTime: num(t.deadlineTime) }) : tr('Due today');
+      : t.deadlineTime ? tr('Due at {deadlineTime}', { deadlineTime: num(t.deadlineTime) }) : tr('Due today');
   // A single date can be months away; only repeating tasks need a horizon.
   const repeats = !!t.recurType && t.recurType !== 'none';
   for (const at of upcomingReminders(t, now, repeats ? until : Infinity)) {
-    yield [`task_${t.id}_${at}`, { kind: 'task', at, title: t.priority === 'High' ? `🔴 ${t.text}` : (t.text.trim() || tr('Task reminder')), body }];
+    yield [`task_${t.id}_${at}`, { kind: 'task', at, title: t.text.trim() || tr('Task reminder'), body }];
   }
 }
 
@@ -103,7 +111,7 @@ function* challengeReminders(c: Challenge): Generator<[string, Reminder]> {
   const say = (kind: string, when: number, body: string): [string, Reminder] => [`ch-${kind}-${c.id}_${at}`, { kind: 'challenge', at: when, title: c.title, body }];
   yield say('3d', at - 3 * DAY_MS, tr('Three days left.{stake}', { stake }));
   yield say('1d', at - DAY_MS, tr('One day left.{stake}', { stake }));
-  yield say('expiry', at, punishment ? tr("The line didn't hold. {punishment}", { punishment }) : tr("The line didn't hold — the deadline passed."));
+  yield say('expiry', at, punishment ? tr('Time ran out on this one. On the line: {punishment}', { punishment }) : tr('Time ran out on this one.'));
 }
 
 const hash = (s: string) => {
@@ -129,7 +137,7 @@ export function planReminders(s: ReminderSource, now: number, limit: number): Ma
     ...s.tasks.filter(t => !t.projectId || !hiddenProjects.has(t.projectId)).flatMap(t => [...taskReminders(t, now, now + DAYS_PLANNED * DAY_MS)]),
     ...s.challenges.flatMap(c => [...challengeReminders(c)]),
     ...s.notes.filter(n => n.isSealed).map((n): [string, Reminder] => [`capsule-unlock-${n.id}`, {
-      kind: 'capsule', at: getUnlockMoment(n), title: tr('A message from your past self is ready.'), body: tr('A Time Capsule you sealed has been unlocked.'),
+      kind: 'capsule', at: getUnlockMoment(n), title: tr('You have a message from your past self'), body: tr('The letter you wrote to yourself is open.'),
     }]),
   ];
   return new Map(all

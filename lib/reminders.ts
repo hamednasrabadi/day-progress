@@ -5,10 +5,10 @@
  */
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import notifee, { AlarmType, TriggerType } from '@notifee/react-native';
+import notifee, { TriggerType, type AlarmType } from '@notifee/react-native';
 import { useAppStore } from '../store/useAppStore';
 import { DEEP_WORK_PREFIX } from './deepWork';
-import { CAPSULE_CHANNEL_ID, CHALLENGE_CHANNEL_ID, HABIT_CHANNEL_ID, SMALL_ICON, TASK_CHANNEL_ID, ensureAppChannels } from './notifChannels';
+import { CAPSULE_CHANNEL_ID, CHALLENGE_CHANNEL_ID, HABIT_CHANNEL_ID, SMALL_ICON, TASK_CHANNEL_ID, alarmManager, ensureAppChannels } from './notifChannels';
 import { planReminders, type Reminder, type ReminderKind } from './reminderPlan';
 
 const ANDROID = Platform.OS === 'android';
@@ -23,12 +23,11 @@ const scheduledIds = async () => (ANDROID
   ? await notifee.getTriggerNotificationIds()
   : (await Notifications.getAllScheduledNotificationsAsync()).map(n => n.identifier)).filter(id => !id.startsWith(DEEP_WORK_PREFIX));
 
-const schedule = (id: string, { kind, at, title, body }: Reminder): Promise<unknown> => (ANDROID
+const schedule = (id: string, { kind, at, title, body }: Reminder, alarm: { type: AlarmType }): Promise<unknown> => (ANDROID
   ? notifee.createTriggerNotification(
     // Without a pressAction, tapping it does nothing at all.
     { id, title, body, android: { channelId: CHANNEL[kind], smallIcon: SMALL_ICON, pressAction: { id: 'default' } } },
-    // Exact and allowed in Doze: a locked phone would otherwise hold it until unlocked.
-    { type: TriggerType.TIMESTAMP, timestamp: at, alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } })
+    { type: TriggerType.TIMESTAMP, timestamp: at, alarmManager: alarm })
   : Notifications.scheduleNotificationAsync({
     identifier: id, content: { title, body, sound: kind === 'habit' ? 'pop.wav' : true },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at) },
@@ -66,7 +65,8 @@ async function sync() {
   // Force-stopping an app drops its alarms but not the list of them, so each start sets them all again.
   const missing = [...want].filter(([id]) => firstRun || !have.has(id));
   firstRun = false;
-  for (const result of await Promise.allSettled(missing.map(([id, reminder]) => schedule(id, reminder)))) {
+  const alarm = await alarmManager();
+  for (const result of await Promise.allSettled(missing.map(([id, reminder]) => schedule(id, reminder, alarm)))) {
     if (result.status === 'rejected') console.warn('A reminder could not be set', result.reason);
   }
   if (want.size) askForNotifications();

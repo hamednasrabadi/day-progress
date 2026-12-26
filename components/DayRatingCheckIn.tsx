@@ -83,7 +83,7 @@ export function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
             activeOpacity={0.75}
             style={{
               flex: 1, paddingVertical: 14, borderRadius: 12,
-              backgroundColor: isDarkMode ? '#111' : theme.surface,
+              backgroundColor: isDarkMode ? theme.bg : theme.surface,
               borderWidth: 1, borderColor: theme.border,
               alignItems: 'center', gap: 8,
             }}

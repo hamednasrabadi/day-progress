@@ -1,5 +1,5 @@
 /**
- * UnlockDot — the small blue "new" indicator that surfaces next to any
+ * UnlockDot — the small "new" indicator that surfaces next to any
  * just-unlocked UI element.
  *
  * Pure presentational. Reads `useIsNew(featureId)` from the unlock store
@@ -16,7 +16,9 @@
 
 import React from 'react';
 import { View } from 'react-native';
+import { getTheme } from '../lib/timelineTheme';
 import { useIsNew } from '../lib/unlocks';
+import { useAppStore } from '../store/useAppStore';
 
 type Props = {
   featureId: string;
@@ -31,14 +33,15 @@ type Props = {
 
 export function UnlockDot({ featureId, inline = false, inlineMargin = 6 }: Props) {
   const show = useIsNew(featureId);
+  const accent = getTheme(useAppStore(s => s.themeMode)).accent;
   if (!show) return null;
   return (
     <View
       pointerEvents="none"
       style={
         inline
-          ? { width: 6, height: 6, borderRadius: 3, backgroundColor: '#2563EB', marginLeft: inlineMargin }
-          : { position: 'absolute', top: 0, right: 0, width: 6, height: 6, borderRadius: 3, backgroundColor: '#2563EB' }
+          ? { width: 6, height: 6, borderRadius: 3, backgroundColor: accent, marginLeft: inlineMargin }
+          : { position: 'absolute', top: 0, right: 0, width: 6, height: 6, borderRadius: 3, backgroundColor: accent }
       }
     />
   );

@@ -2,11 +2,11 @@
  * Root layout — app entry point.
  *
  * Responsibilities:
- *   - Register the Notifee background event handler (must be at module scope, runs once).
  *   - Set up the expo-notifications foreground handler (single registration point).
  *   - Render the Stack navigator underneath everything.
  *
  * What does NOT belong here:
+ *   - Notifee's background handler  →  lib/notificationBackground.ts, loaded by index.js
  *   - Tab bar config  →  (tabs)/_layout.tsx
  *   - Per-screen headers  →  individual screen files
  *   - Any AsyncStorage migration  →  timeline.tsx (runs once on first focus)
@@ -18,7 +18,6 @@ import { Stack, router, useRootNavigationState } from 'expo-router';
 import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
 import * as SystemUI from 'expo-system-ui';
-import notifee, { EventType } from '@notifee/react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { preloadSounds } from '../lib/sounds';
 import { ensureAppChannels } from '../lib/notifChannels';
@@ -31,7 +30,8 @@ import { UpdateBanner } from '../components/UpdateBanner';
 import { getTheme } from '../lib/timelineTheme';
 import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlocked, FEATURE_IDS } from '../lib/unlocks';
 import { useUnlockTriggers } from '../lib/unlockTriggers';
-import { listenForTaps, notificationTapped, openTapsWith } from '../lib/notificationTaps';
+import { listenForTaps, openTapsWith } from '../lib/notificationTaps';
+import { showTapped } from '../lib/tappedItem';
 import { autoSweep, wakeRestingTasks } from '../lib/taskActions';
 import { watchChallenges } from '../lib/challengeActions';
 import { watchIntents } from '../lib/intentRollover';
@@ -50,16 +50,6 @@ Notifications.setNotificationHandler({
   }),
 });
 
-// ── Notifee background handler ─────────────────────────────────────────────
-// Must live at module scope (outside any component) so Notifee can call it
-// even when the app is fully dead. Only one registration across the whole app —
-// previously duplicated in the tabs layout, removed from there.
-notifee.onBackgroundEvent(async ({ type, detail }) => {
-  // Nothing to do when one is swiped away: cancelling by id would also drop a later
-  // reminder that shares it.
-  if (type === EventType.PRESS) notificationTapped(detail.notification?.id);
-});
-
 export default function RootLayout() {
   // ── Layout direction ── bring RTL/LTR in line with the chosen language. In an
   // effect, not at module scope: this file also loads headless for background
@@ -71,11 +61,12 @@ export default function RootLayout() {
   useEffect(() => listenForTaps(), []);
   useEffect(() => {
     if (!canNavigate) return;
-    return openTapsWith((target) => {
+    return openTapsWith(({ target, item }) => {
       if (target === 'deep-work') { openSession(); return; }
       // The full-screen timer would hide the tab; it goes on in its strip.
       closeDeepWork();
       router.navigate(target);
+      if (item) showTapped({ target, item });
     });
   }, [canNavigate]);
 

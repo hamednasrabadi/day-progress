@@ -10,7 +10,7 @@ import {
   Platform, Modal, Animated, Easing, Keyboard,
   StatusBar, TouchableWithoutFeedback, LayoutAnimation, UIManager, BackHandler, Switch
 } from 'react-native';
-import { MONO, NativeTextInput, Text, TextInput, uiFont } from '../../lib/typography';
+import { NativeTextInput, Text, TextInput, uiFont } from '../../lib/typography';
 import { GestureHandlerRootView, ScrollView as GHScrollView, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import {
   BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop,
@@ -37,6 +37,7 @@ import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from 
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
 import { SovereignUnlockButton } from '../../components/SovereignUnlockButton';
 import { SovereignCeremony } from '../../components/SovereignCeremony';
+import { useTappedItem } from '../../lib/tappedItem';
 import { ChallengePreset, CHALLENGE_PRESETS } from '../../lib/challengePresets';
 import { settleChallenge } from '../../lib/challengeState';
 import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
@@ -776,7 +777,7 @@ const CompletionBurst = ({ color, visible }: { color: string; visible: boolean }
 // symbol or the dismiss button — which is what keeps it smooth. Still holds on
 // punctuation (the delivery), monospace, no cursor, and runs faster than the
 // original (it dragged). Reuses the tone constants the "reframed" build left.
-const NARRATOR_LINE_STYLE = { fontFamily: MONO, fontSize: 15, lineHeight: 27, letterSpacing: 0.2, textAlign: 'center' as const, marginBottom: 7 };
+const NARRATOR_LINE_STYLE = { fontSize: 15, lineHeight: 27, letterSpacing: 0.2, textAlign: 'center' as const, marginBottom: 7 };
 
 const NarratorText = React.memo(function NarratorText({ lines, charMs, linePause, color, onDone }: { lines: string[]; charMs: number; linePause: number; color: string; onDone: () => void }) {
   const [done, setDone] = useState<string[]>([]);
@@ -2966,6 +2967,10 @@ export default function ChallengesScreen() {
   // inline expand pattern was removed — the detail view carries
   // everything it had plus the 30-day strip, description, and notes.
   const [detailChallengeId, setDetailChallengeId] = useState<string | null>(null);
+  // A tapped deadline notice opens the challenge it is about.
+  useTappedItem('/challenges', (id) => {
+    if (useAppStore.getState().challenges.some(c => c.id === id)) setDetailChallengeId(id);
+  });
   const [editingChallenge, setEditingChallenge] = useState<Challenge | null>(null);
   // Habit-link target (was previously bound to selectedChallenge).
   // Set when the user taps "Link Habits" inside the edit sheet.

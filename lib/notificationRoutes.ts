@@ -12,6 +12,17 @@ const PREFIXES: [string, NotificationTarget][] = [
   ['dw_', 'deep-work'],
 ];
 
+/** What the notification is about, when its tab can show that: a habit, a task, a challenge, or "pact". */
+const ITEMS: RegExp[] = [
+  /^habit_day_(.+)_\d{4}-\d\d-\d\d_[^_]+$/,
+  /^habit_(pact)_deadline_/,
+  /^task_(.+)_\d+_[^_]+$/,
+  /^ch-(?:3d|1d|expiry)-(.+)_\d+_[^_]+$/,
+];
+
+export const notificationItem = (id: string): string | null =>
+  ITEMS.reduce<string | null>((found, pattern) => found ?? pattern.exec(id)?.[1] ?? null, null);
+
 /** Null for one from an older version with no known id: it just opens the app. */
 export const notificationTarget = (id: string | undefined): NotificationTarget | null =>
   PREFIXES.find(([prefix]) => id?.startsWith(prefix))?.[1] ?? null;

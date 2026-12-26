@@ -14,6 +14,19 @@ export function readTime(typed: string | undefined): string {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
+/** At most two digits, as 0-9, of what was typed into an hour or minute box. */
+export const digitsOnly = (typed: string): string => toLatinDigits(typed).replace(/[^0-9]/g, '').slice(0, 2);
+
+/** The two boxes of a time: ["09", "30"], or two empty ones. */
+export function splitTime(time: string | undefined): [hours: string, minutes: string] {
+  const clock = readTime(time);
+  return clock ? [clock.slice(0, 2), clock.slice(3)] : ['', ''];
+}
+
+/** Back to "HH:MM". No minutes means on the hour; no hours means no time. */
+export const joinTime = (hours: string, minutes: string): string =>
+  (hours ? readTime(`${hours.padStart(2, '0')}${minutes.padStart(2, '0')}`) : '');
+
 /** A time on a day, in ms on the user's own clock. Null when either is missing or broken. */
 export function momentOf(day: string | undefined, time: string | undefined): number | null {
   const clock = readTime(time);
