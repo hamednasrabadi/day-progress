@@ -330,23 +330,4 @@ check('and back', [store().tasks[0].completed, store().tasksCompletedCount, stor
 reset(repeating);
 check('a repeating task from the store', [store().completeTask('r'), store().tasks[0].deadlineDate, store().tasksCompletedCount], [{ keptPromise: false, repeats: true }, day(1), 0]);
 
-// ─── The tick that clears the day ───
-const doneAt = (id, date = TODAY, extra = {}) => task(id, { completed: true, completedAt: local(date), ...extra });
-const clears = (tasks, id = 'last', putAway) => { reset(...tasks); const before = store().tasks; store().completeTask(id); return rules.clearsTheDay(id, before, store().tasks, TODAY, putAway); };
-const dayDone = [doneAt('a'), doneAt('b'), doneAt('c')];
-const lastOne = task('last', { inToday: true });
-check('the last of four', clears([...dayDone, lastOne]), true);
-check('the last of three is not enough', clears([...dayDone.slice(1), lastOne]), false);
-check('yesterday\'s don\'t count', clears([doneAt('a', day(-1)), ...dayDone.slice(1), lastOne]), false);
-check('nor do the ones in the trash, but swept ones do', [clears([{ ...dayDone[0], status: 'trash' }, ...dayDone.slice(1), lastOne]), clears([{ ...dayDone[0], status: 'archived' }, ...dayDone.slice(1), lastOne])], [false, true]);
-check('another one is still open today', clears([...dayDone, lastOne, task('late', { deadlineDate: day(-1) })]), false);
-check('open ones outside Today don\'t hold it back', clears([...dayDone, lastOne, task('someday')]), true);
-check('without Today, everything has to be done', [clears([...dayDone, task('last'), task('someday')]), clears([...dayDone, task('last'), task('next week', { startDate: day(7), deadlineDate: day(7) })])], [false, true]);
-check('a folder that was put away is out of it', clears([...dayDone, lastOne, task('old', { inToday: true, projectId: 'p' })], 'last', (t) => t.projectId === 'p'), true);
-const daily = (id) => task(id, { recurType: 'daily', startDate: TODAY, deadlineDate: TODAY });
-reset(daily('a'), daily('b'), daily('c'), daily('last'));
-const ticks = ['a', 'b', 'c', 'last'].map((id) => { const before = store().tasks; store().completeTask(id); return rules.clearsTheDay(id, before, store().tasks, TODAY); });
-check('four repeating ones, only at the last', ticks, [false, false, false, true]);
-check('un-ticking clears nothing', rules.clearsTheDay('a', [doneAt('a')], [task('a')], TODAY), false);
-
 process.exit(failures.length ? 1 : 0);

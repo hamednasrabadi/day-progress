@@ -1,14 +1,16 @@
 /**
- * The bottom sheet: it springs up, the list behind it dims, and it follows the finger down.
+ * The bottom sheet: it springs up, the list behind it dims, and it follows the finger down:
+ * by its grip and header, by whatever stands in a `SheetPull`, and by a `SheetScroll` that is at its top.
+ * A form is pulled only by its header, so a scroll can't throw away what was written.
  * Its content stays as it was while it leaves. Whoever shows it only when needed
  * (`{open && <Sheet visible … />}`) closes it with `ref.current.close()`, or it would be gone
  * before it could move; `onClose` comes when it is out of sight.
  */
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { createContext, use, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type AnimatedStyle } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming, type AnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LEAVE, SHEET } from '../../lib/springs';
 
@@ -18,6 +20,18 @@ export type SheetHandle = { close: () => void };
 const PEEK = 10;
 /** More of the sheet below the screen, seen only while it overshoots. */
 const TAIL = 60;
+
+/** What a list inside the sheet needs to pull it down. */
+type Pulled = { pulled: SharedValue<number>; height: SharedValue<number>; leave: (tell: boolean, speed?: number) => void; fixed?: boolean };
+const Pull = createContext<Pulled | null>(null);
+
+/** Down with the finger; let go far enough or fast enough, it leaves. */
+const dragOf = ({ pulled, height, leave, fixed }: Pulled) => Gesture.Pan().enabled(!fixed).activeOffsetY([-10, 10]).failOffsetX([-24, 24])
+  .onUpdate((e) => { pulled.value = Math.max(0, e.translationY); })
+  .onEnd((e) => {
+    if (pulled.value > height.value * 0.33 || (pulled.value > 12 && e.velocityY > 800)) runOnJS(leave)(true, Math.max(900, e.velocityY));
+    else pulled.value = withSpring(0, SHEET);
+  });
 
 /** How far a tall sheet's top is from the top of the window. */
 export const useTallSheetTop = () => useSafeAreaInsets().top + PEEK;
@@ -101,27 +115,20 @@ export function Sheet({ ref, visible, onClose, onBack, theme, ground, dim = 0.7,
     shown.value = withSpring(1, SHEET);
   };
 
-  const drag = useMemo(() => Gesture.Pan().enabled(!fixed).activeOffsetY([-10, 10])
-    .onUpdate((e) => { pulled.value = Math.max(0, e.translationY); })
-    .onEnd((e) => {
-      if (pulled.value > height.value * 0.33 || (pulled.value > 12 && e.velocityY > 800)) runOnJS(leave)(true, Math.max(900, e.velocityY));
-      else pulled.value = withSpring(0, SHEET);
-    }), [fixed, height, leave, pulled]);
+  const pull = useMemo(() => ({ pulled, height, leave, fixed }), [pulled, height, leave, fixed]);
 
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: pulled.value + (1 - shown.value) * (height.value - pulled.value) }] }));
   const shade = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value) * (1 - (0.7 * pulled.value) / height.value) }));
 
   const color = ground ?? theme.surface;
   const now = (
-    <>
-      <GestureDetector gesture={drag}>
-        <View collapsable={false}>
-          <View style={{ paddingTop: tall ? 10 : 16, paddingBottom: tall ? 2 : gripGap }}><View style={[styles.grip, { backgroundColor: theme.border }]} /></View>
-          {header}
-        </View>
-      </GestureDetector>
+    <Pull value={pull}>
+      <SheetPull>
+        <View style={{ paddingTop: tall ? 10 : 16, paddingBottom: tall ? 2 : gripGap }}><View style={[styles.grip, { backgroundColor: theme.border }]} /></View>
+        {header}
+      </SheetPull>
       {children}
-    </>
+    </Pull>
   );
   const last = useRef<React.ReactNode>(null);
   useEffect(() => { if (visible && !leaving) last.current = now; });
@@ -146,6 +153,41 @@ export function Sheet({ ref, visible, onClose, onBack, theme, ground, dim = 0.7,
         {avoidKeyboard ? <KeyboardAvoidingView behavior="padding" style={styles.room}>{body}</KeyboardAvoidingView> : <View style={styles.room}>{body}</View>}
       </GestureHandlerRootView>
     </Modal>
+  );
+}
+
+/** A part of the sheet that nothing scrolls or is written in: it pulls the sheet down too. */
+export function SheetPull({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const sheet = use(Pull)!;
+  const drag = useMemo(() => dragOf(sheet), [sheet]);
+  return <GestureDetector gesture={drag}><View collapsable={false} style={style}>{children}</View></GestureDetector>;
+}
+
+/** The sheet's list. It scrolls as usual; pulled down from its top, the sheet comes along. */
+export function SheetScroll({ children, ...props }: React.ComponentProps<typeof Animated.ScrollView>) {
+  const { pulled, height, leave, fixed } = use(Pull)!;
+  const list = useAnimatedRef<Animated.ScrollView>();
+  const y = useSharedValue(0);
+  // Where the finger was when the list reached its top, -1 before that.
+  const from = useSharedValue(-1);
+  const atTop = useSharedValue(false);
+  const onScroll = useAnimatedScrollHandler((e) => { y.value = e.contentOffset.y; });
+  const gesture = useMemo(() => Gesture.Simultaneous(Gesture.Native(), Gesture.Pan().enabled(!fixed).activeOffsetY(10).failOffsetX([-16, 16])
+    .onStart((e) => { atTop.value = y.value <= 1; from.value = atTop.value ? e.translationY : -1; })
+    .onUpdate((e) => {
+      if (from.value < 0) { if (y.value > 1) return; from.value = e.translationY; }
+      pulled.value = Math.max(0, e.translationY - from.value);
+      if (pulled.value > 0) scrollTo(list, 0, 0, false);
+    })
+    .onEnd((e) => {
+      // A quick scroll that only ends at the top is not a throw.
+      if (pulled.value > height.value * 0.33 || (atTop.value && pulled.value > 12 && e.velocityY > 800)) runOnJS(leave)(true, Math.max(900, e.velocityY));
+      else pulled.value = withSpring(0, SHEET);
+    })), [fixed, atTop, from, height, leave, list, pulled, y]);
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.ScrollView {...props} ref={list} onScroll={onScroll} scrollEventThrottle={16} bounces={false} overScrollMode="never">{children}</Animated.ScrollView>
+    </GestureDetector>
   );
 }
 

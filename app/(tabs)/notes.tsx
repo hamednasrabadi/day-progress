@@ -14,7 +14,10 @@ import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { WhisperToast } from "../../components/WhisperToast";
 import { GlidePills } from "../../components/motion/GlidePills";
-import { SHEET } from "../../lib/springs";
+import { Sheet, SheetPull } from "../../components/motion/Sheet";
+import { UndoToast } from "../../components/UndoToast";
+import { LEAVE, SHEET } from "../../lib/springs";
+import { putNoteAway } from "../../lib/undo";
 import { whisper } from "../../lib/whisper";
 import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
 import { rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon } from "../../lib/rtl";
@@ -705,19 +708,19 @@ export default function NotesScreen() {
           <CapsuleCard
             note={note} theme={theme} calSystem={calendarType}
             onOpenCapsule={handleOpenCapsule}
-            onStatusChange={updateNoteStatus} onDeleteForever={deleteForever}
+            onStatusChange={putNoteAway} onDeleteForever={deleteForever}
           />
         );
       }
       return (
         <NoteCard
           note={note} hit={item.hit} pageCount={item.pageCount} theme={theme} calSystem={calendarType}
-          onOpen={handleOpenNote} onStatusChange={updateNoteStatus}
+          onOpen={handleOpenNote} onStatusChange={putNoteAway}
           onPin={toggleNotePin} onDeleteForever={deleteForever}
           searchQuery={searchQuery}
         />
       );
-    }, [theme, calendarType, updateNoteStatus, toggleNotePin, deleteForever, handleOpenCapsule, handleOpenNote, searchQuery]);
+    }, [theme, calendarType, toggleNotePin, deleteForever, handleOpenCapsule, handleOpenNote, searchQuery]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -898,79 +901,75 @@ export default function NotesScreen() {
               compact sheet with Edit and Delete. We don't offer archive
               here because diary entries are private memory, not workflow
               items that benefit from a separate "set aside" state. */}
-          <Modal visible={!!diaryActionTarget} transparent animationType="fade" onRequestClose={() => setDiaryActionTarget(null)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-              <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={() => setDiaryActionTarget(null)} />
-              <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: Math.max(insets.bottom, 16) + 12 }}>
-                <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>
-                  {tr('DIARY ENTRY')}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    const target = diaryActionTarget;
-                    setDiaryActionTarget(null);
-                    if (target) setTimeout(() => openMoodComposer(target), 50);
-                  }}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
-                >
-                  <Feather name="edit-3" size={18} color={theme.textMain} />
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Edit')}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => {
-                    const target = diaryActionTarget;
-                    setDiaryActionTarget(null);
-                    if (target) setTimeout(() => setRedating(target), 50);
-                  }}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
-                >
-                  <Feather name="calendar" size={18} color={theme.textMain} />
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Change the date')}</Text>
-                </TouchableOpacity>
-                {/* The full editor: a title, formatting and everything attached. */}
-                <TouchableOpacity
-                  onPress={() => {
-                    const target = diaryActionTarget;
-                    setDiaryActionTarget(null);
-                    if (target) setTimeout(() => openEditor(target), 50);
-                  }}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
-                >
-                  <Feather name="maximize-2" size={18} color={theme.textMain} />
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Full editor')}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => {
-                    const target = diaryActionTarget;
-                    setDiaryActionTarget(null);
-                    if (target) {
-                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                      setConfirmModal({
-                        title: tr('Delete this entry?'),
-                        message: tr('The text, photos, voice memos and videos in this diary entry will be permanently removed.'),
-                        label: tr('Delete'),
-                        onConfirm: () => {
-                          deleteNotesForever([target.id]);
-                          setConfirmModal(null);
-                        },
-                      });
-                    }
-                  }}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 18 }}
-                >
-                  <Feather name="trash-2" size={18} color={theme.danger} />
-                  <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 15 }}>{tr('Delete')}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setDiaryActionTarget(null)}
-                  style={{ paddingVertical: 14, alignItems: 'center', borderRadius: 14, backgroundColor: theme.textMain }}
-                >
-                  <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 14 }}>{tr('Cancel')}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Modal>
+          <Sheet visible={!!diaryActionTarget} onClose={() => setDiaryActionTarget(null)} theme={theme} dim={0.65} gripGap={18} style={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 16) + 12 }}>
+            <SheetPull>
+              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>
+                {tr('DIARY ENTRY')}
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  const target = diaryActionTarget;
+                  setDiaryActionTarget(null);
+                  if (target) setTimeout(() => openMoodComposer(target), LEAVE + 40);
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
+              >
+                <Feather name="edit-3" size={18} color={theme.textMain} />
+                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Edit')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  const target = diaryActionTarget;
+                  setDiaryActionTarget(null);
+                  if (target) setTimeout(() => setRedating(target), LEAVE + 40);
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
+              >
+                <Feather name="calendar" size={18} color={theme.textMain} />
+                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Change the date')}</Text>
+              </TouchableOpacity>
+              {/* The full editor: a title, formatting and everything attached. */}
+              <TouchableOpacity
+                onPress={() => {
+                  const target = diaryActionTarget;
+                  setDiaryActionTarget(null);
+                  if (target) setTimeout(() => openEditor(target), LEAVE + 40);
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
+              >
+                <Feather name="maximize-2" size={18} color={theme.textMain} />
+                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Full editor')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  const target = diaryActionTarget;
+                  setDiaryActionTarget(null);
+                  if (target) {
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                    setConfirmModal({
+                      title: tr('Delete this entry?'),
+                      message: tr('The text, photos, voice memos and videos in this diary entry will be permanently removed.'),
+                      label: tr('Delete'),
+                      onConfirm: () => {
+                        deleteNotesForever([target.id]);
+                        setConfirmModal(null);
+                      },
+                    });
+                  }
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 18 }}
+              >
+                <Feather name="trash-2" size={18} color={theme.danger} />
+                <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 15 }}>{tr('Delete')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setDiaryActionTarget(null)}
+                style={{ paddingVertical: 14, alignItems: 'center', borderRadius: 14, backgroundColor: theme.textMain }}
+              >
+                <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 14 }}>{tr('Cancel')}</Text>
+              </TouchableOpacity>
+            </SheetPull>
+          </Sheet>
 
           {moodComposer && (
             <MoodDiaryComposer
@@ -981,7 +980,7 @@ export default function NotesScreen() {
           )}
 
           <DiaryDatePicker
-            key={redating?.id} visible={!!redating} value={redating ? entryDateOf(redating) : Date.now()} marks={diaryMarks}
+            visible={!!redating} value={redating ? entryDateOf(redating) : Date.now()} marks={diaryMarks}
             calSystem={calendarType} theme={theme} onClose={() => setRedating(null)}
             onPick={(day) => { if (redating) addOrUpdateNote({ ...redating, entryDate: day }); setRedating(null); }}
           />
@@ -990,101 +989,97 @@ export default function NotesScreen() {
               the biometric lock toggle. Anything else diary-specific (export,
               On-This-Day cadence, future stats) belongs here too so the
               diary doesn't pollute the app-wide settings surface. */}
-          <Modal visible={diarySettingsVisible} animationType="fade" transparent onRequestClose={() => setDiarySettingsVisible(false)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-              <TouchableOpacity style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} activeOpacity={1} onPress={() => setDiarySettingsVisible(false)} />
-              <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 32 }}>
-                <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, alignSelf: 'center', marginBottom: 18 }} />
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>{tr('Diary settings')}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 20 }}>
-                  {tr("Tied to this device. Defers all auth to your phone's lock system.")}
-                </Text>
-                <View style={{ backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
-                    <Feather name={diaryLocked ? 'lock' : 'unlock'} size={16} color={theme.textMain} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Lock diary')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
-                      {tr('Biometric or device PIN required to enter diary mode.')}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={diaryLocked}
-                    onValueChange={async (next) => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      // Turning lock ON: confirm hardware/enrollment so users
-                      // don't enable a setting they can't satisfy. If their
-                      // device has no biometrics enrolled, leave the toggle
-                      // off and surface a one-line explanation.
-                      if (next) {
-                        try {
-                          const hasHardware = await LocalAuthentication.hasHardwareAsync();
-                          const enrolled = await LocalAuthentication.isEnrolledAsync();
-                          if (!hasHardware || !enrolled) {
-                            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                            setConfirmModal({
-                              title: tr('No biometric set up'),
-                              message: tr('Set up Face ID, Touch ID, or a device PIN in your phone settings first, then come back to enable this.'),
-                              label: tr('OK'),
-                              onConfirm: () => setConfirmModal(null),
-                            });
-                            return;
-                          }
-                        } catch { /* fall through and just enable */ }
-                      } else {
-                        // Turning lock OFF: clear the cached auth so a
-                        // re-enable doesn't silently inherit the existing
-                        // session's auth — make the user re-prove next time.
-                        diaryAuthedRef.current = false;
-                      }
-                      setDiaryLocked(next);
-                    }}
-                    trackColor={{ true: theme.textMain }}
-                    thumbColor="#FFF"
-                  />
+          <Sheet visible={diarySettingsVisible} onClose={() => setDiarySettingsVisible(false)} theme={theme} dim={0.65} gripGap={18} style={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
+            <SheetPull>
+              <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>{tr('Diary settings')}</Text>
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 20 }}>
+                {tr("Tied to this device. Defers all auth to your phone's lock system.")}
+              </Text>
+              <View style={{ backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
+                  <Feather name={diaryLocked ? 'lock' : 'unlock'} size={16} color={theme.textMain} />
                 </View>
-                {/* Export diary — single markdown bundle with YAML
-                    frontmatter per entry. Anti-lock-in trust feature. The
-                    OS share sheet appears so the user can save to Files,
-                    Drive, or send themselves. */}
-                <TouchableOpacity
-                  onPress={async () => {
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Lock diary')}</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
+                    {tr('Biometric or device PIN required to enter diary mode.')}
+                  </Text>
+                </View>
+                <Switch
+                  value={diaryLocked}
+                  onValueChange={async (next) => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    const all = useAppStore.getState().notes;
-                    const res = await exportNotesAsMarkdown(all, 'diary');
-                    if (res.ok && res.videosLeftOut > 0) {
-                      setConfirmModal({ title: tr('Export diary'), message: videosLeftOutText(res.videosLeftOut), label: tr('OK'), onConfirm: () => setConfirmModal(null) });
+                    // Turning lock ON: confirm hardware/enrollment so users
+                    // don't enable a setting they can't satisfy. If their
+                    // device has no biometrics enrolled, leave the toggle
+                    // off and surface a one-line explanation.
+                    if (next) {
+                      try {
+                        const hasHardware = await LocalAuthentication.hasHardwareAsync();
+                        const enrolled = await LocalAuthentication.isEnrolledAsync();
+                        if (!hasHardware || !enrolled) {
+                          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                          setConfirmModal({
+                            title: tr('No biometric set up'),
+                            message: tr('Set up Face ID, Touch ID, or a device PIN in your phone settings first, then come back to enable this.'),
+                            label: tr('OK'),
+                            onConfirm: () => setConfirmModal(null),
+                          });
+                          return;
+                        }
+                      } catch { /* fall through and just enable */ }
+                    } else {
+                      // Turning lock OFF: clear the cached auth so a
+                      // re-enable doesn't silently inherit the existing
+                      // session's auth — make the user re-prove next time.
+                      diaryAuthedRef.current = false;
                     }
-                    if (!res.ok) {
-                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-                      setConfirmModal({
-                        title: tr('Export failed'),
-                        message: res.reason,
-                        label: tr('OK'),
-                        onConfirm: () => setConfirmModal(null),
-                      });
-                    }
+                    setDiaryLocked(next);
                   }}
-                  style={{ backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}
-                >
-                  <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
-                    <Feather name="download" size={16} color={theme.textMain} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Export diary')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
-                      {tr('ZIP with all entries, photos, voice memos and videos.')}
-                    </Text>
-                  </View>
-                  <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setDiarySettingsVisible(false)} style={{ alignItems: 'center', paddingVertical: 14, marginTop: 12 }}>
-                  <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Done')}</Text>
-                </TouchableOpacity>
+                  trackColor={{ true: theme.textMain }}
+                  thumbColor="#FFF"
+                />
               </View>
-            </View>
-          </Modal>
+              {/* Export diary — single markdown bundle with YAML
+                  frontmatter per entry. Anti-lock-in trust feature. The
+                  OS share sheet appears so the user can save to Files,
+                  Drive, or send themselves. */}
+              <TouchableOpacity
+                onPress={async () => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  const all = useAppStore.getState().notes;
+                  const res = await exportNotesAsMarkdown(all, 'diary');
+                  if (res.ok && res.videosLeftOut > 0) {
+                    setConfirmModal({ title: tr('Export diary'), message: videosLeftOutText(res.videosLeftOut), label: tr('OK'), onConfirm: () => setConfirmModal(null) });
+                  }
+                  if (!res.ok) {
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+                    setConfirmModal({
+                      title: tr('Export failed'),
+                      message: res.reason,
+                      label: tr('OK'),
+                      onConfirm: () => setConfirmModal(null),
+                    });
+                  }
+                }}
+                style={{ backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}
+              >
+                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
+                  <Feather name="download" size={16} color={theme.textMain} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Export diary')}</Text>
+                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
+                    {tr('ZIP with all entries, photos, voice memos and videos.')}
+                  </Text>
+                </View>
+                <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setDiarySettingsVisible(false)} style={{ alignItems: 'center', paddingVertical: 14, marginTop: 12 }}>
+                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Done')}</Text>
+              </TouchableOpacity>
+            </SheetPull>
+          </Sheet>
 
           {/* READER VIEW (When unsealed) */}
           <Modal visible={!!readingCapsule} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setReadingCapsule(null)}>
@@ -1147,6 +1142,7 @@ export default function NotesScreen() {
 
           {/* NARRATOR TOAST */}
           <WhisperToast theme={theme} bottom={16} />
+          <UndoToast tab="notes" theme={theme} bottom={16} />
 
           {/* Last, so it opens above whichever page asked for the photo. */}
           <PhotoViewer photos={viewingImages} onClose={() => setViewingImages(null)} />

@@ -18,7 +18,6 @@ import type { CalendarSystem, Project, Task, UrgencyLevel } from '../../store/us
 import { openPicker } from '../deepwork/session';
 import { DrawnTick } from '../DrawnTick';
 import { CompletionSpark } from '../habits/CompletionSpark';
-import type { Touch } from './CleanSlate';
 import { SubtaskList } from './SubtaskList';
 import { formatDisplayDate, hexToRgba, isPressing, rtlTextStyle, type Theme } from './shared';
 
@@ -35,8 +34,7 @@ export type TaskCardProps = {
   theme: Theme;
   calSystem: CalendarSystem;
   activeProjects: Project[];
-  /** `at`: where on the screen it was tapped. */
-  onCheck: (id: string, at?: Touch) => void;
+  onCheck: (id: string) => void;
   onSubCheck: (id: string, subId: string) => void;
   onAddStep: (id: string, text: string) => void;
   onToday: (id: string) => void;
@@ -202,7 +200,7 @@ export const TaskCard = React.memo(function TaskCard({
             accessibilityActions={[{ name: 'today', label: inToday ? tr('Not today') : tr('Add to today') }, { name: 'archive', label: tr('Archive') }, { name: 'trash', label: tr('Trash') }]}
             onAccessibilityAction={({ nativeEvent }) => (nativeEvent.actionName === 'today' ? onToday(task.id) : nativeEvent.actionName === 'archive' ? onArchive(task) : onTrash(task))}
             style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: isFaint ? 12 : 18, paddingStart: isFaint ? 20 : 18, paddingEnd: 18 }}>
-            <TouchableOpacity onPress={({ nativeEvent: e }) => onCheck(task.id, { x: e.pageX, y: e.pageY })} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ width: 26, alignItems: 'center', marginRight: 16 }}>
+            <TouchableOpacity onPress={() => onCheck(task.id)} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ width: 26, alignItems: 'center', marginRight: 16 }}>
               {isFaint ? <Feather name="circle" size={20} color={theme.textSub} /> : (task.subTasks || []).length > 0 ? (
                 <StepLevel key={task.id} level={isDone ? 100 : task.progress} color={isDead ? deadColor : task.color} />
               ) : (

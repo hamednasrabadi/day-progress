@@ -1,20 +1,34 @@
 /**
- * "3 tasks archived · Undo", floating above the quick-add bar for a few seconds. The line
- * under the words runs out with the time that is left. A flick down sends it away early.
+ * "Moved to the archive · Undo", floating at the bottom of a tab for a few seconds (the offers
+ * are made in lib/undo.ts). The line under the words runs out with the time that is left. A
+ * flick down sends it away early, and so does leaving the tab.
  */
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { TouchableOpacity, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useFocusEffect } from 'expo-router';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeOutDown, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { IS_RTL, tr } from '../../lib/i18n';
-import { SHEET } from '../../lib/springs';
-import { hexToRgba } from '../../lib/timelineTheme';
-import { Text } from '../../lib/typography';
-import type { Theme } from './shared';
+import { IS_RTL, tr } from '../lib/i18n';
+import { SHEET } from '../lib/springs';
+import { playSfx } from '../lib/sounds';
+import { hexToRgba, type Theme } from '../lib/timelineTheme';
+import { Text } from '../lib/typography';
+import { dropUndo, useUndo, type UndoOffer, type UndoTab } from '../lib/undo';
 
 const STAYS = 6000;
 
-export function UndoBar({ message, theme, onUndo, onGone }: { message: string; theme: Theme; onUndo: () => void; onGone: () => void }) {
+type Look = Pick<Theme, 'bg' | 'textMain'>;
+
+export function UndoToast({ tab, theme, bottom }: { tab: UndoTab; theme: Look; /** Room for what stands at the bottom of this tab. */ bottom: number }) {
+  const offer = useUndo(s => (s.offer?.tab === tab ? s.offer : null));
+  useFocusEffect(useCallback(() => () => dropUndo(), []));
+  return offer ? <Toast key={offer.id} offer={offer} theme={theme} bottom={bottom} /> : null;
+}
+
+function Toast({ offer, theme, bottom }: { offer: UndoOffer; theme: Look; bottom: number }) {
+  const onGone = useCallback(() => dropUndo(offer.id), [offer.id]);
+  const onUndo = () => { onGone(); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('undo'); offer.undo(); };
   const up = useSharedValue(0);
   const pulled = useSharedValue(0);
   const left = useSharedValue(1);
@@ -33,11 +47,11 @@ export function UndoBar({ message, theme, onUndo, onGone }: { message: string; t
   const place = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value * 1.4), transform: [{ translateY: (1 - up.value) * 72 + pulled.value }, { scale: 0.96 + up.value * 0.04 }] }));
   const line = useAnimatedStyle(() => ({ transform: [{ scaleX: left.value }] }));
   return (
-    <Animated.View exiting={FadeOutDown.duration(180)} style={{ position: 'absolute', bottom: 12, left: 20, right: 20 }}>
+    <Animated.View exiting={FadeOutDown.duration(180)} style={{ position: 'absolute', zIndex: 998, bottom, left: 20, right: 20 }}>
       <GestureDetector gesture={flick}>
         <Animated.View accessibilityLiveRegion="polite" style={[{ height: 52, borderRadius: 16, backgroundColor: theme.textMain, shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 8 }, place]}>
           <View style={{ flex: 1, borderRadius: 16, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingBottom: 4 }}>
-            <Text numberOfLines={1} style={{ flex: 1, color: theme.bg, fontSize: 13, fontWeight: '700' }}>{message}</Text>
+            <Text numberOfLines={1} style={{ flex: 1, color: theme.bg, fontSize: 13, fontWeight: '700' }}>{offer.message}</Text>
             <TouchableOpacity onPress={onUndo} accessibilityRole="button" style={{ alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 18 }}>
               <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900' }}>{tr('Undo')}</Text>
             </TouchableOpacity>

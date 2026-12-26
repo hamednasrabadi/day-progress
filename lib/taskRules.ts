@@ -187,28 +187,6 @@ export function finishTask(t: Task, now: number): FinishedTask {
 /** Un-ticking. A promise it kept is open again: done or not, it is answered the next time. */
 export const reopenTask = (t: Task): Task => ({ ...t, completed: false, completedAt: undefined, promiseKeptAt: undefined, progress: progressOf(t.subTasks) });
 
-/** The day held at least this many tasks: a shorter one is not a slate to clear. */
-const FULL_DAY = 4;
-
-/**
- * Whether ticking `id` finished the day: nothing is left in Today, or for someone who
- * doesn't use Today, nothing is left open at all. `before` and `after` are all tasks around
- * the tick; `putAway` says which of them are in an archived project. A repeating task goes
- * to its next date when ticked, so one that was touched today and now starts later counts
- * as done.
- */
-export function clearsTheDay(id: string, before: Task[], after: Task[], today: string, putAway: (t: Task) => boolean = () => false): boolean {
-  const ticked = before.find(t => t.id === id);
-  if (!ticked || ticked.completed) return false;
-  const open = after.filter(t => isLive(t) && !t.completed && !putAway(t));
-  if (open.some(t => isInToday(t, today))) return false;
-  if (!isInToday(ticked, today) && open.some(t => !isScheduled(t, today))) return false;
-  const onToday = (at?: number) => !!at && getFormatDateStr(new Date(at)) === today;
-  const done = after.filter(t => t.status !== 'trash' && (t.completed ? onToday(t.completedAt)
-    : !!t.recurType && t.recurType !== 'none' && isScheduled(t, today) && onToday(t.lastTouchedAt)));
-  return done.length >= FULL_DAY;
-}
-
 /** When a task's reminder rings for one of its due days: the day itself unless told otherwise. */
 const ringsFor = (t: Task, dueDay: string) => momentOf(addDays(dueDay, -(t.reminderOffsetDays || 0)), t.reminderTime);
 

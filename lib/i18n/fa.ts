@@ -612,6 +612,8 @@ export const fa: Record<string, string> = {
   'THIS MONTH': 'این ماه',
   'PROJECTS · {count}': 'پروژه‌ها ({count})',
   'Sweep': 'جمع کن',
+  'Moved to the archive': 'به بایگانی رفت',
+  'Moved to the trash': 'به سطل زباله رفت',
   '{count} task moved to the archive': '{count} کار به بایگانی رفت',
   '{count} tasks moved to the archive': '{count} کار به بایگانی رفت',
   'Add separator': 'افزودن جداکننده',

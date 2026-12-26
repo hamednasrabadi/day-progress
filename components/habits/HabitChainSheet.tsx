@@ -1,6 +1,6 @@
 /** Linking habits that go one after another: tap them in order. Mount it only while it is open. */
 import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { rtlTextStyle } from '../../lib/rtl';
 import type { Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Habit } from '../../store/useAppStore';
-import type { SheetHandle } from '../motion/Sheet';
+import { SheetPull, SheetScroll, type SheetHandle } from '../motion/Sheet';
 import { SheetModal } from '../tasks/shared';
 
 /** `habit` starts a new chain, or opens the one it is in. */
@@ -41,11 +41,13 @@ export function HabitChainSheet({ habit, theme, onClose }: { habit?: Habit; them
 
   return (
     <SheetModal ref={sheet} visible onClose={onClose} theme={theme} maxHeight="85%" bottom={insets.bottom}>
-      <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
-        <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Chain')}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19, marginTop: 4 }}>{tr('Tap habits in the order you do them. When one is done, the next one lights up.')}</Text>
-      </View>
-      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+      <SheetPull>
+        <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
+          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Chain')}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19, marginTop: 4 }}>{tr('Tap habits in the order you do them. When one is done, the next one lights up.')}</Text>
+        </View>
+      </SheetPull>
+      <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
         {choices.map((h) => {
           const at = picked.indexOf(h.id);
           return (
@@ -59,7 +61,7 @@ export function HabitChainSheet({ habit, theme, onClose }: { habit?: Habit; them
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </SheetScroll>
       <TouchableOpacity onPress={save} disabled={!canSave} activeOpacity={0.85} accessibilityRole="button" style={{ marginHorizontal: 20, marginTop: 10, paddingVertical: 16, borderRadius: 14, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.textMain, opacity: canSave ? 1 : 0.35 }}>
         <Feather name="link" size={14} color={theme.bg} />
         <Text style={{ color: theme.bg, fontSize: 14, fontWeight: '900' }}>{picked.length > 1 ? tr('Link {count} habits', { count: picked.length }) : members.length ? tr('Unlink') : tr('Link habits')}</Text>

@@ -1,6 +1,6 @@
 /** Before a session: what it is for and how long. Mount it with a new `key` for every opening. */
 import React, { useState } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { minutesOf } from '../../lib/clockTime';
@@ -9,7 +9,7 @@ import { tr } from '../../lib/i18n';
 import { Text } from '../../lib/typography';
 import { useAppStore } from '../../store/useAppStore';
 import { GlidePills } from '../motion/GlidePills';
-import { Sheet } from '../motion/Sheet';
+import { Sheet, SheetPull, SheetScroll } from '../motion/Sheet';
 import type { Theme } from '../tasks/shared';
 import { TimeInput } from '../TimeInput';
 import { HistorySheet } from './HistorySheet';
@@ -40,22 +40,23 @@ export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; p
       visible={visible} onClose={() => closeDeepWork()} theme={theme} dim={0.65} avoidKeyboard style={[{ paddingHorizontal: 24, maxHeight: '88%' }, sheetBottomPadStyle]}
       over={historyOpen ? <HistorySheet theme={theme} onClose={() => setHistoryOpen(false)} /> : null}
     >
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-        <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -0.8 }}>{tr('Deep Work.')}</Text>
-        {sessionCount > 0 ? (
-          <TouchableOpacity
-            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setHistoryOpen(true); }}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}
-          >
-            <Feather name="clock" size={12} color={theme.textSub} />
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr('History · {count}', { count: sessionCount })}</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginBottom: 22 }}>{tr('Pick a target. Pick a length. Begin.')}</Text>
-
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={{ paddingBottom: 8 }}>
+      <SheetPull>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
+          <Text style={{ color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -0.8 }}>{tr('Deep Work.')}</Text>
+          {sessionCount > 0 ? (
+            <TouchableOpacity
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setHistoryOpen(true); }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}
+            >
+              <Feather name="clock" size={12} color={theme.textSub} />
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr('History · {count}', { count: sessionCount })}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginBottom: 22 }}>{tr('Pick a target. Pick a length. Begin.')}</Text>
+      </SheetPull>
+      <SheetScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={{ paddingBottom: 8 }}>
         <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('TOWARD WHAT')}</Text>
         <TargetField theme={theme} target={target} query={query} onQuery={setQuery} onPick={setTarget} />
 
@@ -107,7 +108,7 @@ export function DeepWorkPicker({ visible, preset, theme }: { visible: boolean; p
         >
           <Text style={{ color: theme.bg, fontSize: 15, fontWeight: '900', letterSpacing: 0.3 }}>{tr('Begin Deep Work')}</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </SheetScroll>
     </Sheet>
   );
 }

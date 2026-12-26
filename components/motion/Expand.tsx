@@ -12,7 +12,8 @@ import { LEAVE, PAGE } from '../../lib/springs';
 
 /** Where a card stands in the window. */
 export type Place = { x: number; y: number; width: number; height: number };
-export type ExpandHandle = { close: () => void };
+/** `close` goes back into the card; `leave` sinks away, for a card that won't be there any more. */
+export type ExpandHandle = { close: () => void; leave: () => void };
 
 /** Asks a card where it is, then goes on; null if it can't tell. */
 export function placeOf(card: React.RefObject<View | null>, then: (place: Place | null) => void) {
@@ -47,7 +48,13 @@ export function Expand({ ref, from, face, ground, radius = 16, onClosed, childre
     setSettled(false);
     open.value = withTiming(0, { duration: from ? LEAVE + 40 : LEAVE, easing: Easing.bezier(0.4, 0, 0.2, 1) }, (finished) => { if (finished) runOnJS(onClosed)(); });
   }, [from, onClosed, open]);
-  useImperativeHandle(ref, () => ({ close }), [close]);
+  const sunk = useSharedValue(0);
+  const leave = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    sunk.value = withTiming(1, { duration: LEAVE, easing: Easing.in(Easing.quad) }, (finished) => { if (finished) runOnJS(onClosed)(); });
+  }, [onClosed, sunk]);
+  useImperativeHandle(ref, () => ({ close, leave }), [close, leave]);
 
   const start = () => box.current?.measureInWindow((x, y, width, height) => {
     if (!width || !height) return;
@@ -64,11 +71,11 @@ export function Expand({ ref, from, face, ground, radius = 16, onClosed, childre
   const fromCard = !!from;
   const ready = !!room;
 
-  const veil = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0, 1], [0, 0.7]) }));
+  const veil = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0, 1], [0, 0.7]) * (1 - sunk.value) }));
   const outer = useAnimatedStyle(() => ({
     // Nothing shows until its place is known.
-    opacity: !ready ? 0 : fromCard ? 1 : open.value,
-    transform: [{ translateX: dx * (1 - open.value) }, { translateY: dy * (1 - open.value) }, { scale: interpolate(open.value, [0, 1], [shrink, 1]) }],
+    opacity: (!ready ? 0 : fromCard ? 1 : open.value) * (1 - sunk.value),
+    transform: [{ translateX: dx * (1 - open.value) }, { translateY: dy * (1 - open.value) + sunk.value * 44 }, { scale: interpolate(open.value, [0, 1], [shrink, 1]) }],
   }), [ready, dx, dy, shrink, fromCard]);
   // How much of the page is still covered.
   const hidden = H - band;

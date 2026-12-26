@@ -17,7 +17,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ChainSheet } from '../../components/tasks/ChainSheet';
-import { CleanSlateLight, cleanSlate, type Touch } from '../../components/tasks/CleanSlate';
 import { DeleteProjectModal } from '../../components/tasks/DeleteProjectModal';
 import { FeedRowView, FolderPanel, type FeedActions } from '../../components/tasks/FeedRowView';
 import { OrderSheet, type OrderRequest } from '../../components/tasks/OrderSheet';
@@ -32,11 +31,12 @@ import { TaskCard } from '../../components/tasks/TaskCard';
 import { TaskEditor } from '../../components/tasks/TaskEditor';
 import { TodayPicker } from '../../components/tasks/TodayPicker';
 import { ToolTiles } from '../../components/tasks/ToolTiles';
-import { UndoBar } from '../../components/tasks/UndoBar';
+import { UndoToast } from '../../components/UndoToast';
 import { WhisperToast } from '../../components/WhisperToast';
 import { GlideCell, Row, RowMotion } from '../../components/tasks/RowMotion';
 import { arriveRows, leaveRow, useHeldRows, useRowMotion } from '../../lib/rowMotion';
 import { useTappedItem } from '../../lib/tappedItem';
+import { TO_ARCHIVE, TO_TRASH, offerUndo } from '../../lib/undo';
 import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
 import { completionsOn } from '../../lib/pactRules';
@@ -48,7 +48,7 @@ import { askForNotifications } from '../../lib/reminders';
 import { playSfx } from '../../lib/sounds';
 import { addStep, archiveProject, archiveTask, autoSweep, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, undoSweep, wakeRestingTasks } from '../../lib/taskActions';
 import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
-import { clearsTheDay, promiseDeadlinePassed } from '../../lib/taskRules';
+import { promiseDeadlinePassed } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { FEATURE_IDS, isUnlocked, useIsUnlocked } from '../../lib/unlocks';
 import { useMinute } from '../../lib/useMinute';
@@ -65,22 +65,27 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
 
 type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string; sectionId?: string };
 
-const checkTask = (id: string, at?: Touch) => {
+const checkTask = (id: string) => {
   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   const store = useAppStore.getState();
   if (store.tasks.find(t => t.id === id)?.completed) { leaveRow(id, 'reopened', () => store.reopenTask(id)); playSfx('undo'); return; }
   const isVoid = store.tasks.find(t => t.id === id)?.text === ' ';
   const done = leaveRow(id, 'done', () => store.completeTask(id));
   if (!done) return;
-  const archived = new Set(store.projects.filter(p => p.status === 'archived').map(p => p.id));
-  if (clearsTheDay(id, store.tasks, useAppStore.getState().tasks, getFormatDateStr(), t => !!t.projectId && archived.has(t.projectId))) cleanSlate(at);
   playSfx(done.keptPromise ? 'success' : 'complete');
   if (isVoid) whisperOnce('the_void', tr('You created nothing. The system accepted it. Some days are like that.'), 400);
   else if (!done.repeats && useAppStore.getState().tasks.filter(t => t.completed && t.completedAt).length >= 50) whisperOnce('fifty_tasks', tr("50 down. You're not just planning anymore."), 450);
 };
 const checkSubTask = (id: string, subId: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('tap'); toggleSubTask(id, subId); };
-const trash = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); playSfx('undo'); leaveRow(t.id, 'removed', () => trashTask(t.id)); };
-const archive = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); leaveRow(t.id, 'removed', () => archiveTask(t.id)); };
+/** `putAway` are the tasks as they were: undone, they come back into their places. */
+const offerBack = (message: string, putAway: Task[]) => offerUndo('tasks', message, () => arriveRows(() => { undoSweep(putAway); return putAway.map(t => t.id); }));
+const removeCard = (id: string, change: (id: string) => void, message: string) => {
+  const before = useAppStore.getState().tasks.find(t => t.id === id);
+  leaveRow(id, 'removed', () => change(id));
+  if (before) offerBack(message, [before]);
+};
+const trash = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); playSfx('undo'); removeCard(t.id, trashTask, TO_TRASH); };
+const archive = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); removeCard(t.id, archiveTask, TO_ARCHIVE); };
 const addStepTo = (id: string, text: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); useAppStore.getState().markDotSeen(FEATURE_IDS.SUBTASKS); addStep(id, text); };
 const moveToday = (id: string) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); playSfx('tap'); arriveRows(() => { toggleToday(id); return [id]; }); };
 const reclaimed = () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); whisperOnce('reclaim_first', tr('Reclaimed. The drift ends.'), 350); };
@@ -183,7 +188,9 @@ export default function TodoScreen() {
   }, []);
   const putAwayProject = useCallback((id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const before = useAppStore.getState().projects.find(p => p.id === id);
     archiveProject(id);
+    if (before) offerUndo('tasks', TO_ARCHIVE, () => useAppStore.getState().addOrUpdateProject(before));
     setExpandedProjectId(null);
   }, []);
 
@@ -216,7 +223,6 @@ export default function TodoScreen() {
 
   // The cards slide off, then the tasks are archived and Undo shows for a while.
   const [sweeping, setSweeping] = useState(false);
-  const [swept, setSwept] = useState<Task[]>([]);
   const sweepingNow = useRef(false);
   const reducedMotion = useReducedMotion();
   useEffect(() => useRowMotion.setState({ still: reducedMotion }), [reducedMotion]);
@@ -225,13 +231,12 @@ export default function TodoScreen() {
     if (!count || sweepingNow.current) return;
     sweepingNow.current = true;
     playSfx('sweep');
-    const finish = () => { sweepingNow.current = false; setSwept(sweepDone()); setSweeping(false); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); };
+    const finish = () => { sweepingNow.current = false; const swept = sweepDone(); setSweeping(false); offerBack(tr(swept.length === 1 ? '{count} task moved to the archive' : '{count} tasks moved to the archive', { count: swept.length }), swept); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); };
     if (reducedMotion) { finish(); return; }
     setSweeping(true);
     for (const at of sweepSteps(count)) setTimeout(() => Haptics.selectionAsync(), at);
     setTimeout(finish, sweepTime(count));
   }, [reducedMotion]);
-  const forgetSwept = useCallback(() => setSwept([]), []);
   // The app can stay open past midnight; other days it runs at launch (app/_layout.tsx).
   useEffect(() => { autoSweep(); }, [today]);
 
@@ -324,10 +329,9 @@ export default function TodoScreen() {
               keyboardShouldPersistTaps="always"
               ListHeaderComponent={<ToolTiles theme={theme} adhdCount={adhdPool.length} onAdhd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setAdhdVisible(true); }} />}
             />
-            <CleanSlateLight theme={theme} />
           </View>
           <View>
-            {swept.length ? <UndoBar key={swept[0].id} message={tr(swept.length === 1 ? '{count} task moved to the archive' : '{count} tasks moved to the archive', { count: swept.length })} theme={theme} onUndo={() => { arriveRows(() => { undoSweep(swept); return swept.map(t => t.id); }); playSfx('undo'); forgetSwept(); }} onGone={forgetSwept} /> : null}
+            <UndoToast tab="tasks" theme={theme} bottom={12} />
           </View>
           <QuickAddBar theme={theme} onAdded={firstTaskAdded} />
           <WhisperToast theme={theme} bottom={96} />

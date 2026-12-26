@@ -23,12 +23,19 @@ import { FEATURE_IDS, useIsNew, useIsUnlocked } from '../../lib/unlocks';
 import { useAppStore, type CalendarSystem, type Priority, type Project, type RecurType, type SubTask, type Task } from '../../store/useAppStore';
 import { CalendarPicker } from '../CalendarPicker';
 import { ColorPicker } from '../ColorPicker';
+import { GlidePills } from '../motion/GlidePills';
 import { Sheet } from '../motion/Sheet';
 import { TimeInput } from '../TimeInput';
 import { FolderIcon } from './FolderMark';
 import { formatDisplayDate, persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
 
 const REPEAT_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'custom'] as RecurType[];
+const PRIORITIES = ['Low', 'Medium', 'High'] as Priority[];
+/** No folder. */
+const INBOX = 'inbox';
+/** Days before the deadline. */
+const REMINDER_DAYS = ['0', '1', '2', '7'] as const;
+const REMINDER_TEXT = { 0: tr('Same day'), 1: tr('1 day before'), 2: tr('2 days before'), 7: tr('1 week before') };
 
 /** A new task rises into the list once this window is out of the way. */
 const SLIDE_DOWN = LEAVE + 20;
@@ -155,13 +162,12 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
 
         {/* ── QUICK TIER — priority, color, project (tight, visual pickers, 9pt labels) ── */}
         <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('PRIORITY')}</Text>
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-          {(['Low', 'Medium', 'High'] as Priority[]).map(p => (
-            <TouchableOpacity key={p} onPress={() => setPriority(p)} style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: theme.bg, borderWidth: 1, borderColor: priority === p ? theme.textMain : theme.border, alignItems: 'center' }}>
-              <Text style={{ color: priority === p ? theme.textMain : theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr(p)}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <GlidePills
+          ids={PRIORITIES} value={priority} onPress={setPriority} style={{ gap: 8, marginBottom: 14 }}
+          chip={{ flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center', borderWidth: 1 }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.bg} edge={theme.textMain}
+        >
+          {(p, on) => <Text style={{ color: on ? theme.textMain : theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr(p)}</Text>}
+        </GlidePills>
 
         <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8 }}>{tr('COLOR')}</Text>
         <ColorPicker colors={PALETTE} value={color} onChange={setColor} ringColor={theme.textMain} borderColor={theme.border} style={{ marginBottom: 14 }} />
@@ -181,17 +187,23 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.accent, marginLeft: 6 }} />
               ) : null}
             </View>
-            <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              <TouchableOpacity onPress={() => { markDotSeen(FEATURE_IDS.PROJECTS); setProjectId(undefined); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: !projectId ? theme.textMain : theme.bg, borderWidth: 1, borderColor: !projectId ? theme.textMain : theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: !projectId ? theme.bg : theme.textSub }} />
-                <Text style={{ color: !projectId ? theme.bg : theme.textSub, fontSize: 12, fontWeight: '800' }}>{tr('Inbox')}</Text>
-              </TouchableOpacity>
-              {projects.map((p: Project) => (
-                <TouchableOpacity key={p.id} onPress={() => { markDotSeen(FEATURE_IDS.PROJECTS); setProjectId(p.id); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: projectId === p.id ? p.color : theme.bg, borderWidth: 1, borderColor: projectId === p.id ? p.color : theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <FolderIcon icon={p.icon} color={projectId === p.id ? '#FFF' : theme.textSub} size={13} />
-                  <Text style={{ color: projectId === p.id ? '#FFF' : theme.textSub, fontSize: 12, fontWeight: '800' }}>{p.name}</Text>
-                </TouchableOpacity>
-              ))}
+            <GHScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <GlidePills
+                ids={[INBOX, ...projects.map(p => p.id)]} value={projectId ?? INBOX} onPress={id => { markDotSeen(FEATURE_IDS.PROJECTS); setProjectId(id === INBOX ? undefined : id); }}
+                style={{ gap: 8 }} chip={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={id => projects.find(p => p.id === id)?.color ?? theme.textMain}
+              >
+                {(id, on) => {
+                  const project = projects.find(p => p.id === id);
+                  const ink = !on ? theme.textSub : project ? '#FFF' : theme.bg;
+                  return (
+                    <>
+                      {project ? <FolderIcon icon={project.icon} color={ink} size={13} /> : <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: ink }} />}
+                      <Text style={{ color: ink, fontSize: 12, fontWeight: '800' }}>{project ? project.name : tr('Inbox')}</Text>
+                    </>
+                  );
+                }}
+              </GlidePills>
             </GHScrollView>
           </Animated.View>
         ) : <View style={{ marginBottom: 14 }} />}
@@ -206,14 +218,16 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
         {calOpen ? (
           <View style={{ backgroundColor: theme.bg, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.border, marginBottom: 24, marginTop: -12 }}>
             {/* Start / Due tab switch */}
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-              <TouchableOpacity onPress={() => setDateTab('start')} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', backgroundColor: dateTab === 'start' ? theme.textMain : theme.surface, borderWidth: 1, borderColor: dateTab === 'start' ? theme.textMain : theme.border }}>
-                <Text style={{ color: dateTab === 'start' ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{startDate ? tr('START · {date}', { date: formatDisplayDate(startDate, calSystem) }) : tr('START')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setDateTab('due')} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', backgroundColor: dateTab === 'due' ? theme.textMain : theme.surface, borderWidth: 1, borderColor: dateTab === 'due' ? theme.textMain : theme.border }}>
-                <Text style={{ color: dateTab === 'due' ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{deadlineDate ? tr('DUE · {date}', { date: formatDisplayDate(deadlineDate, calSystem) }) : tr('DUE')}</Text>
-              </TouchableOpacity>
-            </View>
+            <GlidePills
+              ids={['start', 'due'] as const} value={dateTab} onPress={setDateTab} style={{ gap: 8, marginBottom: 12 }}
+              chip={{ flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', borderWidth: 1 }} off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
+            >
+              {(id, on) => (
+                <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>
+                  {id === 'start' ? (startDate ? tr('START · {date}', { date: formatDisplayDate(startDate, calSystem) }) : tr('START')) : deadlineDate ? tr('DUE · {date}', { date: formatDisplayDate(deadlineDate, calSystem) }) : tr('DUE')}
+                </Text>
+              )}
+            </GlidePills>
 
             {dateTab === 'start' ? (
               <>
@@ -250,13 +264,12 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
                   </View>
                   {hasReminder ? (
                     <>
-                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                        {([{ v: 0, l: tr('Same day') }, { v: 1, l: tr('1 day before') }, { v: 2, l: tr('2 days before') }, { v: 7, l: tr('1 week before') }]).map(o => (
-                          <TouchableOpacity key={o.v} onPress={() => setReminderOffsetDays(o.v)} style={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8, backgroundColor: reminderOffsetDays === o.v ? theme.textMain : theme.surface, borderWidth: 1, borderColor: reminderOffsetDays === o.v ? theme.textMain : theme.border }}>
-                            <Text style={{ color: reminderOffsetDays === o.v ? theme.bg : theme.textSub, fontWeight: '700', fontSize: 11 }}>{o.l}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
+                      <GlidePills
+                        ids={REMINDER_DAYS} value={`${reminderOffsetDays}` as (typeof REMINDER_DAYS)[number]} onPress={days => setReminderOffsetDays(Number(days))} style={{ gap: 6, flexWrap: 'wrap' }}
+                        chip={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8, borderWidth: 1 }} off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
+                      >
+                        {(days, on) => <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '700', fontSize: 11 }}>{REMINDER_TEXT[days]}</Text>}
+                      </GlidePills>
                       <View style={line}>
                         <Text style={lineLabel}>{tr('Alert time')}</Text>
                         <TimeInput value={reminderTime} onChange={setReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
@@ -327,12 +340,13 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.accent, marginLeft: 8 }} />
               ) : null}
             </View>
-            <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 24 }}>
-              {REPEAT_OPTIONS.map(rt => (
-                <TouchableOpacity key={rt} onPress={() => { markDotSeen(FEATURE_IDS.RECURRING); setRecurType(rt); if (rt !== 'weekly' && rt !== 'custom') setRecurDays([]); if (rt !== 'monthly') setRecurDayOfMonth(undefined); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: theme.bg, borderWidth: 1, borderColor: recurType === rt ? theme.textMain : theme.border }}>
-                  <Text style={{ color: recurType === rt ? theme.textMain : theme.textSub, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' }}>{tr(rt)}</Text>
-                </TouchableOpacity>
-              ))}
+            <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ marginBottom: 24 }}>
+              <GlidePills
+                ids={REPEAT_OPTIONS} value={recurType} onPress={rt => { markDotSeen(FEATURE_IDS.RECURRING); setRecurType(rt); if (rt !== 'weekly' && rt !== 'custom') setRecurDays([]); if (rt !== 'monthly') setRecurDayOfMonth(undefined); }}
+                style={{ gap: 6 }} chip={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1 }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.bg} edge={theme.textMain}
+              >
+                {(rt, on) => <Text style={{ color: on ? theme.textMain : theme.textSub, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' }}>{tr(rt)}</Text>}
+              </GlidePills>
             </GHScrollView>
 
             {recurType === 'weekly' || recurType === 'custom' ? (

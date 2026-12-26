@@ -18,7 +18,7 @@ import { tr } from '../lib/i18n';
 import { rtlTextStyle } from '../lib/rtl';
 import { hexToRgba, type Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
-import { Sheet, type SheetHandle } from './motion/Sheet';
+import { Sheet, SheetPull, type SheetHandle } from './motion/Sheet';
 
 export type ReorderItem = { id: string; label: string; icon?: keyof typeof Feather.glyphMap; color?: string; /** A line between groups. It is dragged like any row. */ separator?: boolean };
 /** A small button under the title, such as going back to the automatic order. */
@@ -120,6 +120,8 @@ export function ReorderSheet({ title, items, theme, actions = [], onReorder, onC
 }) {
   const insets = useSafeAreaInsets();
   const sheet = useRef<SheetHandle>(null);
+  // A button under the title does its work once the sheet is out of the way.
+  const next = useRef<(() => void) | null>(null);
   const windowHeight = useWindowDimensions().height;
   // The rows as they were on opening: from here on `order` decides where each one sits.
   const [rows] = useState(items);
@@ -170,17 +172,19 @@ export function ReorderSheet({ title, items, theme, actions = [], onReorder, onC
   });
 
   return (
-    <Sheet ref={sheet} visible onClose={onClose} theme={theme} ground={theme.bg} dim={0.65} style={{ maxHeight: '100%', paddingHorizontal: SIDE, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-        <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4 }}>{title}</Text>
-        <TouchableOpacity onPress={() => sheet.current?.close()} hitSlop={12} accessibilityRole="button">
-          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Done')}</Text>
-        </TouchableOpacity>
-      </View>
+    <Sheet ref={sheet} visible onClose={() => { onClose(); next.current?.(); }} theme={theme} ground={theme.bg} dim={0.65} style={{ maxHeight: '100%', paddingHorizontal: SIDE, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
+      <SheetPull>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4 }}>{title}</Text>
+          <TouchableOpacity onPress={() => sheet.current?.close()} hitSlop={12} accessibilityRole="button">
+            <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Done')}</Text>
+          </TouchableOpacity>
+        </View>
+      </SheetPull>
       {actions.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10, marginBottom: 14 }}>
           {actions.map(({ icon, label, onPress }) => (
-            <TouchableOpacity key={label} onPress={onPress} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <TouchableOpacity key={label} onPress={() => { next.current = onPress; sheet.current?.close(); }} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
               <Feather name={icon} size={13} color={theme.textSub} />
               <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{label}</Text>
             </TouchableOpacity>

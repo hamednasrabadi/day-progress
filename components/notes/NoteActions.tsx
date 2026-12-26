@@ -11,6 +11,7 @@ import { useAppStore, type Note } from '../../store/useAppStore';
 import { tr } from '../../lib/i18n';
 import { withoutMedia } from '../../lib/noteMedia';
 import { rootOf } from '../../lib/notePages';
+import { putNoteAway } from '../../lib/undo';
 import { PinIcon } from './PinIcon';
 import type { Theme } from './shared';
 
@@ -31,7 +32,7 @@ export function NoteActions({ note, theme, onHistory, onTrashed }: {
   /** The note is in the trash. For a page, `root` is the note it was in. */
   onTrashed: (root?: Note) => void;
 }) {
-  const { notes, toggleNoteLock, toggleNotePin, updateNoteStatus } = useAppStore.getState();
+  const { notes, toggleNoteLock, toggleNotePin } = useAppStore.getState();
   const root = rootOf(notes, note);
   const isPage = root.id !== note.id;
   const button = (icon: React.ReactNode, label: string, onPress: () => void) => (
@@ -54,7 +55,7 @@ export function NoteActions({ note, theme, onHistory, onTrashed }: {
             {button(<PinIcon size={20} color={note.isPinned ? theme.textMain : theme.textSub} filled={note.isPinned} />, note.isPinned ? tr('Unpin') : tr('Pin'), tap(Haptics.ImpactFeedbackStyle.Light, () => toggleNotePin(note.id)))}
           </>
         ) : null}
-        {button(feather('trash-2'), tr('Delete'), () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); updateNoteStatus(note.id, 'trash'); onTrashed(isPage ? root : undefined); })}
+        {button(feather('trash-2'), tr('Delete'), () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); putNoteAway(note.id, 'trash'); onTrashed(isPage ? root : undefined); })}
       </View>
     </SafeAreaView>
   );

@@ -4,7 +4,7 @@
  * the window. The rules are lib/pactRules. Mount it only while it is open.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, TouchableOpacity, View } from 'react-native';
+import { BackHandler, TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { hexToRgba, type Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Habit } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
-import type { SheetHandle } from '../motion/Sheet';
+import { SheetPull, SheetScroll, type SheetHandle } from '../motion/Sheet';
 import { SheetModal } from '../tasks/shared';
 import { timeLeftText, type PactStatus } from './PactCard';
 
@@ -75,17 +75,19 @@ export function PactSheet({ theme, today, onWhisper, onClose }: { theme: Theme; 
   const title = page === 'past' ? tr('Pact History') : page === 'end' ? tr('Dissolve The Pact') : page === 'pick' ? (pact ? tr('Add to The Pact') : tr('Start The Pact')) : tr('The Pact');
   return (
     <SheetModal ref={sheet} visible onClose={onClose} onBack={back ?? undefined} theme={theme} maxHeight="88%" bottom={insets.bottom}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 24, marginBottom: 6 }}>
-        {back && (
-          <TouchableOpacity onPress={back} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Back')}>
-            <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
+      <SheetPull>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 24, marginBottom: 6 }}>
+          {back && (
+            <TouchableOpacity onPress={back} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Back')}>
+              <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
+            </TouchableOpacity>
+          )}
+          <Text style={{ flex: 1, color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{title}</Text>
+          <TouchableOpacity onPress={() => sheet.current?.close()} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Close')}>
+            <Feather name="x" size={20} color={theme.textSub} />
           </TouchableOpacity>
-        )}
-        <Text style={{ flex: 1, color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{title}</Text>
-        <TouchableOpacity onPress={() => sheet.current?.close()} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Close')}>
-          <Feather name="x" size={20} color={theme.textSub} />
-        </TouchableOpacity>
-      </View>
+        </View>
+      </SheetPull>
       {page === 'past' ? <PastPage past={past} theme={theme} dateOf={dateOf} />
         : page === 'end' ? (
           <View style={{ paddingHorizontal: 24 }}>
@@ -151,7 +153,7 @@ function HomePage({ theme, habits, pact, today, dateOf, onAdd, onEase, onChoose 
     lighter: { icon: 'trending-down', label: tr('Scale Back'), body: pact.habits.length > 1 ? tr('Drop the last habit') : tr('Lower difficulty') },
   };
   return (
-    <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+    <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
       <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', lineHeight: 20, marginBottom: 16 }}>
         {[tr('Level {level}', { level: pact.level }), ...(over ? [] : [timeLeftText(status), tr('until {date}', { date: dateOf(pact.deadline) })])].join(DOT)}
       </Text>
@@ -207,7 +209,7 @@ function HomePage({ theme, habits, pact, today, dateOf, onAdd, onEase, onChoose 
           ))}
         </View>
       )}
-    </ScrollView>
+    </SheetScroll>
   );
 }
 
@@ -233,7 +235,7 @@ function PickPage({ theme, habits, pact, today, dateOf, onPick }: {
   return (
     <>
       <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', lineHeight: 20, paddingHorizontal: 24, marginBottom: 10 }}>{pact ? tr('Pick another habit to commit to.') : tr('Pick one habit. Prove you can sustain it.')}</Text>
-      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+      <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
         {choices.map((h) => {
           const on = picked === h.id;
           return (
@@ -245,7 +247,7 @@ function PickPage({ theme, habits, pact, today, dateOf, onPick }: {
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </SheetScroll>
       <View style={{ paddingHorizontal: 20, paddingTop: 10 }}>
         <Text style={{ minHeight: 40, color: theme.textMain, fontSize: 13, fontWeight: '700', lineHeight: 20, textAlign: 'center', marginBottom: 10 }}>
           {plan ? [
@@ -264,7 +266,7 @@ function PastPage({ past, theme, dateOf }: { past: PactSnapshot[]; theme: Theme;
   const kept = past.filter(p => p.outcome === 'completed').length;
   if (!past.length) return <EmptyState compact scene="steps" title={tr('No past levels yet.')} body={tr('When a Pact ends, how it went is written here.')} theme={theme} />;
   return (
-    <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
+    <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
       <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginBottom: 16 }}>
         {[tr('{kept} of {all} kept', { kept, all: past.length }), tr('highest level {level}', { level: Math.max(...past.map(p => p.level)) })].join(DOT)}
       </Text>
@@ -293,6 +295,6 @@ function PastPage({ past, theme, dateOf }: { past: PactSnapshot[]; theme: Theme;
           </View>
         );
       })}
-    </ScrollView>
+    </SheetScroll>
   );
 }

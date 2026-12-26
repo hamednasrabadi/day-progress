@@ -1,12 +1,13 @@
 /** Choosing a task for today. One tap takes it and closes: the point is the one thing today is for. */
 import React from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tr } from '../../lib/i18n';
 import { getUrgency } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import type { Project, Task } from '../../store/useAppStore';
+import { SheetPull, SheetScroll } from '../motion/Sheet';
 import { SheetModal, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
 
 export function TodayPicker({ visible, tasks, projects, now, theme, onPick, onClose }: {
@@ -15,18 +16,20 @@ export function TodayPicker({ visible, tasks, projects, now, theme, onPick, onCl
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={visible} onClose={onClose} theme={theme} bottom={insets.bottom}>
-      <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Add to today')}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>{tr('Tap a task to pull it forward.')}</Text>
+      <SheetPull>
+        <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Add to today')}</Text>
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>{tr('Tap a task to pull it forward.')}</Text>
+            </View>
+            <TouchableOpacity onPress={() => onClose()} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
+              <Feather name="x" size={22} color={theme.textSub} />
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={() => onClose()} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-            <Feather name="x" size={22} color={theme.textSub} />
-          </TouchableOpacity>
         </View>
-      </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+      </SheetPull>
+      <SheetScroll contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
         {tasks.map((t) => {
           const u = getUrgency(t, now);
           const project = projects.find(p => p.id === t.projectId);
@@ -55,7 +58,7 @@ export function TodayPicker({ visible, tasks, projects, now, theme, onPick, onCl
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </SheetScroll>
     </SheetModal>
   );
 }

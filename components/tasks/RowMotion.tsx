@@ -6,7 +6,6 @@
 import React, { useEffect, useState } from 'react';
 import { useWindowDimensions, type View, type ViewProps } from 'react-native';
 import Animated, { Easing, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { Ripples } from './CleanSlate';
 import { ARRIVE_AFTER, ARRIVE_MS, GLIDE_MS, LEAVE_MS, useRowMotion } from '../../lib/rowMotion';
 
 const FADE = 170;
@@ -37,7 +36,7 @@ export function RowMotion({ taskId, children }: { taskId: string; children: Reac
 
 /** Tells the cell around it which row it holds. */
 export function Row({ children }: { rowId: string; taskId?: string; children: React.ReactNode }) {
-  return <Ripples>{children}</Ripples>;
+  return <>{children}</>;
 }
 
 /**

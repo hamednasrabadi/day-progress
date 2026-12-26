@@ -44,7 +44,7 @@ import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle, dirIcon } from '../
 import { useAppStore, type Intent } from '../store/useAppStore';
 import { IntentComposer } from './IntentComposer';
 import { IntentRow } from './IntentRow';
-import { Sheet } from './motion/Sheet';
+import { Sheet, SheetPull } from './motion/Sheet';
 import { ReorderButton, ReorderSheet } from './ReorderSheet';
 import { addDays, dayToDate, diffInDays } from '../lib/days';
 import { canCarryIntent, canTickIntent, carriedCopy } from '../lib/intentRules';
@@ -321,10 +321,12 @@ export const IntentPanel = React.memo(function IntentPanel({
       {/* ── INTENT EDIT MODAL ── label-only edit launched from the detail sheet.
           Source link is preserved (only the label changes). */}
       <Sheet visible={!!intentEditId} onClose={() => setIntentEditId(null)} theme={theme} dim={0.65} avoidKeyboard gripGap={18} style={[{ paddingBottom: Math.max(insetsBottom, 12) + 16, paddingHorizontal: 24 }, sheetBottomPadStyle]}>
-        <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }}>{tr('Edit intent.')}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 18 }}>
-          {tr('Keep it short and directive.')}
-        </Text>
+        <SheetPull>
+          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }}>{tr('Edit intent.')}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 18 }}>
+            {tr('Keep it short and directive.')}
+          </Text>
+        </SheetPull>
         {/* Input + overlay counter — counter floats over the input's
             bottom-right so the keyboard can't hide it. maxHeight caps
             growth so the input scrolls internally instead of pushing the

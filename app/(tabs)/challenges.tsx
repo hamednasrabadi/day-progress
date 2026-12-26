@@ -42,7 +42,7 @@ import { ChallengePreset, CHALLENGE_PRESETS } from '../../lib/challengePresets';
 import { SHEET } from '../../lib/springs';
 import { Expand, PagePart, placeOf, type ExpandHandle, type Place } from '../../components/motion/Expand';
 import { GlidePills } from '../../components/motion/GlidePills';
-import { Sheet } from '../../components/motion/Sheet';
+import { Sheet, SheetPull, SheetScroll, useTallSheetTop } from '../../components/motion/Sheet';
 import { settleChallenge } from '../../lib/challengeState';
 import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
 import { DOT, IS_FA, IS_RTL, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
@@ -1599,9 +1599,11 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
   };
   return (
     <Sheet visible={visible} onClose={onClose} theme={theme} gripGap={20} style={{ paddingHorizontal: 24, maxHeight: '100%', paddingBottom: Math.max(insets.bottom, 20) + 16 }}>
-      <Text style={[styles.modalSectionTitle, { color: theme.textMain }]}>{tr('Link Habits')}</Text>
-      <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 20, lineHeight: 19 }}>{tr('Completing a linked habit can advance this challenge. Choose whether it does, and by how much.')}</Text>
-      <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+      <SheetPull>
+        <Text style={[styles.modalSectionTitle, { color: theme.textMain }]}>{tr('Link Habits')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 20, lineHeight: 19 }}>{tr('Completing a linked habit can advance this challenge. Choose whether it does, and by how much.')}</Text>
+      </SheetPull>
+      <SheetScroll showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
         {active.length === 0 ? (
           <EmptyState compact scene="links" title={tr('No active habits yet.')} body={tr('Add a habit first, then link it here.')} theme={theme} />
         ) : active.map(h => {
@@ -1650,7 +1652,7 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
           );
         })}
         <View style={{ height: 20 }} />
-      </ScrollView>
+      </SheetScroll>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10 }}>
         <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Text style={{ color: theme.textSub, fontWeight: '800' }}>{tr('Cancel')}</Text></TouchableOpacity>
         <TouchableOpacity onPress={() => { if (challenge) { onSave(challenge.id, links); onClose(); } }} style={[styles.saveBtn, { backgroundColor: theme.textMain }]}><Text style={[styles.saveBtnText, { color: theme.bg }]}>{tr('Save Links')}</Text></TouchableOpacity>
@@ -1678,11 +1680,13 @@ const ReviewModal = ({ visible, challenge: asked, theme, insets, calSystem, onRe
   const isDark = theme.isDark;
   return (
     <Sheet visible={visible} onClose={onClose} theme={theme} gripGap={20} style={{ paddingHorizontal: 24, maxHeight: '92%', paddingBottom: Math.max(insets.bottom, 20) }}>
-      <View style={{ marginBottom: 22 }}>
-        <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{isPermanent ? tr('This one didn’t make it.') : tr('The deadline passed. Your call.')}</Text>
-      </View>
-      <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+      <SheetPull>
+        <View style={{ marginBottom: 22 }}>
+          <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{isPermanent ? tr('This one didn’t make it.') : tr('The deadline passed. Your call.')}</Text>
+        </View>
+      </SheetPull>
+      <SheetScroll showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
         {/* What happened — its own quiet words, the stake you set, how far it got. */}
         <View style={{ backgroundColor: theme.bg, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 18, marginBottom: 20 }}>
           <Text style={{ color: theme.textSub, fontSize: 13.5, fontWeight: '500', fontStyle: 'italic', lineHeight: 20, marginBottom: 14 }}>{msg.text}</Text>
@@ -1710,7 +1714,7 @@ const ReviewModal = ({ visible, challenge: asked, theme, insets, calSystem, onRe
             <Text style={{ color: hexToRgba(L1_COLOR, 0.5), fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('Move to the graveyard — remembered, not gone.')}</Text>
           </TouchableOpacity>
         )}
-      </ScrollView>
+      </SheetScroll>
     </Sheet>
   );
 };
@@ -2059,9 +2063,10 @@ const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
 // log strip, description, milestones, and dated notes (add here, edit
 // recent ones, but remove only via the add/edit sheet).
 const ChallengeDetailView = ({
-  challenge, theme, calSystem, insets, from, onClose, onEdit, onTrash, onProgress,
+  page, challenge, theme, calSystem, insets, from, onClose, onEdit, onTrash, onProgress,
   onCustomLog, onToggleMilestone, onAddNote, onEditNote, onRemoveNote,
 }: {
+  page: React.RefObject<ExpandHandle | null>;
   challenge: Challenge | null;
   theme: any;
   calSystem: CalendarSystem;
@@ -2078,7 +2083,6 @@ const ChallengeDetailView = ({
   onEditNote: (noteId: string, newText: string) => void;
   onRemoveNote: (noteId: string) => void;
 }) => {
-  const page = useRef<ExpandHandle>(null);
   const close = () => page.current?.close();
   const [newNote, setNewNote] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -2727,6 +2731,12 @@ DetailLedger.displayName = 'DetailLedger';
 // hand. Empty sections hide; the header entry hides entirely when it's empty.
 const LEDGER_REWARD = '#F59E0B';
 const LEDGER_PUNISH = '#F43F5E';
+const stakeColor = (kind: StakeKind) => (kind === 'reward' ? LEDGER_REWARD : LEDGER_PUNISH);
+/** `color` at `share` over `ground`, solid: what is under a gliding pill must not show through it. */
+const over = (ground: string, color: string, share: number) => {
+  const part = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16);
+  return `rgb(${[1, 3, 5].map(at => Math.round(part(ground, at) * (1 - share) + part(color, at) * share)).join(',')})`;
+};
 
 const LEDGER_VOID = '#10B981';  // a punishment forgiven (came back and won)
 const LedgerRow = ({ item, theme, note, voided, onToggle, onRemove }: { item: Stake; theme: any; note?: string; voided?: boolean; onToggle: () => void; onRemove: () => void }) => {
@@ -2832,19 +2842,18 @@ const LedgerModal = ({ visible, theme, insets, onClose }: { visible: boolean; th
             )}
           </ScrollView>
           <Reanimated.View style={[{ paddingHorizontal: 24, paddingTop: 14, borderTopWidth: 1, borderColor: theme.border, gap: 10 }, footerPadStyle]}>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {(['reward', 'punishment'] as StakeKind[]).map(k => {
-                const active = kind === k;
-                const c = k === 'reward' ? LEDGER_REWARD : LEDGER_PUNISH;
-                return (
-                  <TouchableOpacity key={k} onPress={() => setKind(k)} activeOpacity={0.8}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: active ? c : theme.border, backgroundColor: active ? hexToRgba(c, 0.14) : 'transparent' }}>
-                    <Feather name={k === 'reward' ? 'gift' : 'alert-triangle'} size={13} color={active ? c : theme.textSub} />
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: active ? c : theme.textSub }}>{k === 'reward' ? tr('Reward') : tr('Punishment')}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <GlidePills
+              ids={['reward', 'punishment'] as const} value={kind} onPress={setKind} style={{ gap: 8, alignSelf: 'flex-start' }}
+              chip={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5 }}
+              off={{ borderColor: theme.border }} on={k => over(theme.bg, stakeColor(k), 0.14)} edge={stakeColor}
+            >
+              {(k, on) => (
+                <>
+                  <Feather name={k === 'reward' ? 'gift' : 'alert-triangle'} size={13} color={on ? stakeColor(k) : theme.textSub} />
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: on ? stakeColor(k) : theme.textSub }}>{k === 'reward' ? tr('Reward') : tr('Punishment')}</Text>
+                </>
+              )}
+            </GlidePills>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <TextInput value={text} onChangeText={setText} onSubmitEditing={add} returnKeyType="done"
                 placeholder={kind === 'reward' ? tr('A reward worth earning…') : tr('A debt worth avoiding…')} placeholderTextColor={theme.textSub}
@@ -3005,6 +3014,9 @@ export default function ChallengesScreen() {
   // BottomSheetModal would render in a portal that ended up behind
   // the detail view.
   const [addEditOpen, setAddEditOpen] = useState(false);
+  // The keyboard is measured against the window, the form against its sheet.
+  const editorTop = useTallSheetTop();
+  const detailPage = useRef<ExpandHandle>(null);
   const presetsSheetRef = useRef<BottomSheetModal>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
@@ -3363,7 +3375,7 @@ export default function ChallengesScreen() {
   const confirmTrash = useCallback(() => {
     if (!softDeleteTarget) return;
     saveChallenges((useAppStore.getState().challenges as Challenge[]).map(c => c.id === softDeleteTarget.id ? { ...c, deadState: 'trash' as DeadState, deletedAt: Date.now() } : c), true);
-    setAddEditOpen(false); setDetailChallengeId(null); setSoftDeleteTarget(null); setSoftDeleteMode(null);
+    setAddEditOpen(false); detailPage.current?.leave(); setSoftDeleteTarget(null); setSoftDeleteMode(null);
   }, [softDeleteTarget]);
   const requestDeleteForever = useCallback((c: Challenge) => { setSoftDeleteTarget(c); setSoftDeleteMode('forever'); }, []);
   const confirmDeleteForever = useCallback(() => {
@@ -3684,39 +3696,28 @@ export default function ChallengesScreen() {
             </ScrollView>
           </View>
 
-          {/* ── ADD/EDIT MODAL ── full-screen, matches the editor
-              pattern in Notes/Tasks. Stacks correctly above the
-              ChallengeDetailView modal because both are RN Modals at
-              the same native window level — the previous gorhom
-              BottomSheetModal rendered in a portal that ended up
-              behind the detail view. */}
-          <Modal visible={addEditOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAddEditOpen(false)}>
-            {/* surface body + theme.bg inset cards — matches the Notes & Tasks editors.
-                Was theme.bg, which read a shade darker than both (the convention is
-                surface for an editor surface, bg for the recessed page behind it). */}
-            <View style={{ flex: 1, backgroundColor: theme.surface }}>
-              <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-                <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-                {/* Header — chevron-back on left, Save pill on right.
-                    Same shape as the Notes editor header so the user
-                    encounters one consistent gesture across tabs. */}
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-                  <TouchableOpacity onPress={() => setAddEditOpen(false)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
-                    <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Cancel')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handleSaveChallenge}
-                    disabled={!(title.trim() && targetV.trim())}
-                    style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: title.trim() && targetV.trim() ? theme.textMain : theme.border }}
-                  >
-                    <Text style={{ color: title.trim() && targetV.trim() ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13 }}>
-                      {editingChallenge ? tr('Save') : tr('Create')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+          {/* ── ADD/EDIT ── the same tall sheet as for tasks and habits. A window of its
+              own, so it stacks above an open challenge. */}
+          <Sheet
+            visible={addEditOpen} onClose={() => setAddEditOpen(false)} theme={theme} tall
+            header={
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                <Pressable onPress={() => setAddEditOpen(false)} hitSlop={15}>
+                  <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Cancel')}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={handleSaveChallenge}
+                  disabled={!(title.trim() && targetV.trim())}
+                  style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: title.trim() && targetV.trim() ? theme.textMain : theme.border }}
+                >
+                  <Text style={{ color: title.trim() && targetV.trim() ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13 }}>
+                    {editingChallenge ? tr('Save') : tr('Create')}
+                  </Text>
+                </Pressable>
+              </View>
+            }
+          >
+                <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={editorTop} style={{ flex: 1 }}>
                   <ScrollView
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 80 }}
@@ -4066,9 +4067,7 @@ export default function ChallengesScreen() {
               ) : null}
                   </ScrollView>
                 </KeyboardAvoidingView>
-              </SafeAreaView>
-            </View>
-          </Modal>
+          </Sheet>
 
           {/* ── PRESET PICKER ── opens via long-press on + or via the
               empty-state CTA. Single-pick by design: tap a preset card,
@@ -4149,6 +4148,7 @@ export default function ChallengesScreen() {
             return (
               <ChallengeDetailView
                 key={dc.id}
+                page={detailPage}
                 challenge={dc}
                 theme={theme}
                 calSystem={calSystem}

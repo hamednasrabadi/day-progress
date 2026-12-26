@@ -18,7 +18,7 @@
  */
 
 import React, { useState } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Text } from '../lib/typography';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -28,7 +28,7 @@ import { flushStore, useAppStore } from '../store/useAppStore';
 import { useDaysSinceInstall, DEPTH_MAP_ORDER } from '../lib/unlocks';
 import { DepthMap } from './DepthMap';
 import { GlidePills } from './motion/GlidePills';
-import { Sheet } from './motion/Sheet';
+import { Sheet, SheetScroll } from './motion/Sheet';
 import { TimeInput } from './TimeInput';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
 import { videosLeftOutText } from '../lib/noteFiles';
@@ -206,7 +206,7 @@ export function SettingsSheet({
         )}
       </>}
     >
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <SheetScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* APPEARANCE — three themes: Light, Dark (graphite), Navy (deep
             blue). Segmented like End of Week; active = inverted fill. */}
         <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('APPEARANCE')}</Text>
@@ -343,7 +343,7 @@ export function SettingsSheet({
             <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
           </TouchableOpacity>
         ) : null}
-      </ScrollView>
+      </SheetScroll>
 
       <TouchableOpacity onPress={onClose} style={{ backgroundColor: theme.textMain, borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 8 }}>
         <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 15 }}>{tr('Done')}</Text>

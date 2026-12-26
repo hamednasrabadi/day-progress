@@ -32,6 +32,8 @@ import { GlidePills } from '../../components/motion/GlidePills';
 import { Sheet, useTallSheetTop } from '../../components/motion/Sheet';
 import { LEAVE, SHEET } from '../../lib/springs';
 import { DayRing } from '../../components/habits/DayRing';
+import { putHabitAway } from '../../lib/undo';
+import { UndoToast } from '../../components/UndoToast';
 import { whisper, whisperOnce } from '../../lib/whisper';
 import { useTappedItem } from '../../lib/tappedItem';
 import notifee from '@notifee/react-native';
@@ -773,14 +775,14 @@ export default function HabitsScreen() {
         onAction={handleHabitAction}
         onOpen={handleOpenDetail}
         onLocked={handleLocked}
-        onArchive={updateHabitStatus}
+        onArchive={putHabitAway}
         // Completion-note button is gated by passing undefined when locked;
         // the card only renders the Note pressable when onNotePress exists.
         onNotePress={completionNotesUnlocked ? handleNotePress : undefined}
         notesUnlocked={completionNotesUnlocked}
       />
     );
-  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, updateHabitStatus, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked, openSheet]);
+  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked, openSheet]);
 
   const globalStrength = useMemo(() => {
     // The ONE grade number, shared with the chart modal and the Challenges gate so
@@ -1072,9 +1074,7 @@ export default function HabitsScreen() {
 
           {linkingHabits && <HabitChainSheet theme={theme} onClose={() => setLinkingHabits(false)} />}
 
-          {jumpOpen && (
-            <JumpToDay selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={() => setJumpOpen(false)} />
-          )}
+          <JumpToDay visible={jumpOpen} selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={() => setJumpOpen(false)} />
 
           {/* GLOBAL SETTINGS — rehomed from the Timeline. */}
           <SettingsSheet
@@ -1114,6 +1114,7 @@ export default function HabitsScreen() {
                 destructiveLabel={tr('Purge')} theme={theme}
                 onCancel={() => setDeleteConfirmId(null)}
                 onConfirm={() => {
+                  detailPage.current?.leave();
                   deleteHabit(deleteConfirmId); closeSheet();
                   setDeleteConfirmId(null);
                 }}
@@ -1134,13 +1135,13 @@ export default function HabitsScreen() {
                   <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 8 }}>{tr('Retire this habit?')}</Text>
                   <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, marginBottom: 22 }}>{tr('It leaves your active list, but the strength it earned stays in your grade — that effort happened. Keep it as a trophy, or set it down quietly.')}</Text>
                   <TouchableOpacity
-                    onPress={() => { const id = retireTarget.id; setRetireTarget(null); setDetailHabit(null); retireHabit(id, true, getFormatDateStr()); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
+                    onPress={() => { const id = retireTarget.id; setRetireTarget(null); detailPage.current?.leave(); retireHabit(id, true, getFormatDateStr()); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
                     style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: retireTarget.color, marginBottom: 10 }}
                   >
                     <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{tr('Keep as a trophy')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => { const id = retireTarget.id; setRetireTarget(null); setDetailHabit(null); retireHabit(id, false, getFormatDateStr()); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }}
+                    onPress={() => { const id = retireTarget.id; setRetireTarget(null); detailPage.current?.leave(); retireHabit(id, false, getFormatDateStr()); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }}
                     style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
                   >
                     <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Vanish it')}</Text>
@@ -1154,23 +1155,15 @@ export default function HabitsScreen() {
           )}
 
           {/* ── STRENGTH HISTORY MODAL ── */}
-          <Modal visible={showStrengthHistory} transparent animationType="fade" onRequestClose={() => setShowStrengthHistory(false)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' }}>
-              {/* Backdrop is a sibling BEHIND the sheet: tapping outside closes, but
-                  taps on the sheet don't reach it — so the sheet can be a plain View
-                  instead of a Pressable, which was swallowing the list's scroll. */}
-              <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStrengthHistory(false)} />
-              <View style={{ backgroundColor: theme.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 28, paddingBottom: 48, paddingHorizontal: 28, minHeight: '62%', maxHeight: '88%' }}>
-                <StrengthHistory
-                  habits={habits}
-                  theme={theme}
-                  ascending={strengthSortAsc}
-                  onSort={() => setStrengthSortAsc(v => !v)}
-                  onClose={() => setShowStrengthHistory(false)}
-                />
-              </View>
-            </View>
-          </Modal>
+          <Sheet visible={showStrengthHistory} onClose={() => setShowStrengthHistory(false)} theme={theme} gripGap={14} style={{ paddingBottom: 48, paddingHorizontal: 28, minHeight: '62%', maxHeight: '88%' }}>
+            <StrengthHistory
+              habits={habits}
+              theme={theme}
+              ascending={strengthSortAsc}
+              onSort={() => setStrengthSortAsc(v => !v)}
+              onClose={() => setShowStrengthHistory(false)}
+            />
+          </Sheet>
 
           {/* ── NOTE DELETE CONFIRMATION ── */}
           <Modal visible={!!noteDeleteTarget} transparent animationType="fade" onRequestClose={() => setNoteDeleteTarget(null)}>
@@ -1393,27 +1386,31 @@ export default function HabitsScreen() {
 
               <View style={{ marginBottom: 20 }}>
                 <Text style={formLabel}>{tr('Time Block')}</Text>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {TIME_BLOCKS.map(block => {
-                    const isSelected = newTimeBlock === block.id;
+                <GlidePills
+                  ids={TIME_BLOCKS.map(block => block.id)} value={newTimeBlock} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTimeBlock(id); }} style={{ gap: 6 }}
+                  chip={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12, borderWidth: 1 }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
+                >
+                  {(id, on) => {
+                    const block = TIME_BLOCKS.find(b => b.id === id)!;
                     return (
-                      <Pressable key={block.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewTimeBlock(block.id); }} accessibilityRole="radio" accessibilityState={{ selected: isSelected }} style={{ flex: 1, alignItems: 'center', gap: 5, paddingVertical: 10, borderRadius: 12, borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border }}>
-                        <Feather name={block.icon} size={16} color={isSelected ? theme.bg : theme.textSub} />
-                        <Text numberOfLines={1} style={{ color: isSelected ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '600' }}>{block.label}</Text>
-                      </Pressable>
-                    )
-                  })}
-                </View>
+                      <>
+                        <Feather name={block.icon} size={16} color={on ? theme.bg : theme.textSub} style={{ marginBottom: 5 }} />
+                        <Text numberOfLines={1} style={{ color: on ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '600' }}>{block.label}</Text>
+                      </>
+                    );
+                  }}
+                </GlidePills>
               </View>
 
               <View style={{ marginBottom: 20 }}>
                 <Text style={formLabel}>{tr('How Often?')}</Text>
-                <View style={{ flexDirection: 'row', backgroundColor: theme.bg, padding: 3, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 8 }}>
-                  {(['days', 'interval'] as const).map(type => (
-                    <Pressable key={type} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewScheduleType(type); }} style={{ flex: 1, paddingVertical: 8, alignItems: 'center', backgroundColor: newScheduleType === type ? theme.surface : 'transparent', borderRadius: 9 }}>
-                      <Text style={{ color: newScheduleType === type ? theme.textMain : theme.textSub, fontWeight: '600', fontSize: 13 }}>{type === 'days' ? tr('Specific Days') : tr('Intervals')}</Text>
-                    </Pressable>
-                  ))}
+                <View style={{ backgroundColor: theme.bg, padding: 3, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 8 }}>
+                  <GlidePills
+                    ids={['days', 'interval'] as const} value={newScheduleType} onPress={type => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewScheduleType(type); }}
+                    chip={{ flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 9 }} off={{}} on={theme.surface}
+                  >
+                    {(type, on) => <Text style={{ color: on ? theme.textMain : theme.textSub, fontWeight: '600', fontSize: 13 }}>{type === 'days' ? tr('Specific Days') : tr('Intervals')}</Text>}
+                  </GlidePills>
                 </View>
 
                 {newScheduleType === 'days' ? (
@@ -1437,19 +1434,21 @@ export default function HabitsScreen() {
                       <Text style={{ color: theme.textMain, fontWeight: '600', fontSize: 14 }}>{tr('Days')}</Text>
                     </View>
                     <Text style={[formLabel, { marginTop: 14 }]}>{tr('Starting From:')}</Text>
-                    <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                      {next14Days.map(date => {
-                        const dStr = getFormatDateStr(date);
-                        const isSelected = newStartDate === dStr;
-                        const isToday = dStr === getFormatDateStr(new Date());
-                        const dateNum = calendarType === 'shamsi' ? getShamsiDateParts(date).day : date.getDate();
-                        return (
-                          <Pressable key={dStr} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewStartDate(dStr); }} style={{ minWidth: 48, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, backgroundColor: isSelected ? theme.textMain : theme.bg, borderColor: isSelected ? theme.textMain : theme.border, alignItems: 'center' }}>
-                            <Text style={{ color: isSelected ? theme.bg : theme.textSub, fontWeight: '600', fontSize: 10 }}>{isToday ? tr('Today') : WEEKDAYS_SHORT[date.getDay()]}</Text>
-                            <Text style={{ color: isSelected ? theme.bg : theme.textMain, fontWeight: '700', fontSize: 15 }}>{num(dateNum)}</Text>
-                          </Pressable>
-                        )
-                      })}
+                    <GHScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <GlidePills
+                        ids={next14Days.map(date => getFormatDateStr(date))} value={newStartDate} onPress={day => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewStartDate(day); }} style={{ gap: 6 }}
+                        chip={{ minWidth: 48, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, alignItems: 'center' }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
+                      >
+                        {(day, on) => {
+                          const date = dayToDate(day);
+                          return (
+                            <>
+                              <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '600', fontSize: 10 }}>{day === getFormatDateStr() ? tr('Today') : WEEKDAYS_SHORT[date.getDay()]}</Text>
+                              <Text style={{ color: on ? theme.bg : theme.textMain, fontWeight: '700', fontSize: 15 }}>{num(calendarType === 'shamsi' ? getShamsiDateParts(date).day : date.getDate())}</Text>
+                            </>
+                          );
+                        }}
+                      </GlidePills>
                     </GHScrollView>
                   </View>
                 )}
@@ -1680,8 +1679,8 @@ export default function HabitsScreen() {
                                 key={date}
                                 onPress={() => {
                                   if (!isEditable) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); return; }
-                                  setDetailHabit(null);
-                                  setTimeout(() => handleNotePress(dh.id, date), 250);
+                                  detailPage.current?.leave();
+                                  setTimeout(() => handleNotePress(dh.id, date), LEAVE + 40);
                                 }}
                                 onLongPress={() => {
                                   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -1707,13 +1706,13 @@ export default function HabitsScreen() {
                     {/* Bottom bar — sits on the scene's bottom; tab layout already handles home indicator */}
                     <PagePart style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: theme.bg }}>
                       {/* Archive = long-pause: set it aside, comes back later. */}
-                      <TouchableOpacity onPress={() => { updateHabitStatus(dh.id, 'archived'); setDetailHabit(null); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity onPress={() => { putHabitAway(dh.id); detailPage.current?.leave(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Feather name="archive" size={16} color={theme.textSub} />
                         <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Archive')}</Text>
                       </TouchableOpacity>
                       {dh.history.length === 0 ? (
                         // No track record yet → a clean Remove is allowed (mistake scrub).
-                        <TouchableOpacity onPress={() => { setDetailHabit(null); setDeleteConfirmId(dh.id); }} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <TouchableOpacity onPress={() => setDeleteConfirmId(dh.id)} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <Feather name="trash-2" size={16} color={theme.danger} />
                           <Text style={{ color: theme.danger, fontSize: 13, fontWeight: '600' }}>{tr('Remove')}</Text>
                         </TouchableOpacity>
@@ -1752,6 +1751,7 @@ export default function HabitsScreen() {
           )}
 
           <WhisperToast theme={theme} bottom={16} />
+          <UndoToast tab="habits" theme={theme} bottom={16} />
 
         </SafeAreaView>
       </BottomSheetModalProvider>

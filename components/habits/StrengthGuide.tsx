@@ -1,6 +1,6 @@
 /** How the strength numbers come about (lib/habitScore), and what helps right now. A page of the strength sheet. */
 import React, { useMemo } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { getFormatDateStr } from '../../lib/days';
 import { strengthLines, strengthTips, type StrengthTip } from '../../lib/habitScore';
@@ -9,6 +9,7 @@ import { dirIcon } from '../../lib/rtl';
 import { hexToRgba, type Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import type { Habit } from '../../store/useAppStore';
+import { SheetPull, SheetScroll } from '../motion/Sheet';
 
 const tipText = (tip: StrengthTip): string =>
   tip.kind === 'graceUsed' ? tr("This week's free miss is used. Another one takes 6 points.")
@@ -27,14 +28,16 @@ export function StrengthGuide({ habits, total, theme, onBack }: { habits: Habit[
   const body = { color: theme.textSub, fontSize: 13.5, fontWeight: '500', lineHeight: 21 } as const;
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-        <TouchableOpacity onPress={onBack} hitSlop={15} accessibilityRole="button" accessibilityLabel={tr('Back')}>
-          <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
-        </TouchableOpacity>
-        <Text style={{ flex: 1, color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4 }}>{tr('How strength is counted')}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 15, fontWeight: '800' }}>{percentText(total)}</Text>
-      </View>
-      <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+      <SheetPull>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+          <TouchableOpacity onPress={onBack} hitSlop={15} accessibilityRole="button" accessibilityLabel={tr('Back')}>
+            <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
+          </TouchableOpacity>
+          <Text style={{ flex: 1, color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4 }}>{tr('How strength is counted')}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 15, fontWeight: '800' }}>{percentText(total)}</Text>
+        </View>
+      </SheetPull>
+      <SheetScroll style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
         {tips.length > 0 && (
           <View style={{ marginBottom: 24, paddingHorizontal: 14, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
             {tips.map((tip, i) => (
@@ -84,7 +87,7 @@ export function StrengthGuide({ habits, total, theme, onBack }: { habits: Habit[
             </View>
           ))}
         </Part>
-      </ScrollView>
+      </SheetScroll>
     </>
   );
 }

@@ -22,6 +22,7 @@ import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle } from '../lib/rtl';
 import { useAppStore } from '../store/useAppStore';
 import { useFocusEffect } from 'expo-router';
 import { tr } from '../lib/i18n';
+import { GlidePills } from './motion/GlidePills';
 
 type Category = 'custom' | 'task' | 'habit' | 'challenge';
 
@@ -130,20 +131,13 @@ export function IntentComposer({
       </TouchableOpacity>
 
       {/* Category selector — Custom / Task / Habit / Goal (Goal gated). */}
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {CATS.map(c => {
-          const active = cat === c.key;
-          return (
-            <TouchableOpacity
-              key={c.key}
-              onPress={() => { if (c.key === cat) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCat(c.key); setDraft(''); if (c.key !== 'custom') Keyboard.dismiss(); }}
-              style={{ flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center', backgroundColor: active ? theme.textMain : theme.bg, borderWidth: 1, borderColor: active ? theme.textMain : theme.border }}
-            >
-              <Text style={{ color: active ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{c.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <GlidePills
+        ids={CATS.map(c => c.key)} value={cat} style={{ gap: 6 }}
+        onPress={key => { if (key === cat) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCat(key); setDraft(''); if (key !== 'custom') Keyboard.dismiss(); }}
+        chip={{ flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center', borderWidth: 1 }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
+      >
+        {(key, on) => <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>{CATS.find(c => c.key === key)?.label}</Text>}
+      </GlidePills>
 
       {cat === 'custom' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

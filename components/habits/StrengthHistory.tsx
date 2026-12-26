@@ -4,7 +4,7 @@
  * by far the heaviest thing on the Habits tab.
  */
 import React, { useMemo, useState } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import { addDays, getFormatDateStr } from '../../lib/days';
@@ -15,6 +15,7 @@ import { strengthColor, type Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import type { Habit } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
+import { SheetPull, SheetScroll } from '../motion/Sheet';
 import { StrengthGuide } from './StrengthGuide';
 
 export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
@@ -47,31 +48,32 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
 
   return (
     <>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
-        <View>
-          <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6 }}>{tr('Strength')}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
-            <Text style={{ color: strengthColor(current, theme, theme.success), fontSize: 56, fontWeight: '900', letterSpacing: -3 }}>{percentText(current)}</Text>
-            <Text style={{ color: diffColor, fontSize: 14, fontWeight: '800' }}>{diffLabel} <Text style={{ color: theme.textSub, fontWeight: '600' }}>{tr('in 30 days')}</Text></Text>
+      <SheetPull>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+          <View>
+            <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6 }}>{tr('Strength')}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+              <Text style={{ color: strengthColor(current, theme, theme.success), fontSize: 56, fontWeight: '900', letterSpacing: -3 }}>{percentText(current)}</Text>
+              <Text style={{ color: diffColor, fontSize: 14, fontWeight: '800' }}>{diffLabel} <Text style={{ color: theme.textSub, fontWeight: '600' }}>{tr('in 30 days')}</Text></Text>
+            </View>
           </View>
+          <TouchableOpacity onPress={onClose} hitSlop={15}>
+            <Feather name="x" size={22} color={theme.textSub} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity onPress={onClose} hitSlop={15}>
-          <Feather name="x" size={22} color={theme.textSub} />
-        </TouchableOpacity>
-      </View>
 
-      {/* Sparkline — vertical bars */}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 140, gap: 2, marginBottom: 10 }}>
-        {points.map(p => {
-          const color = strengthColor(p.score, theme, theme.success);
-          return <View key={p.day} style={{ flex: 1, height: `${Math.max(2, (p.score / max) * 100)}%`, backgroundColor: color, opacity: 0.75, borderRadius: 1 }} />;
-        })}
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 }}>
-        <Text style={{ fontSize: 10, color: theme.textSub, opacity: 0.5, fontWeight: '700' }}>{tr('30 days ago')}</Text>
-        <Text style={{ fontSize: 10, color: theme.textSub, opacity: 0.5, fontWeight: '700' }}>{tr('today')}</Text>
-      </View>
-
+        {/* Sparkline — vertical bars */}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 140, gap: 2, marginBottom: 10 }}>
+          {points.map(p => {
+            const color = strengthColor(p.score, theme, theme.success);
+            return <View key={p.day} style={{ flex: 1, height: `${Math.max(2, (p.score / max) * 100)}%`, backgroundColor: color, opacity: 0.75, borderRadius: 1 }} />;
+          })}
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 }}>
+          <Text style={{ fontSize: 10, color: theme.textSub, opacity: 0.5, fontWeight: '700' }}>{tr('30 days ago')}</Text>
+          <Text style={{ fontSize: 10, color: theme.textSub, opacity: 0.5, fontWeight: '700' }}>{tr('today')}</Text>
+        </View>
+      </SheetPull>
       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setGuide(true); }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 20, borderRadius: 12, borderWidth: 1, borderColor: theme.border }}>
         <Feather name="help-circle" size={15} color={theme.textSub} />
         <Text style={{ flex: 1, color: theme.textMain, fontSize: 13, fontWeight: '700' }}>{tr('How it is counted')}</Text>
@@ -97,7 +99,7 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
                 fixed. flexShrink lets it shrink to fit inside the sheet's
                 bounded (maxHeight) height, giving it a definite frame to
                 scroll within instead of overflowing off-screen. */}
-            <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator nestedScrollEnabled contentContainerStyle={{ gap: 10 }}>
+            <SheetScroll style={{ flexShrink: 1 }} showsVerticalScrollIndicator nestedScrollEnabled contentContainerStyle={{ gap: 10 }}>
               {scoredHabits.map(({ h, s, extra, share }) => {
                 const c = strengthColor(s, theme, h.color);
                 return (
@@ -136,7 +138,7 @@ export function StrengthHistory({ habits, theme, ascending, onSort, onClose }: {
                   </View>
                 );
               })()}
-            </ScrollView>
+            </SheetScroll>
           </>
         );
       })()}

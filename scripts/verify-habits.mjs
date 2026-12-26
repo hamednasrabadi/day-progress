@@ -337,4 +337,32 @@ leaveRow('z', 'done', () => ++changed);
 arriveRows(() => { changed++; return ['z']; });
 check('with reduced motion nothing waits', [changed, ...motion()], [4, false, false, {}, []]);
 
+// ─── Undo brings back the thing as it was ───
+const { dropUndo, offerUndo, putHabitAway, putNoteAway, useUndo } = await load('lib/undo.ts');
+const offer = () => useUndo.getState().offer;
+const kept = { id: 'h1', title: 'h1', status: 'active', history: [day(-1)], pausedRanges: [{ from: day(-9), to: day(-5) }] };
+useAppStore.setState({ habits: [kept] });
+putHabitAway('h1');
+check('an archived habit is paused from today, and can be taken back', [store().habits[0].status, store().habits[0].pausedRanges.length, offer()?.tab], ['archived', 2, 'habits']);
+offer().undo();
+check('taken back, there is no trace of the pause', store().habits, [kept]);
+dropUndo();
+putHabitAway('gone');
+check('nothing to take back, nothing offered', offer(), null);
+const pinned = { id: 'n1', content: 'x', status: 'active', isPinned: true, createdAt: 1 };
+for (const to of ['archived', 'trash']) {
+  useAppStore.setState({ notes: [pinned] });
+  putNoteAway('n1', to);
+  check(`a note goes to ${to}`, [store().notes[0].status, store().notes[0].isPinned, offer()?.tab], [to, false, 'notes']);
+  offer().undo();
+  check('and comes back pinned', store().notes, [pinned]);
+  dropUndo();
+}
+useAppStore.setState({ notes: [{ ...pinned, status: 'archived' }] });
+putNoteAway('n1', 'active');
+check('restoring is not offered back', offer(), null);
+offerUndo('tasks', 'one', () => {}); const first = offer().id;
+offerUndo('tasks', 'two', () => {}); dropUndo(first);
+check('an old one running out leaves the new one alone', offer()?.message, 'two');
+
 process.exit(failures.length ? 1 : 0);

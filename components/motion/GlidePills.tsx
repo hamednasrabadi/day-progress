@@ -4,7 +4,7 @@
  * edge of the pill passes over it.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { TouchableOpacity, View, type LayoutRectangle, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, type LayoutRectangle, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { IS_RTL } from '../../lib/i18n';
 import { PILL } from '../../lib/springs';
@@ -23,13 +23,15 @@ type Props<T extends string> = {
   chip: ViewStyle & { borderRadius: number };
   /** Colours of a chip that is not chosen. */
   off: { backgroundColor?: string; borderColor?: string };
-  /** The pill's colour. */
-  on: string;
+  /** The pill's colour, or each chip's own. */
+  on: string | ((id: T) => string);
+  /** An outline around the pill, for rows that mark the chosen one by its edge. */
+  edge?: string | ((id: T) => string);
   label?: (id: T) => string;
   children: (id: T, chosen: boolean) => React.ReactNode;
 };
 
-export function GlidePills<T extends string>({ ids, value, onPress, onLongPress, divider, style, chip, off, on, label, children }: Props<T>) {
+export function GlidePills<T extends string>({ ids, value, onPress, onLongPress, divider, style, chip, off, on, edge, label, children }: Props<T>) {
   const spots = useRef<Partial<Record<string, LayoutRectangle>>>({});
   const [size, setSize] = useState({ width: 0, height: 0 });
   const x = useSharedValue(0);
@@ -59,6 +61,16 @@ export function GlidePills<T extends string>({ ids, value, onPress, onLongPress,
   const pill = useAnimatedStyle(() => ({ opacity: seen.value, width: Math.max(0, width.value), height: Math.max(0, height.value), transform: [{ translateX: x.value }, { translateY: y.value }] }));
   const copy = useAnimatedStyle(() => ({ transform: [{ translateX: -x.value }, { translateY: -y.value }] }));
 
+  // Its colour turns on the way when the chips have different ones.
+  const last = useRef<T | null>(chosen);
+  useEffect(() => { if (chosen) last.current = chosen; }, [chosen]);
+  const shown = chosen ?? last.current;
+  const pick = (color: Props<T>['on'] | undefined) => (typeof color === 'function' ? (shown ? color(shown) : 'transparent') : color ?? 'transparent');
+  const fill = pick(on);
+  const line = pick(edge);
+  const turning = useAnimatedStyle(() => ({ backgroundColor: withTiming(fill, { duration: 180 }) }), [fill]);
+  const outline = useAnimatedStyle(() => ({ borderColor: withTiming(line, { duration: 180 }) }), [line]);
+
   const row: StyleProp<ViewStyle> = [{ flexDirection: 'row', alignItems: 'center' }, style];
   return (
     <View style={row} accessibilityRole="tablist" onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
@@ -72,12 +84,13 @@ export function GlidePills<T extends string>({ ids, value, onPress, onLongPress,
       )))}
       {/* Measured places count from the left in both languages, so this layer starts there too (`left` would turn into the leading side). */}
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, direction: 'ltr' }}>
-        <Animated.View style={[{ position: 'absolute', top: 0, overflow: 'hidden', backgroundColor: on, borderRadius: chip.borderRadius }, pill]}>
+        <Animated.View style={[{ position: 'absolute', top: 0, overflow: 'hidden', borderRadius: chip.borderRadius }, typeof on === 'function' ? turning : { backgroundColor: on }, pill]}>
           <Animated.View style={[{ position: 'absolute', top: 0, ...size, direction: IS_RTL ? 'rtl' : 'ltr' }, copy]}>
             <View style={[row, { margin: 0, marginBottom: 0, marginHorizontal: 0, marginVertical: 0, width: size.width, height: size.height }]}>
               {ids.map((id, i) => (id === null ? <View key={`divider ${i}`} style={{ opacity: 0 }}>{divider}</View> : <View key={id} style={[chip, { borderColor: 'transparent' }]}>{children(id, true)}</View>))}
             </View>
           </Animated.View>
+          {edge ? <Animated.View style={[StyleSheet.absoluteFill, { borderWidth: chip.borderWidth, borderRadius: chip.borderRadius }, outline]} /> : null}
         </Animated.View>
       </View>
     </View>

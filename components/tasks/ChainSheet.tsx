@@ -1,6 +1,6 @@
 /** Linking tasks that go one after another: tap them in order. Mount it only while it is open. */
 import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { saveChain } from '../../lib/taskActions';
 import { chainMembers, isLive } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Project, type Task } from '../../store/useAppStore';
-import type { SheetHandle } from '../motion/Sheet';
+import { SheetPull, SheetScroll, type SheetHandle } from '../motion/Sheet';
 import { SheetModal, rtlTextStyle, type Theme } from './shared';
 
 export function ChainSheet({ task, projects, theme, onClose }: { task: Task; projects: Project[]; theme: Theme; onClose: () => void }) {
@@ -46,11 +46,13 @@ export function ChainSheet({ task, projects, theme, onClose }: { task: Task; pro
 
   return (
     <SheetModal ref={sheet} visible onClose={onClose} theme={theme} maxHeight="85%" bottom={insets.bottom}>
-      <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
-        <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Chain')}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19, marginTop: 4 }}>{tr('Tap tasks in the order you will do them. Each one waits for the one before it.')}</Text>
-      </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+      <SheetPull>
+        <View style={{ paddingHorizontal: 24, marginBottom: 14 }}>
+          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Chain')}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19, marginTop: 4 }}>{tr('Tap tasks in the order you will do them. Each one waits for the one before it.')}</Text>
+        </View>
+      </SheetPull>
+      <SheetScroll contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
         {choices.map((t) => {
           const at = picked.indexOf(t.id);
           const project = projects.find(p => p.id === t.projectId);
@@ -73,7 +75,7 @@ export function ChainSheet({ task, projects, theme, onClose }: { task: Task; pro
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </SheetScroll>
       <TouchableOpacity onPress={save} disabled={!canSave} activeOpacity={0.85} style={{ marginHorizontal: 20, marginTop: 10, paddingVertical: 16, borderRadius: 14, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.textMain, opacity: canSave ? 1 : 0.35 }}>
         <Feather name="link" size={14} color={theme.bg} />
         <Text style={{ color: theme.bg, fontSize: 14, fontWeight: '900' }}>{total > 1 ? tr('Link {count} tasks', { count: total }) : members.length ? tr('Unlink') : tr('Link tasks')}</Text>
