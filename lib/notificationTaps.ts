@@ -5,6 +5,7 @@
 import * as Notifications from 'expo-notifications';
 import notifee, { EventType } from '@notifee/react-native';
 import { storage } from '../store/useAppStore';
+import { listenForAlarmTaps } from './alarms';
 import { notificationItem, notificationTarget, type NotificationTarget } from './notificationRoutes';
 
 export type Tapped = { target: NotificationTarget; item: string | null };
@@ -50,5 +51,6 @@ export function listenForTaps(): () => void {
   } catch {}
   const stopNotifee = notifee.onForegroundEvent(({ type, detail }) => { if (type === EventType.PRESS) notificationTapped(detail.notification?.id); });
   const expo = Notifications.addNotificationResponseReceivedListener(({ notification }) => notificationTapped(notification.request.identifier));
-  return () => { stopNotifee(); expo.remove(); };
+  const stopAlarms = listenForAlarmTaps(notificationTapped);
+  return () => { stopNotifee(); expo.remove(); stopAlarms(); };
 }

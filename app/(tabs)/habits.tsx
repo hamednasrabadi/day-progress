@@ -51,6 +51,7 @@ import { readTime } from '../../lib/clockTime';
 import { habitRemindersBroken, notificationsAllowed } from '../../lib/reminders';
 import { EmptyState } from '../../components/EmptyState';
 import { ColorPicker } from '../../components/ColorPicker';
+import { ReminderType } from '../../components/ReminderType';
 import { TimeInput } from '../../components/TimeInput';
 import { useAppStore, Habit, HabitStatus, TimeBlock } from '../../store/useAppStore';
 import { MAX_EXTRA, calculateGlobalStrength, calculateStreak, calculateStrength, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
@@ -327,6 +328,7 @@ export default function HabitsScreen() {
   const [newStartDate, setNewStartDate] = useState(getFormatDateStr());
   const [newHasReminder, setNewHasReminder] = useState(false);
   const [newReminderTime, setNewReminderTime] = useState('');
+  const [newReminderAlarm, setNewReminderAlarm] = useState(false);
 
   // Screen theme = the shared 3-mode palette (light / graphite dark / navy blue).
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
@@ -416,11 +418,11 @@ export default function HabitsScreen() {
       setNewTargetCount(habit.targetCount.toString()); setNewUnit(habit.unit || ''); setNewTimeBlock(habit.timeBlock);
       setNewScheduleType(habit.scheduleType || 'days'); setNewFrequency(habit.frequency || []);
       setNewIntervalDays(habit.intervalDays?.toString() || '2'); setNewStartDate(habit.startDate || getFormatDateStr());
-      setNewHasReminder(habit.hasReminder || false); setNewReminderTime(habit.reminderTime || '');
+      setNewHasReminder(habit.hasReminder || false); setNewReminderTime(habit.reminderTime || ''); setNewReminderAlarm(!!habit.reminderAlarm);
     } else {
       setEditingId(null); setNewTitle(''); setNewDescription(''); setNewTargetCount('1'); setNewUnit(''); setNewTimeBlock('morning');
       setNewScheduleType('days'); setNewFrequency(UI_DAYS); setNewIntervalDays('2'); setNewStartDate(getFormatDateStr());
-      setNewHasReminder(false); setNewReminderTime('');
+      setNewHasReminder(false); setNewReminderTime(''); setNewReminderAlarm(false);
     }
     setHabitModalVisible(true);
   }, []);
@@ -474,6 +476,7 @@ export default function HabitsScreen() {
       startDate: newScheduleType === 'interval' ? newStartDate : undefined,
       hasReminder: newHasReminder && !!readTime(newReminderTime),
       reminderTime: newHasReminder ? readTime(newReminderTime) : '',
+      reminderAlarm: newHasReminder && newReminderAlarm,
       history: existing?.history || [],
       restDays: existing?.restDays || [],
       skippedDays: existing?.skippedDays || [],
@@ -503,7 +506,7 @@ export default function HabitsScreen() {
   }, [
     newTitle, newDescription, newColor, newIcon, newTimeBlock, newTargetCount, newUnit,
     newScheduleType, newFrequency, newIntervalDays, newStartDate,
-    newHasReminder, newReminderTime, editingId, addOrUpdateHabit, closeSheet, welcomeHabit,
+    newHasReminder, newReminderTime, newReminderAlarm, editingId, addOrUpdateHabit, closeSheet, welcomeHabit,
   ]);
 
   // --- DATA PREP ---
@@ -1458,15 +1461,18 @@ export default function HabitsScreen() {
                 <Text style={formLabel}>{tr('Alert')}</Text>
                 <View style={{ backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14 }}>
                   <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNewHasReminder(!newHasReminder); if (!newHasReminder && !newReminderTime) setNewReminderTime(USUAL_TIME[newTimeBlock]); }} accessibilityRole="switch" accessibilityState={{ checked: newHasReminder }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 48 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Feather name="bell" size={16} color={newHasReminder ? theme.textMain : theme.textSub} /><Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '600' }}>{tr('Send Notification')}</Text></View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Feather name="bell" size={16} color={newHasReminder ? theme.textMain : theme.textSub} /><Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '600' }}>{tr('Remind Me')}</Text></View>
                     <View style={{ width: 40, height: 22, borderRadius: 11, backgroundColor: newHasReminder ? theme.textMain : theme.surface, borderWidth: 1, borderColor: newHasReminder ? theme.textMain : theme.border, justifyContent: 'center', paddingHorizontal: 2 }}>
                       <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: newHasReminder ? theme.bg : theme.textSub, alignSelf: newHasReminder ? 'flex-end' : 'flex-start' }} />
                     </View>
                   </Pressable>
                   {newHasReminder && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 9, borderTopWidth: 1, borderTopColor: theme.border }}>
-                      <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
-                      <TimeInput value={newReminderTime} onChange={setNewReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
+                    <View style={{ gap: 9, paddingVertical: 9, borderTopWidth: 1, borderTopColor: theme.border }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
+                        <TimeInput value={newReminderTime} onChange={setNewReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
+                      </View>
+                      <ReminderType alarm={newReminderAlarm} onChange={setNewReminderAlarm} theme={theme} />
                     </View>
                   )}
                 </View>
@@ -1629,7 +1635,7 @@ export default function HabitsScreen() {
                           <Text style={{ flexShrink: 1, color: theme.textMain, fontSize: 14, lineHeight: 21, fontWeight: '600' }}>
                             {scheduleText(dh, dh.scheduleType === 'interval')}
                           </Text>
-                          {dh.hasReminder && <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr('Reminder at {reminderTime}', { reminderTime: num(dh.reminderTime) })}</Text>}
+                          {dh.hasReminder && <Text style={{ color: theme.textSub, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{tr(dh.reminderAlarm ? 'Alarm at {reminderTime}' : 'Reminder at {reminderTime}', { reminderTime: num(dh.reminderTime) })}</Text>}
                         </View>
                       </View>
 

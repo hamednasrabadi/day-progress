@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
-import { Stack, router, useRootNavigationState } from 'expo-router';
+import { Stack, router, useNavigationContainerRef, usePathname } from 'expo-router';
 import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
 import * as SystemUI from 'expo-system-ui';
@@ -58,7 +58,16 @@ export default function RootLayout() {
   useEffect(() => { syncLayoutDirection(); }, []);
 
   // Tapping a notification opens what it is about, once there is a navigator to open it in.
-  const canNavigate = !!useRootNavigationState()?.key;
+  // Before the navigator is ready it is a crash; before the start page ("/") has sent the app
+  // on to Habits, that would send it away again from what was tapped.
+  const navigation = useNavigationContainerRef();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (navigation.isReady()) { setReady(true); return; }
+    return navigation.addListener('ready', () => setReady(true));
+  }, [navigation]);
+  const atStart = usePathname() === '/';
+  const canNavigate = ready && !atStart;
   useEffect(() => listenForTaps(), []);
   useEffect(() => {
     if (!canNavigate) return;

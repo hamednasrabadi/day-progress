@@ -54,7 +54,7 @@ Plus:
 - **Day rating** - an end-of-day "how did today go?" check-in that closes the day out.
 - **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab. It opens on how the week felt, then labels, small ratings, stickers and a question that follows the mood, all optional. Past weeks can be read from the same page.
 - **Global settings live here** (the app's only settings surface): the **Light / Dark / Navy** theme picker, end-of-week day, and one-tap full backup / restore.
-- **Reminders** via `@notifee/react-native`.
+- **Reminders** via `@notifee/react-native`, as a notification or, on Android, as an alarm.
 
 ### ✅ Tasks
 A project + task system, not a flat to-do list:
@@ -135,6 +135,7 @@ A few things worth pointing out for anyone reviewing the code:
 - **Zustand** with `persist` middleware - central state in `store/useAppStore.ts`
 - **react-native-mmkv** - fast, synchronous key-value storage
 - **@notifee/react-native** + **expo-notifications** - local + scheduled notifications
+- **modules/dawn-alarm** - a small local Expo module (Kotlin, Android): alarms that ring over the lock screen until dismissed or snoozed, without the app's JavaScript running
 - **@gorhom/bottom-sheet** - sheets for quick-add / settings UI
 - **@shopify/flash-list** - virtualized lists for performance
 - **react-native-reanimated** + **react-native-gesture-handler** - animation, gestures, and the custom animated tab bar

@@ -21,7 +21,7 @@ if (!process.env.VERIFY_NOTIFICATIONS_ZONE) {
 }
 
 // ─── The stand-in phone ─── `list` is what notifee remembers, `alarms` what would really ring.
-const phone = globalThis.phone = { list: new Map(), alarms: new Map(), expo: new Set(['old-task-uuid', 'birthday-1']), allowed: true, exact: true, asked: 0, appState: 'active', listeners: new Set(), foreground: new Set() };
+const phone = globalThis.phone = { list: new Map(), alarms: new Map(), expo: new Set(['old-task-uuid', 'birthday-1']), allowed: true, exact: true, asked: 0, appState: 'active', listeners: new Set(), foreground: new Set(), rings: new Map() };
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 globalThis.phoneDelay = () => wait(1);
 const STAND_INS = {
@@ -29,7 +29,19 @@ const STAND_INS = {
   'react-native': `export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false };
     export const AppState = { get currentState() { return phone.appState; }, addEventListener: (_, fn) => { phone.listeners.add(fn); return { remove: () => phone.listeners.delete(fn) }; } };`,
   '@expo/vector-icons': 'export const Feather = {};',
-  expo: 'export const reloadAppAsync = async () => {};',
+  // The alarm module as it behaves on a phone: what already went off stays unless it is dropped.
+  expo: `export const reloadAppAsync = async () => {};
+    export const requireOptionalNativeModule = () => ({
+      access: () => ({ notifications: phone.allowed, exact: phone.exact, fullScreen: true }),
+      held: () => [...phone.rings.values()].map(({ id, at, pending }) => ({ id, at, pending: !!pending })),
+      set: async (planned, drop, look) => {
+        await phoneDelay();
+        phone.look = JSON.parse(look);
+        const kept = [...phone.rings.values()].filter((a) => a.pending && !drop.includes(a.id));
+        phone.rings = new Map([...JSON.parse(planned), ...kept].map((a) => [a.id, a]));
+      },
+      takeTap: () => { const id = phone.alarmTap; phone.alarmTap = null; return id ?? null; },
+    });`,
   '@notifee/react-native': `export const TriggerType = { TIMESTAMP: 0 }, AlarmType = { SET_AND_ALLOW_WHILE_IDLE: 1, SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 }, AndroidNotificationSetting = { DISABLED: 0, ENABLED: 1 }, AndroidImportance = { HIGH: 4 }, EventType = { PRESS: 1, DISMISSED: 0 };
     const drop = (ids) => ids.forEach((id) => { phone.list.delete(id); phone.alarms.delete(id); });
     export default {
@@ -71,7 +83,7 @@ registerHooks({
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
 const { joinLength, joinTime, minutesOf, momentOf, readTime, splitTime } = await load('lib/clockTime.ts');
-const { planReminders, DAYS_PLANNED } = await load('lib/reminderPlan.ts');
+const { planReminders, stillOwed, DAYS_PLANNED } = await load('lib/reminderPlan.ts');
 const { calculateStreak } = await load('lib/habitScore.ts');
 const { settleChallenges } = await load('lib/challengeState.ts');
 const { watchChallenges } = await load('lib/challengeActions.ts');
@@ -206,6 +218,49 @@ stop = again.watchReminders(); await settle();
 check('after a force-stop every alarm is set again', [...phone.alarms.keys()].sort(), planned());
 stop();
 
+// ─── Alarms ───
+const COLOR = '#10B981';
+check('chosen to ring: the same reminder, marked with its colour', [plan({ habits: [habit('h', { reminderAlarm: true })] }), plan({ tasks: [task('t', { reminderAlarm: true })] })]
+  .map((list) => list.every(([, r]) => r.alarm === COLOR)), [true, true]);
+check('the ids do not change with it', plan({ habits: [habit('h', { reminderAlarm: true })] }).map(([id]) => id), plan({ habits: [habit('h')] }).map(([id]) => id));
+const rang = (data) => { const [id, { at }] = plan(data)[0]; return { id, at }; };
+const owed = (before, after) => stillOwed({ ...none, ...after }, rang(before));
+const ringing = { reminderAlarm: true, targetCount: 2 };
+check('a snoozed habit: still open, one of two, done, set to another time, back to a notification, put away', [
+  owed({ habits: [habit('h', ringing)] }, { habits: [habit('h', ringing)] }), owed({ habits: [habit('h', ringing)] }, { habits: [habit('h', { ...ringing, history: [TODAY] })] }),
+  owed({ habits: [habit('h', ringing)] }, { habits: [habit('h', { ...ringing, history: [TODAY, TODAY] })] }), owed({ habits: [habit('h', ringing)] }, { habits: [habit('h', { ...ringing, reminderTime: '19:00' })] }),
+  owed({ habits: [habit('h', ringing)] }, { habits: [habit('h', { targetCount: 2 })] }), owed({ habits: [habit('h', ringing)] }, { habits: [habit('h', { ...ringing, status: 'archived' })] }),
+], [true, true, false, false, false, false]);
+const daily = { reminderAlarm: true, recurType: 'daily' };
+check('a snoozed task: still open, ticked, moved on to its next date', [
+  owed({ tasks: [task('t', daily)] }, { tasks: [task('t', daily)] }), owed({ tasks: [task('t', daily)] }, { tasks: [task('t', { ...daily, completed: true })] }),
+  owed({ tasks: [task('t', daily)] }, { tasks: [task('t', { ...daily, deadlineDate: day(1) })] }),
+], [true, false, false]);
+
+phone.list.clear(); phone.alarms.clear();
+useAppStore.setState({ habits: [habit('loud', { reminderAlarm: true }), habit('calm')], tasks: [task('t', { deadlineDate: soon(2), reminderAlarm: true })], challenges: [], notes: [], pact: undefined, themeMode: 'light' });
+await syncReminders();
+const rings = () => [...phone.rings.keys()].sort();
+const loud = () => planned().filter((id) => /loud|^task_/.test(id));
+check('alarms go to the alarm clock, the rest stay notifications', [rings(), held()], [loud(), planned().filter((id) => id.includes('calm'))]);
+check('the ringing screen gets its words, dark also in the light theme', [phone.look.snoozes, phone.look.dismiss, phone.look.bg, phone.look.snoozed], [[{ minutes: 5, label: 'Snooze 5 min' }, { minutes: 10, label: 'Snooze 10 min' }], 'Dismiss', '#121214', 'Rings again at {time}']);
+check('nothing to repair', await habitRemindersBroken(), false);
+// One went off this minute and was snoozed.
+const clock = new Date(Date.now() - 60000); clock.setSeconds(0, 0);
+const snoozedDay = getFormatDateStr(clock);
+const snoozed = { id: `habit_day_loud_${snoozedDay}_x`, at: clock.getTime(), pending: true };
+useAppStore.setState({ habits: [habit('loud', { reminderAlarm: true, createdAt: Date.now() - 9e9, reminderTime: `${clock.getHours()}:${String(clock.getMinutes()).padStart(2, '0')}` }), habit('calm')], tasks: [] });
+phone.rings.set(snoozed.id, snoozed); await syncReminders();
+check('a snoozed one stays while its habit is open', phone.rings.has(snoozed.id), true);
+store().tickHabit('loud', snoozedDay); await syncReminders();
+check('and goes once it is ticked', phone.rings.has(snoozed.id), false);
+phone.exact = false; await syncReminders();
+check('alarms not allowed: they come as notifications', [rings(), held()], [[], planned()]);
+phone.exact = true; await syncReminders();
+check('allowed again: back to ringing, no notification left beside it', [rings().length > 0, held().some((id) => id.includes('loud'))], [true, false]);
+useAppStore.setState({ habits: [habit('loud')] }); await syncReminders();
+check('switched back to a notification', [rings(), held()], [[], planned()]);
+
 // ─── Deep Work ───
 const session = (extra = {}) => ({ startedAt: Date.now(), durationMs: 25 * 60000, intent: 'free', targetTitle: 'x', open: false, ...extra });
 const alerts = () => [...phone.list.keys()].filter((id) => id.startsWith('dw_'));
@@ -238,6 +293,8 @@ close();
 phone.initial = { notification: { id: 'habit_day_h_2026-12-24_x' } };
 const stopTaps = listenForTaps(); close = openTapsWith(note1); await wait(5);
 check('not again after a reload', opened.length, 2);
+phone.alarmTap = 'task_7_5_z'; phone.listeners.forEach((fn) => fn('active'));
+check('the line of a missed alarm opens its task', opened.at(-1), '/todo 7');
 stopTaps(); close();
 
 // ─── Challenges end by themselves ───

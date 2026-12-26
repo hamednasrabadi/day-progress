@@ -25,6 +25,7 @@ import { CalendarPicker } from '../CalendarPicker';
 import { ColorPicker } from '../ColorPicker';
 import { GlidePills } from '../motion/GlidePills';
 import { Sheet } from '../motion/Sheet';
+import { ReminderType } from '../ReminderType';
 import { TimeInput } from '../TimeInput';
 import { FolderIcon } from './FolderMark';
 import { formatDisplayDate, persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
@@ -74,6 +75,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
   const [hasReminder, setHasReminder] = useState(!!task?.hasReminder);
   const [reminderTime, setReminderTime] = useState(task?.reminderTime ?? '');
   const [reminderOffsetDays, setReminderOffsetDays] = useState(task?.reminderOffsetDays ?? 0);
+  const [reminderAlarm, setReminderAlarm] = useState(!!task?.reminderAlarm);
   const [calOpen, setCalOpen] = useState(!!(task?.startDate || task?.deadlineDate || task?.hasReminder));
   const [dateTab, setDateTab] = useState<'start' | 'due'>(task?.startDate && !task.deadlineDate ? 'start' : 'due');
   const [recurType, setRecurType] = useState<RecurType>(task?.recurType ?? 'none');
@@ -123,6 +125,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
       text: txt.trim(), notes: notes.trim(), color, priority, projectId, promised, recurType, recurDays, recurDayOfMonth,
       startDate: calOpen ? startDate : '', deadlineDate: calOpen ? deadlineDate : '', deadlineTime: calOpen ? readTime(deadlineTime) : '',
       hasReminder: calOpen && hasReminder, reminderTime: calOpen ? readTime(reminderTime) : '', reminderOffsetDays: calOpen && hasReminder ? reminderOffsetDays : 0,
+      reminderAlarm: calOpen && hasReminder && reminderAlarm,
       // A step still in its box counts too.
       subTasks: newSubTxt.trim() ? [...subTasks, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }] : subTasks,
     };
@@ -274,6 +277,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
                         <Text style={lineLabel}>{tr('Alert time')}</Text>
                         <TimeInput value={reminderTime} onChange={setReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
                       </View>
+                      <ReminderType alarm={reminderAlarm} onChange={setReminderAlarm} theme={theme} />
                     </>
                   ) : null}
                 </View>

@@ -7,6 +7,7 @@ import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import notifee, { TriggerType, type AlarmType } from '@notifee/react-native';
 import { useAppStore } from '../store/useAppStore';
+import { ALARMS, alarmsWork, heldAlarms, setAlarms } from './alarms';
 import { DEEP_WORK_PREFIX } from './deepWork';
 import { CAPSULE_CHANNEL_ID, CHALLENGE_CHANNEL_ID, HABIT_CHANNEL_ID, SMALL_ICON, TASK_CHANNEL_ID, alarmManager, ensureAppChannels } from './notifChannels';
 import { planReminders, type Reminder, type ReminderKind } from './reminderPlan';
@@ -18,7 +19,7 @@ const CHANNEL: Record<ReminderKind, string> = { habit: HABIT_CHANNEL_ID, task: T
 
 const plan = () => planReminders(useAppStore.getState(), Date.now(), LIMIT);
 
-/** What the phone holds, Deep Work's own alerts left out. */
+/** The notifications the phone holds, Deep Work's own alerts left out. */
 const scheduledIds = async () => (ANDROID
   ? await notifee.getTriggerNotificationIds()
   : (await Notifications.getAllScheduledNotificationsAsync()).map(n => n.identifier)).filter(id => !id.startsWith(DEEP_WORK_PREFIX));
@@ -56,7 +57,15 @@ export async function askForNotifications(): Promise<void> {
 let firstRun = true;
 async function sync() {
   await ensureAppChannels();
-  const want = plan();
+  const planned = [...plan()];
+  let want = new Map(planned);
+  if (ALARMS) {
+    const work = alarmsWork();
+    try {
+      await setAlarms(work ? planned.filter(([, r]) => r.alarm) : []);
+      if (work) want = new Map(planned.filter(([, r]) => !r.alarm));
+    } catch (e) { console.warn('Alarms could not be set; they come as notifications', e); }
+  }
   // Older versions set some through expo-notifications on Android. All of those are planned here now.
   if (firstRun && ANDROID) await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
   const have = new Set(await scheduledIds());
@@ -69,7 +78,7 @@ async function sync() {
   for (const result of await Promise.allSettled(missing.map(([id, reminder]) => schedule(id, reminder, alarm)))) {
     if (result.status === 'rejected') console.warn('A reminder could not be set', result.reason);
   }
-  if (want.size) askForNotifications();
+  if (planned.length) askForNotifications();
 }
 
 let running: Promise<void> | null = null;
@@ -91,7 +100,7 @@ export async function habitRemindersBroken(): Promise<boolean> {
   if (!useAppStore.getState().habits.some(h => h.status === 'active' && h.hasReminder && h.reminderTime)) return false;
   if (!await notificationsAllowed()) return true;
   await syncReminders();
-  const have = new Set(await scheduledIds());
+  const have = new Set([...await scheduledIds(), ...heldAlarms()]);
   return [...plan()].some(([id, r]) => r.kind === 'habit' && !have.has(id));
 }
 

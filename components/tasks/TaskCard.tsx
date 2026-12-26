@@ -114,7 +114,7 @@ const detailLine = (t: Task, calSystem: CalendarSystem, projectName?: string, wa
   waitsFor ? tr('After: {title}', { title: waitsFor }) : null,
   projectName,
   t.startDate ? tr('Start {date}', { date: formatDisplayDate(t.startDate, calSystem) }) : null,
-  t.hasReminder && t.reminderTime ? tr('Reminder {when} {time}', {
+  t.hasReminder && t.reminderTime ? tr(t.reminderAlarm ? 'Alarm {when} {time}' : 'Reminder {when} {time}', {
     when: t.reminderOffsetDays === 1 ? tr('1 day before') : t.reminderOffsetDays === 2 ? tr('2 days before') : t.reminderOffsetDays === 7 ? tr('1 week before') : tr('same day'),
     time: num(t.reminderTime),
   }) : null,

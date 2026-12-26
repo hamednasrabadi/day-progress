@@ -100,6 +100,7 @@ export type Habit = {
   scheduleType: 'days' | 'interval'; frequency: string[];
   intervalDays?: number; startDate?: string;
   hasReminder?: boolean; reminderTime?: string;
+  reminderAlarm?: boolean; // rings until answered (lib/alarms) instead of a notification
   timeBlock: TimeBlock; status: HabitStatus;
   completionNotes?: Record<string, string>;
   // Set when status === 'retired'. retiredAt (YYYY-MM-DD) freezes the strength
@@ -147,6 +148,7 @@ export type Task = {
   completedAt?: number; createdAt: number;
   startDate?: string; deadlineDate: string; deadlineTime: string;
   hasReminder: boolean; reminderTime?: string; reminderOffsetDays?: number;
+  reminderAlarm?: boolean; // rings until answered (lib/alarms) instead of a notification
   notificationId?: string; // set by older versions only; see lib/taskNotifications.ts
   priority: Priority; color: string;
   subTasks: SubTask[]; hasProgress: boolean; progress: number;

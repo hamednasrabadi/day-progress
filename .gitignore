@@ -54,6 +54,7 @@ app-example
 # generated native folders
 /ios
 /android
+/modules/*/android/build/
 
 # Local-only — your private workspace, never committed. Research, pitch prep,
 # planning notes, code backups, scratch — anything you don't want in the repo.

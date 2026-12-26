@@ -14,7 +14,11 @@ import { completionsOn, getPactStatus } from './pactRules';
 import { upcomingReminders } from './taskRules';
 
 export type ReminderKind = 'habit' | 'task' | 'challenge' | 'capsule';
-export type Reminder = { kind: ReminderKind; at: number; title: string; body: string };
+export type Reminder = {
+  kind: ReminderKind; at: number; title: string; body: string;
+  /** Rings as an alarm (lib/alarms.ts), in this colour, where the phone can do that. */
+  alarm?: string;
+};
 export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'>;
 
 const DAY_MS = 86400000;
@@ -45,7 +49,7 @@ function* habitReminders(habits: Habit[], days: string[]): Generator<[string, Re
       const at = momentOf(day, h.reminderTime);
       if (at === null || !isHabitScheduledOn(h, day) || isAnswered(h, day)) continue;
       yield [`habit_day_${h.id}_${day}`, {
-        kind: 'habit', at, title: h.title, body: habitLine(h, completionsOn(h, day)),
+        kind: 'habit', at, title: h.title, body: habitLine(h, completionsOn(h, day)), ...(h.reminderAlarm ? { alarm: h.color } : {}),
       }];
     }
   }
@@ -98,7 +102,7 @@ function* taskReminders(t: Task, now: number, until: number): Generator<[string,
   // A single date can be months away; only repeating tasks need a horizon.
   const repeats = !!t.recurType && t.recurType !== 'none';
   for (const at of upcomingReminders(t, now, repeats ? until : Infinity)) {
-    yield [`task_${t.id}_${at}`, { kind: 'task', at, title: t.text.trim() || tr('Task reminder'), body }];
+    yield [`task_${t.id}_${at}`, { kind: 'task', at, title: t.text.trim() || tr('Task reminder'), body, ...(t.reminderAlarm ? { alarm: t.color } : {}) }];
   }
 }
 
@@ -146,3 +150,9 @@ export function planReminders(s: ReminderSource, now: number, limit: number): Ma
     .slice(0, limit)
     .map(([id, r]) => [`${id}_${hash(`${r.at}${r.title}${r.body}`)}`, r]));
 }
+
+const withoutHash = (id: string) => id.slice(0, id.lastIndexOf('_'));
+
+/** Whether an alarm that went off is still wanted: its habit or task not ticked, moved or switched off since. */
+export const stillOwed = (s: ReminderSource, { id, at }: { id: string; at: number }): boolean =>
+  [...planReminders(s, at - 1, Infinity)].some(([other, r]) => !!r.alarm && r.at === at && withoutHash(other) === withoutHash(id));
