@@ -21,7 +21,9 @@ import * as SystemUI from 'expo-system-ui';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { preloadSounds } from '../lib/sounds';
 import { ensureAppChannels } from '../lib/notifChannels';
-import { flushStore, useAppStore } from '../store/useAppStore';
+import { nightLine } from '../lib/easterEggs';
+import { whisper } from '../lib/whisper';
+import { flushStore, storage, useAppStore } from '../store/useAppStore';
 import { Whisper } from '../components/Whisper';
 import { DeepWorkHost } from '../components/deepwork/DeepWorkHost';
 import { closeDeepWork, openSession } from '../components/deepwork/session';
@@ -50,6 +52,9 @@ Notifications.setNotificationHandler({
     shouldShowList: true,
   }),
 });
+
+/** The night the app last said something about being opened so late. */
+const NIGHT_KEY = 'dawn-night-said';
 
 export default function RootLayout() {
   // ── Layout direction ── bring RTL/LTR in line with the chosen language. In an
@@ -118,6 +123,23 @@ export default function RootLayout() {
     SystemUI.setBackgroundColorAsync(theme.bg);
   }, [theme.bg]);
   const showIntro = hydrated && !introSeen;
+
+  // Opened in the middle of the night: one line, once, when the screen has settled.
+  const settled = hydrated && introSeen;
+  useEffect(() => {
+    if (!settled) return;
+    let saying: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      const today = todayStr();
+      const line = nightLine(new Date(), storage.getString(NIGHT_KEY), today);
+      if (!line) return;
+      storage.set(NIGHT_KEY, today);
+      saying = setTimeout(() => whisper(line, { now: true, mark: 'moon' }), 1800);
+    };
+    look();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') look(); });
+    return () => { clearTimeout(saying); sub.remove(); };
+  }, [settled]);
 
   // ── Progressive-unlock plumbing ─────────────────────────────────────────
   // installDate stamps once (first launch ever, action is idempotent so

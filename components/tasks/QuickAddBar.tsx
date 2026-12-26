@@ -7,6 +7,7 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { tr } from '../../lib/i18n';
 import { useTabBarMetrics } from '../../lib/tabBarMetrics';
+import { arriveRows } from '../../lib/rowMotion';
 import { addTask } from '../../lib/taskActions';
 import { TextInput } from '../../lib/typography';
 import { persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
@@ -21,7 +22,7 @@ export function QuickAddBar({ theme, onAdded }: { theme: Theme; onAdded: () => v
     const isVoid = text === ' ';
     if (!isVoid && !text.trim()) return;
     Haptics.impactAsync(isVoid ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium);
-    addTask({ text: isVoid ? text : text.trim() });
+    arriveRows(() => [addTask({ text: isVoid ? text : text.trim() })]);
     setText('');
     if (!isVoid) onAdded();
   };

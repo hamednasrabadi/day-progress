@@ -3,6 +3,7 @@
  *
  * No pill/background: the active tab LIGHTS UP — icon crossfades grey→accent, scales
  * up + lifts, label reveals. Inactive = icon-only. Soft spring; Light haptic on change.
+ * Under the finger the icon gives a little; when its tab opens (or turns to its other side) it hops.
  *
  * SMOOTHNESS: the highlight is driven by an OPTIMISTIC shared value (`active`) that we
  * set synchronously in onPress — so the footer animates on the UI thread the instant
@@ -25,11 +26,11 @@
  */
 
 import React, { useEffect } from 'react';
-import { StyleSheet, View, Pressable, Platform, type ViewStyle } from 'react-native';
+import { StyleSheet, View, Pressable, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Animated, { useSharedValue, useDerivedValue, useAnimatedStyle, withSpring, withTiming, interpolate, type SharedValue } from 'react-native-reanimated';
+import Animated, { useSharedValue, useDerivedValue, useAnimatedStyle, useAnimatedReaction, withSequence, withSpring, withTiming, interpolate, type SharedValue } from 'react-native-reanimated';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { FEATURE_IDS, useIsUnlocked, useIsNew, useDaysSinceInstall } from '../lib/unlocks';
 import { useAppStore } from '../store/useAppStore';
@@ -42,6 +43,7 @@ import { DeepWorkStrip } from './deepwork/DeepWorkStrip';
 
 const ACCENT = '#3B82F6';     // active icon + label — a blue that reads on every theme
 const SOFT = { damping: 20, stiffness: 150, mass: 1 };
+const BOUNCE = { damping: 8, stiffness: 240, mass: 0.7 };
 // bg / border / inactive now come from the active theme (light / graphite / navy),
 // computed per-render in AnimatedTabBar and passed down so the footer matches.
 
@@ -61,16 +63,21 @@ const TabButton = React.memo(function TabButton({ index, active, name, showLabel
   const faces = other ? [META[name], other] : [META[name]];
   // Driven off `active` (optimistic), NOT a `focused` prop — so it starts on tap.
   const progress = useDerivedValue(() => withSpring(active.value === index ? 1 : 0, SOFT));
-  const iconWrap = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(progress.value, [0, 1], [1, 1.1]) }, { translateY: interpolate(progress.value, [0, 1], [0, -2]) }] }));
+  const held = useSharedValue(0);
+  const hop = useSharedValue(0);
+  // On the UI thread with the highlight, so a screen that is slow to open doesn't hold it back.
+  useAnimatedReaction(() => (active.value === index ? (turned ? 2 : 1) : 0), (now, before) => {
+    if (now && before !== null && now !== before) hop.value = withSequence(withTiming(1, { duration: 110 }), withSpring(0, BOUNCE));
+  }, [index, turned]);
+  const iconWrap = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(progress.value, [0, 1], [1, 1.1]) + hop.value * 0.12 - held.value * 0.12 }, { translateY: interpolate(progress.value, [0, 1], [0, -2]) - hop.value * 5 }] }));
   const grey = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
   const on = useAnimatedStyle(() => ({ opacity: progress.value }));
   const labelS = useAnimatedStyle(() => ({ opacity: showLabel ? progress.value : 0 }));
   const turn = useDerivedValue(() => withTiming(turned ? 1 : 0, { duration: 200 }));
   const front = useAnimatedStyle(() => ({ opacity: 1 - turn.value }));
   const back = useAnimatedStyle(() => ({ opacity: turn.value }));
-  const press = ({ pressed }: { pressed: boolean }): ViewStyle => ({ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2, transform: [{ scale: pressed ? 0.92 : 1 }] });
   return (
-    <Pressable onPress={onPress} style={press} accessibilityRole="button" accessibilityState={{ selected: focused }} accessibilityLabel={faces[turned ? 1 : 0].label}>
+    <Pressable onPress={onPress} onPressIn={() => { held.value = withTiming(1, { duration: 80 }); }} onPressOut={() => { held.value = withSpring(0, BOUNCE); }} style={styles.tab} accessibilityRole="button" accessibilityState={{ selected: focused }} accessibilityLabel={faces[turned ? 1 : 0].label}>
       <Animated.View style={[{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }, iconWrap]}>
         {faces.map(({ icon }, i) => (
           <Animated.View key={icon} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }, i ? back : front]}>
@@ -86,6 +93,8 @@ const TabButton = React.memo(function TabButton({ index, active, name, showLabel
     </Pressable>
   );
 });
+
+const styles = StyleSheet.create({ tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 } });
 
 export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();

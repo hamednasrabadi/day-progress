@@ -27,6 +27,7 @@ import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib
 import { dirIcon, textAlignFor } from '../../lib/rtl';
 import { SettingsSheet } from '../../components/SettingsSheet';
 import { WhisperToast } from '../../components/WhisperToast';
+import { DayRing } from '../../components/habits/DayRing';
 import { whisper, whisperOnce } from '../../lib/whisper';
 import { useTappedItem } from '../../lib/tappedItem';
 import notifee from '@notifee/react-native';
@@ -590,6 +591,13 @@ export default function HabitsScreen() {
     return data;
   }, [habits, scheduledHabits, selectedDateStr, todayStr]);
 
+  // The same count as the headers above the habits: rest and skipped days are closed too.
+  const dayCount = useMemo(() => {
+    let done = 0, total = 0;
+    for (const row of flashListData) if (row.type === 'header') { done += row.completed; total += row.total; }
+    return { done, total };
+  }, [flashListData]);
+
   // Memoized storage list
   const storageActive = useMemo(() => habits.filter((h: Habit) => h.status === 'active'), [habits]);
   const storageArchived = useMemo(() => habits.filter((h: Habit) => h.status === 'archived'), [habits]);
@@ -883,6 +891,10 @@ export default function HabitsScreen() {
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
+                  {/* Today's ring; away from today the way back stands in its place. */}
+                  {selectedDateStr === todayStr && todayVisible && dayCount.total > 0 && (
+                    <Animated.View entering={FadeIn.duration(160)}><DayRing {...dayCount} theme={theme} /></Animated.View>
+                  )}
                   {(selectedDateStr !== todayStr || !todayVisible) && (
                     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
                       <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>

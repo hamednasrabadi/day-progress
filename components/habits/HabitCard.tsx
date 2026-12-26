@@ -1,19 +1,21 @@
 /**
  * One habit on the Habits tab: hold (or tap the circle) to complete, tap to open,
- * swipe right to archive, swipe left to rest or skip.
+ * swipe right to archive, swipe left to rest or skip. Done, the circle fills from its
+ * middle and the check is written in it; a habit of several times fills a part each time.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated as RNAnimated, Pressable, TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import { Swipeable } from 'react-native-gesture-handler';
-import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, useReducedMotion, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, cancelAnimation, interpolate, runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, useReducedMotion, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Text } from '../../lib/typography';
 import { addDays, getFormatDateStr, isEditableDay } from '../../lib/days';
 import { percentText, ratio, tr } from '../../lib/i18n';
 import { PHYSICAL_LEFT } from '../../lib/rtl';
 import { playSfx } from '../../lib/sounds';
 import { hexToRgba, strengthColor, type Theme } from '../../lib/timelineTheme';
+import { DrawnTick } from '../DrawnTick';
 import { CompletionSpark } from './CompletionSpark';
 
 // ─── SWIPE ACTION RENDERERS (stable — defined outside component, never recreated) ───
@@ -63,6 +65,9 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   const shake = useSharedValue(0);
   const pop = useSharedValue(1);
   const spark = useSharedValue(0);
+  // Both rest where nothing is left to play: the last tick is in (1), the last undo is out (0).
+  const fill = useSharedValue(1);
+  const drain = useSharedValue(0);
   const reducedMotion = useReducedMotion();
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sweepTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -99,7 +104,9 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   useEffect(() => {
     for (const v of [shake, spark]) { cancelAnimation(v); v.value = 0; }
     cancelAnimation(pop); pop.value = 1;
-  }, [habit.id, selectedDateStr, shake, pop, spark]);
+    cancelAnimation(fill); fill.value = 1;
+    cancelAnimation(drain); drain.value = 0;
+  }, [habit.id, selectedDateStr, shake, pop, spark, fill, drain]);
 
   const underWay = useRef(0);
   const act = useCallback((action: 'done' | 'pending') => {
@@ -123,9 +130,16 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   const complete = useCallback(() => {
     // 3 of 3, not 1 of 3.
     const finishesDay = countRef.current + 1 >= targetRef.current;
+    drain.value = 0;
+    fill.value = 0;
+    fill.value = withTiming(1, { duration: finishesDay ? 340 : 220, easing: Easing.out(Easing.cubic) });
     act('done');
     playSfx('check');
-    if (!finishesDay) { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); return; }
+    if (!finishesDay) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      pop.value = withSequence(withTiming(1.1, { duration: 90 }), withTiming(1, { duration: 160 }));
+      return;
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (reducedMotion) return;
     const step = { duration: 45, easing: Easing.inOut(Easing.quad) };
@@ -133,7 +147,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     pop.value = withSequence(withTiming(1.22, { duration: 110, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 190, easing: Easing.out(Easing.quad) }));
     spark.value = 0;
     spark.value = withDelay(70, withTiming(1, { duration: 440, easing: Easing.out(Easing.quad) }));
-  }, [act, reducedMotion, shake, pop, spark]);
+  }, [act, reducedMotion, shake, pop, spark, fill, drain]);
 
   const triggerComplete = useCallback(() => {
     hasJustSwept.current = true;
@@ -144,13 +158,19 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     // Flag stays true until next handlePressIn resets it — blocks tap-through
   }, [complete, progress, scale]);
 
+  // The colour runs back out of the circle.
+  const empty = useCallback(() => {
+    if (statusRef.current === 'done') { drain.value = 1; drain.value = withTiming(0, { duration: 180, easing: Easing.in(Easing.quad) }); }
+    act('pending');
+  }, [act, drain]);
+
   const triggerUndo = useCallback(() => {
     hasJustSwept.current = true;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     scale.value = withSequence(withSpring(0.95), withSpring(1));
-    act('pending');
+    empty();
     // Flag stays true until next handlePressIn resets it
-  }, [act, scale]);
+  }, [empty, scale]);
 
   const handlePressIn = useCallback(() => {
     // Reset the "held long enough to block tap" flag each press
@@ -204,8 +224,8 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
     if (statusRef.current !== 'done') { complete(); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
     playSfx('undo');
-    act('pending');
-  }, [complete, act, onLocked]);
+    empty();
+  }, [complete, empty, onLocked]);
 
   const handleArchive = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -213,13 +233,24 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
   }, [habit.id, onArchive]);
 
   const lit = isNext && currentStatus === 'pending';
+  const isDone = currentStatus === 'done';
+  const isPending = currentStatus === 'pending';
+  const step = 1 / Math.max(1, habit.targetCount);
+  const part = isDone ? 1 : isPending ? Math.min(1, todayCount * step) : 0;
   const sweepStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%`, backgroundColor: habit.color }));
   const cardStyle = useAnimatedStyle(() => ({ 
     transform: [{ translateX: shake.value }, { scale: scale.value }],
-    borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : lit ? habit.color : theme.border
-  }));
+    borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : lit ? habit.color : theme.border,
+    opacity: isDone ? interpolate(fill.value, [0.4, 1], [1, 0.5], 'clamp') : isPending ? 1 - drain.value * 0.5 : 0.5,
+  }), [currentStatus, habit.color, theme, lit, isDone, isPending]);
 
   const circleStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  // From where the last tick left it to where this one takes it.
+  const discStyle = useAnimatedStyle(() => ({
+    opacity: isDone || drain.value > 0 ? 1 : 0.28,
+    transform: [{ scale: part > 0 ? part - step * (1 - fill.value) : drain.value }],
+  }), [part, step, isDone]);
+  const written = useDerivedValue(() => interpolate(fill.value, [0.45, 1], [0, 1], 'clamp'));
 
   // Memoize the swipe renderers so Swipeable doesn't recreate them each render
   const renderLeft = useMemo(() => makeLeftActions(theme), [theme]);
@@ -236,7 +267,7 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
         onSwipeableOpen={(direction) => { if (direction === 'left') handleArchive(); }}
         containerStyle={{ overflow: 'visible' }} childrenContainerStyle={{ overflow: 'visible' }}
       >
-        <Animated.View style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 12, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle, currentStatus !== 'pending' && { opacity: 0.5 }]}>
+        <Animated.View style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 12, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle]}>
           {currentStatus === 'pending' && <Animated.View style={[{ position: 'absolute', bottom: 0, left: 0, height: 4 }, sweepStyle]} />}
           
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 20, flex: 1 }}>
@@ -245,10 +276,12 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
               onPress={handleToggle}
               style={{ marginRight: 16 }}
             >
-              <Animated.View style={[{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center', borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border, backgroundColor: currentStatus === 'done' ? habit.color : 'transparent' }, circleStyle]}>
+              <Animated.View style={[{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center', borderColor: currentStatus === 'done' ? habit.color : currentStatus === 'skipped' ? theme.danger : currentStatus === 'rest' ? theme.freeze : theme.border}, circleStyle]}>
+                <Animated.View style={[{ position: 'absolute', width: 28, height: 28, borderRadius: 14, backgroundColor: habit.color }, discStyle]} />
                 {currentStatus === 'rest' ? <Feather name="coffee" size={12} color={theme.freeze} /> :
                  currentStatus === 'skipped' ? <Feather name="x" size={12} color={theme.danger} /> :
-                 <Feather name={currentStatus === 'done' ? "check" : habit.icon} size={12} color={currentStatus === 'done' ? theme.bg : theme.textSub} />}
+                 currentStatus === 'done' ? <DrawnTick shape="check" size={14} color={theme.bg} progress={written} /> :
+                 <Feather name={habit.icon} size={12} color={theme.textSub} />}
               </Animated.View>
             </TouchableOpacity>
 

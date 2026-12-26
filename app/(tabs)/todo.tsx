@@ -33,6 +33,8 @@ import { TodayPicker } from '../../components/tasks/TodayPicker';
 import { ToolTiles } from '../../components/tasks/ToolTiles';
 import { UndoBar } from '../../components/tasks/UndoBar';
 import { WhisperToast } from '../../components/WhisperToast';
+import { GlideCell, Row, RowMotion } from '../../components/tasks/RowMotion';
+import { arriveRows, leaveRow, useHeldRows, useRowMotion } from '../../lib/rowMotion';
 import { useTappedItem } from '../../lib/tappedItem';
 import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
@@ -65,19 +67,19 @@ type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?
 const checkTask = (id: string) => {
   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   const store = useAppStore.getState();
-  if (store.reopenTask(id)) { playSfx('undo'); return; }
+  if (store.tasks.find(t => t.id === id)?.completed) { leaveRow(id, 'reopened', () => store.reopenTask(id)); playSfx('undo'); return; }
   const isVoid = store.tasks.find(t => t.id === id)?.text === ' ';
-  const done = store.completeTask(id);
+  const done = leaveRow(id, 'done', () => store.completeTask(id));
   if (!done) return;
   playSfx(done.keptPromise ? 'success' : 'complete');
   if (isVoid) whisperOnce('the_void', tr('You created nothing. The system accepted it. Some days are like that.'), 400);
   else if (!done.repeats && useAppStore.getState().tasks.filter(t => t.completed && t.completedAt).length >= 50) whisperOnce('fifty_tasks', tr("50 down. You're not just planning anymore."), 450);
 };
 const checkSubTask = (id: string, subId: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('tap'); toggleSubTask(id, subId); };
-const trash = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); playSfx('undo'); trashTask(t.id); };
-const archive = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); archiveTask(t.id); };
+const trash = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); playSfx('undo'); leaveRow(t.id, 'removed', () => trashTask(t.id)); };
+const archive = (t: Task) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); leaveRow(t.id, 'removed', () => archiveTask(t.id)); };
 const addStepTo = (id: string, text: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); useAppStore.getState().markDotSeen(FEATURE_IDS.SUBTASKS); addStep(id, text); };
-const moveToday = (id: string) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); playSfx('tap'); toggleToday(id); };
+const moveToday = (id: string) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); playSfx('tap'); arriveRows(() => { toggleToday(id); return [id]; }); };
 const reclaimed = () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); whisperOnce('reclaim_first', tr('Reclaimed. The drift ends.'), 350); };
 const reclaim = (id: string) => { reclaimTask(id); reclaimed(); };
 const firstTaskAdded = () => { if (useAppStore.getState().tasks.length === 1) whisperOnce('first_task', tr('First task captured. The list begins.'), 450); };
@@ -122,6 +124,7 @@ export default function TodoScreen() {
     () => buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen }),
     [tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen]);
   const { today, activeProjects } = feed;
+  const rows = useHeldRows(feed.rows);
 
   // The ten most pressing tasks that wait for nothing, then today's unfinished habits.
   const adhdPool = useMemo((): AdhdItem[] => [
@@ -213,6 +216,7 @@ export default function TodoScreen() {
   const [swept, setSwept] = useState<Task[]>([]);
   const sweepingNow = useRef(false);
   const reducedMotion = useReducedMotion();
+  useEffect(() => useRowMotion.setState({ still: reducedMotion }), [reducedMotion]);
   const sweep = useCallback(() => {
     const count = latestFeed.current.rows.filter(r => r.type === 'task' && r.sweepIndex !== undefined).length;
     if (!count || sweepingNow.current) return;
@@ -245,10 +249,10 @@ export default function TodoScreen() {
   }), [openEditor, openOrder, putAwayProject, sweep]);
 
   const renderItem = useCallback(({ item }: { item: FeedRow }) => {
-    const inPanel = (row: React.ReactElement) => item.folder ? <FolderPanel {...item.folder} theme={theme}>{row}</FolderPanel> : row;
+    const inPanel = (row: React.ReactElement) => <Row rowId={item.id} taskId={item.type === 'task' ? item.task.id : undefined}>{item.folder ? <FolderPanel {...item.folder} theme={theme}>{row}</FolderPanel> : row}</Row>;
     if (item.type !== 'task') return inPanel(<FeedRowView item={item} now={now} theme={theme} calSystem={calendarType} actions={actions} />);
     const card = (
-      <TaskCard
+      <RowMotion taskId={item.task.id}><TaskCard
         task={item.task}
         urgency={item.urgency}
         late={lateText(item.task, now)}
@@ -272,9 +276,9 @@ export default function TodoScreen() {
         onExpand={toggleExpanded}
         onReclaim={reclaim}
         onRest={askRest}
-      />
+      /></RowMotion>
     );
-    return item.sweepIndex === undefined ? inPanel(card) : <SweepAway index={item.sweepIndex} active={sweeping}>{card}</SweepAway>;
+    return inPanel(item.sweepIndex === undefined ? card : <SweepAway index={item.sweepIndex} active={sweeping}>{card}</SweepAway>);
   }, [now, theme, calendarType, actions, activeProjects, sweeping, editTask, toggleExpanded, askRest]);
 
   const deletingProject = projects.find(p => p.id === deletingProjectId);
@@ -305,7 +309,8 @@ export default function TodoScreen() {
           <View style={{ flex: 1 }}>
             <FlashList
               ref={listRef}
-              data={feed.rows}
+              data={rows}
+              CellRendererComponent={GlideCell}
               keyExtractor={item => item.id}
               // One recycling pool per kind of row: a cell reused across kinds can paint blank.
               getItemType={item => (item.type !== 'task' ? item.type : item.folder ? 'folder_task' : item.sweepIndex !== undefined ? 'done' : 'task')}
@@ -318,7 +323,7 @@ export default function TodoScreen() {
             />
           </View>
           <View>
-            {swept.length ? <UndoBar key={swept[0].id} message={tr(swept.length === 1 ? '{count} task moved to the archive' : '{count} tasks moved to the archive', { count: swept.length })} theme={theme} onUndo={() => { undoSweep(swept); playSfx('undo'); forgetSwept(); }} onGone={forgetSwept} /> : null}
+            {swept.length ? <UndoBar key={swept[0].id} message={tr(swept.length === 1 ? '{count} task moved to the archive' : '{count} tasks moved to the archive', { count: swept.length })} theme={theme} onUndo={() => { arriveRows(() => { undoSweep(swept); return swept.map(t => t.id); }); playSfx('undo'); forgetSwept(); }} onGone={forgetSwept} /> : null}
           </View>
           <QuickAddBar theme={theme} onAdded={firstTaskAdded} />
           <WhisperToast theme={theme} bottom={96} />

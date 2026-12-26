@@ -8,15 +8,17 @@ import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react
 
 const RAYS = [0, 1, 2, 3, 4, 5];
 const START = 18; // just outside the 28 px circle, which swells for a moment
+/** On a task the card's edge is close and cuts off what crosses it. */
+const START_NEAR = 15;
 
-function Ray({ index, color, progress }: { index: number; color: string; progress: SharedValue<number> }) {
+function Ray({ index, color, progress, near }: { index: number; color: string; progress: SharedValue<number>; near: boolean }) {
   // Alternating long and short, so it reads as a spark and not a loading wheel.
   const long = index % 2 === 0;
   const style = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, 0.08, 0.6, 1], [0, 1, 1, 0]),
     transform: [
       { rotate: `${index * 60 + 30}deg` },
-      { translateY: -interpolate(progress.value, [0, 1], [START, START + (long ? 14 : 10)]) },
+      { translateY: -interpolate(progress.value, [0, 1], near ? [START_NEAR, START_NEAR + (long ? 9 : 6)] : [START, START + (long ? 14 : 10)]) },
       { scaleY: interpolate(progress.value, [0, 0.3, 0.6, 1], [0.3, 1, 0.8, 0.2]) },
     ],
   }));
@@ -24,10 +26,10 @@ function Ray({ index, color, progress }: { index: number; color: string; progres
 }
 
 /** Place it on the centre of the circle: it takes no space and no touches. */
-export function CompletionSpark({ color, progress }: { color: string; progress: SharedValue<number> }) {
+export function CompletionSpark({ color, progress, near = false }: { color: string; progress: SharedValue<number>; near?: boolean }) {
   return (
     <View pointerEvents="none" style={styles.centre}>
-      {RAYS.map(i => <Ray key={i} index={i} color={color} progress={progress} />)}
+      {RAYS.map(i => <Ray key={i} index={i} color={color} progress={progress} near={near} />)}
     </View>
   );
 }

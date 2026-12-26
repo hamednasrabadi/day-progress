@@ -15,6 +15,7 @@ import { num, toLatinDigits, tr } from '../../lib/i18n';
 import { WEEKDAYS_SHORT, gregorianDate, withWeekday } from '../../lib/i18n/dates';
 import { DEFAULT_COLOR, PALETTE } from '../../lib/palette';
 import { JS_DAY_SHORT, calculateNextOccurrence } from '../../lib/recurrence';
+import { arriveRows } from '../../lib/rowMotion';
 import { addTask, saveTask } from '../../lib/taskActions';
 import { Text, TextInput } from '../../lib/typography';
 import { FEATURE_IDS, useIsNew, useIsUnlocked } from '../../lib/unlocks';
@@ -26,6 +27,9 @@ import { FolderIcon } from './FolderMark';
 import { formatDisplayDate, persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
 
 const REPEAT_OPTIONS = ['none', 'daily', 'weekly', 'monthly', 'custom'] as RecurType[];
+
+/** A new task rises into the list once this window is out of the way. */
+const SLIDE_DOWN = 260;
 
 export function TaskEditor({ visible, task, projectId: startIn, sectionId, projects, theme, calSystem, onClose, onAdded }: {
   visible: boolean;
@@ -88,7 +92,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
   const save = () => {
     if (txt === ' ' && !task) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      addTask({ text: ' ' });
+      arriveRows(() => [addTask({ text: ' ' })], SLIDE_DOWN);
       onClose();
       return;
     }
@@ -113,7 +117,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
       // A step still in its box counts too.
       subTasks: newSubTxt.trim() ? [...subTasks, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }] : subTasks,
     };
-    if (task) saveTask(task.id, fields); else { addTask({ ...fields, sectionId: projectId === startIn ? sectionId : undefined }); onAdded(); }
+    if (task) saveTask(task.id, fields); else { arriveRows(() => [addTask({ ...fields, sectionId: projectId === startIn ? sectionId : undefined })], SLIDE_DOWN); onAdded(); }
     onClose();
   };
 

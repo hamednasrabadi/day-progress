@@ -3,16 +3,21 @@
  * adds it to Today or takes it out, swiping left offers Archive and Trash. Dates and lateness are worked out by the list.
  * One that waits for its turn in a chain is faint, only a title and a circle, until its turn comes or a tap opens it.
  */
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated as RNAnimated, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
 import { Swipeable } from 'react-native-gesture-handler';
+import Animated, { Easing, interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { DOT, LIST_SEPARATOR, num, ratio, tr } from '../../lib/i18n';
 import { Text } from '../../lib/typography';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
+import { useRowMotion } from '../../lib/rowMotion';
 import type { ChainPlace } from '../../lib/taskRules';
 import type { CalendarSystem, Project, Task, UrgencyLevel } from '../../store/useAppStore';
 import { openPicker } from '../deepwork/session';
+import { DrawnTick } from '../DrawnTick';
+import { CompletionSpark } from '../habits/CompletionSpark';
 import { SubtaskList } from './SubtaskList';
 import { formatDisplayDate, hexToRgba, isPressing, rtlTextStyle, type Theme } from './shared';
 
@@ -63,6 +68,40 @@ const makeRemovePanel = (theme: Theme, onArchive: () => void, onTrash: () => voi
   </View>
 );
 
+const TICK_MS = 280;
+
+/** The circle of a task without steps. Ticked, its colour washes over it, the check is written and a small spark leaves it. */
+function TickCircle({ done, played, color }: { done: boolean; played: boolean; color: string }) {
+  // Rests at 0 and counts only while a tick plays.
+  const run = useSharedValue(0);
+  useEffect(() => { run.value = played ? withTiming(1, { duration: TICK_MS, easing: Easing.out(Easing.cubic) }) : withDelay(60, withTiming(0, { duration: 0 })); }, [played, run]);
+  const written = useDerivedValue(() => (played ? run.value : done ? 1 : 0), [played, done]);
+  const wash = useAnimatedStyle(() => ({ opacity: played && done ? interpolate(run.value, [0, 0.4, 1], [0, 0.3, 0]) : 0, transform: [{ scale: 0.3 + run.value * 0.9 }] }), [played, done]);
+  const swell = useAnimatedStyle(() => ({ transform: [{ scale: played ? interpolate(run.value, [0, 0.45, 1], [1, 1.14, 1]) : 1 }] }), [played]);
+  const spark = useDerivedValue(() => (played && done ? run.value : 0), [played, done]);
+  return (
+    <Animated.View style={[{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }, swell]}>
+      <Animated.View style={[{ position: 'absolute', width: 26, height: 26, borderRadius: 13, backgroundColor: color }, wash]} />
+      {/* The check of "check-circle" leaves its ring open at the top right, so the two rings differ. */}
+      {done ? <Svg width={26} height={26} viewBox="0 0 24 24" style={{ position: 'absolute' }}><Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" stroke={color} strokeWidth={2} strokeLinecap="round" fill="none" /></Svg> : <Feather name="circle" size={26} color={color} style={{ position: 'absolute' }} />}
+      {done ? <DrawnTick shape="inCircle" size={26} color={color} progress={written} /> : null}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 13, top: 13 }}><CompletionSpark near color={color} progress={spark} /></View>
+    </Animated.View>
+  );
+}
+
+/** The circle of a task with steps: it fills up as they are done. Key it by task: a recycled row must not rise from another one's level. */
+function StepLevel({ level, color }: { level: number; color: string }) {
+  const height = useSharedValue(level);
+  useEffect(() => { height.value = withTiming(level, { duration: 320, easing: Easing.out(Easing.cubic) }); }, [level, height]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: 22 * (1 - height.value / 100) }] }));
+  return (
+    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: color, overflow: 'hidden' }}>
+      <Animated.View style={[{ height: 22, backgroundColor: color }, style]} />
+    </View>
+  );
+}
+
 const CardButton = ({ icon, label, theme, onPress }: { icon: keyof typeof Feather.glyphMap; label: string; theme: Theme; onPress: () => void }) => (
   <TouchableOpacity onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 9, paddingHorizontal: 13, borderRadius: 11, borderWidth: 1, borderColor: theme.border }}>
     <Feather name={icon} size={13} color={theme.textSub} />
@@ -87,6 +126,9 @@ export const TaskCard = React.memo(function TaskCard({
   onCheck, onSubCheck, onAddStep, onToday, onChain, onTrash, onArchive, onEdit, onExpand, onReclaim, onRest
 }: TaskCardProps) {
   const isUrgent = isPressing(urgency);
+  // The list still shows the task as it was while its tick plays (lib/rowMotion.ts).
+  const leaving = useRowMotion(s => s.leaving[task.id]);
+  const isDone = leaving === 'done' || (task.completed && leaving !== 'reopened');
 
   const deepWorkUnlocked = useIsUnlocked(FEATURE_IDS.DEEP_WORK);
   // Inside its own folder the folder's name would only repeat the header.
@@ -99,7 +141,7 @@ export const TaskCard = React.memo(function TaskCard({
   // Lifeless state — deadline passed, task not completed. Colors drain to grey;
   // only the red date pill retains its alarm-color. The card still reads as a task,
   // just one that the world has moved past.
-  const isDead = urgency === 'overdue' && !task.completed;
+  const isDead = urgency === 'overdue' && !isDone;
   const deadColor = theme.textSub; // muted grey for title + checkbox + border when dead
 
   // Promise visual state — drives the left accent stripe + "kept/broken"
@@ -148,7 +190,7 @@ export const TaskCard = React.memo(function TaskCard({
         animationOptions={{ speed: 24, bounciness: 0 }}
         onSwipeableOpen={(side) => { if (side === 'left') { swipe.current?.close(); onToday(task.id); } }}
       >
-        <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: isFaint ? 1 : promiseStripeWidth, borderColor: theme.border, borderLeftColor: isFaint ? theme.border : isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: task.completed ? 0.65 : isFaint ? 0.55 : 1 }}>
+        <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: isFaint ? 1 : promiseStripeWidth, borderColor: theme.border, borderLeftColor: isFaint ? theme.border : isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: isDone ? 0.65 : isFaint ? 0.55 : 1 }}>
           <TouchableOpacity
             activeOpacity={0.85}
             onLongPress={() => onEdit(task)}
@@ -160,16 +202,14 @@ export const TaskCard = React.memo(function TaskCard({
             style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: isFaint ? 12 : 18, paddingStart: isFaint ? 20 : 18, paddingEnd: 18 }}>
             <TouchableOpacity onPress={() => onCheck(task.id)} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ width: 26, alignItems: 'center', marginRight: 16 }}>
               {isFaint ? <Feather name="circle" size={20} color={theme.textSub} /> : (task.subTasks || []).length > 0 ? (
-                <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: isDead ? deadColor : task.color, overflow: 'hidden', justifyContent: 'flex-end' }}>
-                  <View style={{ height: `${task.progress}%`, backgroundColor: isDead ? deadColor : task.color, width: '100%' }} />
-                </View>
+                <StepLevel key={task.id} level={isDone ? 100 : task.progress} color={isDead ? deadColor : task.color} />
               ) : (
-                <Feather name={task.completed ? "check-circle" : "circle"} size={26} color={isDead ? deadColor : task.color} />
+                <TickCircle done={isDone} played={leaving === 'done'} color={isDead ? deadColor : task.color} />
               )}
             </TouchableOpacity>
 
             <View style={{ flex: 1 }}>
-              <Text style={[{ color: isDead && !isFaint ? theme.textSub : theme.textMain, fontSize: isFaint ? 15 : 17, fontWeight: isDead || isFaint ? '600' : '800', marginBottom: isFaint ? 0 : 6, textDecorationLine: task.completed ? 'line-through' : 'none' }, rtlTextStyle(task.text)]} numberOfLines={isExp ? undefined : 2}>{task.text}</Text>
+              <Text style={[{ color: isDead && !isFaint ? theme.textSub : theme.textMain, fontSize: isFaint ? 15 : 17, fontWeight: isDead || isFaint ? '600' : '800', marginBottom: isFaint ? 0 : 6, textDecorationLine: isDone ? 'line-through' : 'none' }, rtlTextStyle(task.text)]} numberOfLines={isExp ? undefined : 2}>{task.text}</Text>
 
               {isFaint ? null : isDead ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
