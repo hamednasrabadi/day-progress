@@ -3,14 +3,13 @@ import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { tintOver } from '../../lib/color';
-import { IS_RTL, num, ratio, tr } from '../../lib/i18n';
+import { num, tr } from '../../lib/i18n';
 import type { FeedRow } from '../../lib/taskFeed';
 import { Text } from '../../lib/typography';
 import type { CalendarSystem, UrgencyLevel } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
 import { ReorderButton } from '../ReorderSheet';
-import { FolderProgress, FolderTile, folderChip, folderGround } from './FolderMark';
+import { FolderDone, FolderHead, folderChip } from './FolderMark';
 import type { SeparatorRequest } from './SeparatorModal';
 import { formatDisplayDate, hexToRgba, lateText, rtlTextStyle, type Theme } from './shared';
 
@@ -32,16 +31,6 @@ export type FeedActions = {
   reclaimProject: (id: string) => void;
   deleteProject: (id: string) => void;
 };
-
-/**
- * The open folder's body: each of its rows draws its own slice, and the last one closes it.
- * Solid, and reaching a pixel up, so no line shows where two slices meet.
- */
-export const FolderPanel = ({ color, isFirst, isLast, theme, children }: { color: string; isFirst: boolean; isLast: boolean; theme: Theme; children: React.ReactNode }) => (
-  <View style={{ marginTop: -1, paddingTop: isFirst ? 13 : 1, paddingHorizontal: 12, backgroundColor: folderGround(theme, color), borderColor: theme.border, borderLeftWidth: 1, borderRightWidth: 1, ...(isLast ? { borderBottomWidth: 1, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, marginBottom: 16 } : {}) }}>
-    {children}
-  </View>
-);
 
 export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, calSystem, actions }: {
   item: Exclude<FeedRow, { type: 'task' }>; now: number; theme: Theme; calSystem: CalendarSystem; actions: FeedActions;
@@ -191,66 +180,29 @@ export const FeedRowView = React.memo(function FeedRowView({ item, now, theme, c
       </TouchableOpacity>
     </View>
   );
-  if (item.type === 'project_comp_header') return (
-    <TouchableOpacity
-      onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.toggleDone(item.projectId); }}
-      activeOpacity={0.7}
-      hitSlop={{ top: 8, bottom: 4 }}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: item.isOpen }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 4, marginTop: 4, marginBottom: 12, minHeight: 32 }}
-    >
-      <Text style={{ color: tintOver(theme.textSub, theme.textMain, 0.4), fontSize: 13, fontWeight: '800' }}>{tr('Completed ({count})', { count: item.count })}</Text>
-      <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
-      <Feather name={item.isOpen ? 'chevron-up' : 'chevron-down'} size={16} color={theme.textSub} />
-    </TouchableOpacity>
-  );
+  if (item.type === 'project_comp_header') return <FolderDone count={item.count} isOpen={item.isOpen} onPress={() => actions.toggleDone(item.projectId)} theme={theme} />;
   if (item.type === 'project_header') return (
-    // Open, it is the top of the panel that FolderPanel continues under it.
-    <View style={{ marginBottom: item.isExp ? 0 : 16, backgroundColor: theme.bg, borderRadius: 20, ...(item.isExp ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 } : {}), borderWidth: 1, borderLeftWidth: item.isSeed && !item.isExp ? 4 : 1, borderColor: theme.border, ...(item.isSeed && !item.isExp ? { borderLeftColor: '#10B981' } : {}), overflow: 'hidden' }}>
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.toggleProject(item.project.id); }}
-        onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); actions.openProject(item.project.id); }}
-        delayLongPress={300}
-        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingTop: 16, paddingBottom: 19, backgroundColor: item.isExp ? folderGround(theme, item.project.color) : theme.surface }}
-      >
-        <FolderTile project={item.project} theme={theme} onGround={item.isExp} />
-        <View style={{ flex: 1, paddingLeft: 14, paddingRight: 12 }}>
-          <Text style={[{ color: theme.textMain, fontSize: 18, fontWeight: '900', letterSpacing: -0.5 }, rtlTextStyle(item.project.name)]}>{item.project.name}</Text>
-          {item.isSeed ? (
-            <Text style={[{ color: '#10B981', fontSize: 11, fontWeight: '700', marginTop: 2 }, rtlTextStyle(item.project.name)]}>
-              {tr('Dormant {daysDormant}d · take action or dissolve', { daysDormant: item.daysDormant })}
-            </Text>
-          ) : item.total > 0 ? (
-            // Under the name, not beside it: an open folder's buttons already take that room on a small phone.
-            <View
-              accessible
-              accessibilityLabel={tr('{done} of {total} done', { done: item.done, total: item.total })}
-              style={{ alignSelf: rtlTextStyle(item.project.name) && !IS_RTL ? 'flex-end' : 'flex-start', marginTop: 5, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: folderChip(theme, item.project.color, item.isExp) }}
-            >
-              <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{ratio(item.done, item.total)}</Text>
-            </View>
-          ) : null}
-        </View>
-        {item.isExp && !item.isSeed ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginRight: 16 }}>
-            {item.canOrder ? <ReorderButton theme={theme} onPress={() => actions.reorder({ projectId: item.project.id })} /> : null}
-            <TouchableOpacity
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.addTask(item.project.id); }}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={tr('Add Task to {name}', { name: item.project.name })}
-              style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: folderChip(theme, item.project.color, true) }}
-            >
-              <Feather name="plus" size={18} color={theme.textMain} />
-            </TouchableOpacity>
-          </View>
-        ) : null}
-        <Feather name={item.isExp ? "chevron-up" : "chevron-down"} size={20} color={theme.textSub} />
-        {item.total > 0 && !item.isSeed ? <FolderProgress key={item.id} done={item.done} total={item.total} color={item.project.color} theme={theme} /> : null}
-      </TouchableOpacity>
-    </View>
+    <FolderHead
+      key={item.id} project={item.project} done={item.done} total={item.total} isOpen={item.isExp} sprout={item.isSeed} theme={theme}
+      onPress={() => actions.toggleProject(item.project.id)} onLongPress={() => actions.openProject(item.project.id)}
+      note={item.isSeed ? (
+        <Text style={[{ color: '#10B981', fontSize: 11, fontWeight: '700', marginTop: 2 }, rtlTextStyle(item.project.name)]}>
+          {tr('Dormant {daysDormant}d · take action or dissolve', { daysDormant: item.daysDormant })}
+        </Text>
+      ) : undefined}
+      buttons={item.isSeed ? null : <>
+        {item.canOrder ? <ReorderButton theme={theme} onPress={() => actions.reorder({ projectId: item.project.id })} /> : null}
+        <TouchableOpacity
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.addTask(item.project.id); }}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={tr('Add Task to {name}', { name: item.project.name })}
+          style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: folderChip(theme, item.project.color, true) }}
+        >
+          <Feather name="plus" size={18} color={theme.textMain} />
+        </TouchableOpacity>
+      </>}
+    />
   );
   if (item.type === 'project_urgent_preview') {
     // Visually nested under its project header: negative marginTop pulls it

@@ -28,10 +28,11 @@ export const circlesRemote = (db: SupabaseClient): Remote => ({
     const once = { onConflict: 'id', ignoreDuplicates: true };
     const send = () => {
       switch (op.kind) {
-        case 'project': return projects.upsert({ id: op.id, circle_id: op.circleId, name: op.name, at: op.at }, once);
+        case 'project': return projects.upsert({ id: op.id, circle_id: op.circleId, name: op.name, icon: op.icon, color: op.color, at: op.at }, once);
+        case 'projectEdit': return projects.update(op.patch).eq('id', op.id);
         case 'projectGone': return projects.delete().eq('id', op.id);
         case 'task': return tasks.upsert({ id: op.id, circle_id: op.circleId, project_id: op.projectId, body: op.body, assignee_id: op.assigneeId, at: op.at }, once);
-        case 'edit': return tasks.update({ body: op.patch.body, assignee_id: op.patch.assigneeId }).eq('id', op.id);
+        case 'edit': return tasks.update({ body: op.patch.body, assignee_id: op.patch.assigneeId, project_id: op.patch.projectId }).eq('id', op.id);
         // Not over a newer change. Who ticked it is written by the server.
         case 'turn': return tasks.update({ done_at: op.done ? op.at : null, turned_at: op.at }).eq('id', op.id).lte('turned_at', op.at);
         case 'taskGone': return tasks.delete().eq('id', op.id);

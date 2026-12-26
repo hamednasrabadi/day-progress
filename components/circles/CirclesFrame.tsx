@@ -1,12 +1,14 @@
 /** What Habits and Tasks share when they show circles: news while on screen, pull to refresh, signing in, and what is wrong. */
-import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, TouchableOpacity } from 'react-native';
+import React, { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, RefreshControl, TouchableOpacity, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { circles, isSignedOut, showCircles, useCircles } from '../../lib/circles';
 import { dayOf, withPending, type Circle } from '../../lib/circles/rules';
 import { getFormatDateStr } from '../../lib/days';
 import { tr } from '../../lib/i18n';
 import { openProfile } from '../../lib/profileSheet';
+import { GLIDE_MS } from '../../lib/rowMotion';
 import { useSyncStatus } from '../../lib/sync';
 import type { Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
@@ -37,16 +39,36 @@ export function useMyCircles() {
   return { list, me, today, signedOut, known, note, ready: known && (seen || !!note) };
 }
 
+const Reveal = createContext<(view: View) => void>(() => {});
+/** What opens inside the list: once the rows have made room, it scrolls until all of it stands above the tab bar and the keyboard. */
+export function IntoView({ style, children }: { style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const reveal = use(Reveal);
+  const box = useRef<View>(null);
+  useEffect(() => { const timer = setTimeout(() => { if (box.current) reveal(box.current); }, GLIDE_MS + 20); return () => clearTimeout(timer); }, [reveal]);
+  return <View ref={box} collapsable={false} style={style}>{children}</View>;
+}
+
 export function CirclesList({ mine: { signedOut, known, note, ready }, signIn, theme, children }: { mine: ReturnType<typeof useMyCircles>; /** Shown to whoever has no account. */ signIn: Said; theme: Theme; children: React.ReactNode }) {
   const [pulling, setPulling] = useState(false);
   const pull = async () => { setPulling(true); await circles.refresh(); setPulling(false); };
+  const scroller = useRef<ScrollView>(null);
+  const frame = useRef<View>(null);
+  const scrolled = useRef(0);
+  const reveal = useCallback((view: View) => view.measureInWindow((_x, y, _w, height) => frame.current?.measureInWindow((_fx, top, _fw, room) => {
+    const hidden = y + height + 12 - Math.min(top + room, Keyboard.metrics()?.screenY ?? Infinity);
+    if (hidden > 0) scroller.current?.scrollTo({ y: scrolled.current + hidden, animated: true });
+  })), []);
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 120 }} refreshControl={signedOut ? undefined : <RefreshControl refreshing={pulling} onRefresh={pull} tintColor={theme.textSub} colors={[theme.textMain]} progressBackgroundColor={theme.surface} />}>
-      {known && note ? <Text accessibilityLiveRegion="polite" style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', lineHeight: 18, marginBottom: 12, paddingHorizontal: 4 }}>{note}</Text> : null}
-      {signedOut ? <EmptyState {...signIn} theme={theme} action={{ label: tr('Sign in'), onPress: () => openProfile('profile') }} />
-        : ready ? children
-        : <ActivityIndicator color={theme.textSub} style={{ marginTop: 80 }} />}
-    </ScrollView>
+    <Reveal value={reveal}>
+      <View ref={frame} collapsable={false} style={{ flex: 1 }}>
+        <KeyboardAwareScrollView ref={scroller} onScroll={({ nativeEvent }) => { scrolled.current = nativeEvent.contentOffset.y; }} scrollEventThrottle={16} bottomOffset={24} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 120 }} refreshControl={signedOut ? undefined : <RefreshControl refreshing={pulling} onRefresh={pull} tintColor={theme.textSub} colors={[theme.textMain]} progressBackgroundColor={theme.surface} />}>
+          {known && note ? <Text accessibilityLiveRegion="polite" style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', lineHeight: 18, marginBottom: 12, paddingHorizontal: 4 }}>{note}</Text> : null}
+          {signedOut ? <EmptyState {...signIn} theme={theme} action={{ label: tr('Sign in'), onPress: () => openProfile('profile') }} />
+            : ready ? children
+            : <ActivityIndicator color={theme.textSub} style={{ marginTop: 80 }} />}
+        </KeyboardAwareScrollView>
+      </View>
+    </Reveal>
   );
 }
 

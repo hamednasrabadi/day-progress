@@ -70,6 +70,21 @@ same('other days stay', enqueue([op(addDays(D1, -1), true)], op(D1, true)).lengt
   same('ticked by two: the first keeps it', turned(done(), turn('x', true, 8)), ['b', 5, 8]);
   same('an older tick does not undo a newer one', turned(done(), turn('x', false, 4)), ['b', 5, 5]);
   same('taken back', turned(done(), turn('x', false, 8)), [null, null, 8]);
+
+  // ─── Folders: their look, and tasks that move between them ───
+  const other = { ...project, id: 'q', name: 'Home', icon: 'home', color: '#32D74B', at: 2 };
+  const move = (id, from, to) => ({ kind: 'edit', circleId: 'c', projectId: from, id, patch: { projectId: to } });
+  const inside = (projects) => Object.fromEntries(projects.map((p) => [p.id, p.tasks.map((t) => t.id + (t.doneBy ?? '')).join(' ')]));
+  const looks = after(project, other, { kind: 'projectEdit', circleId: 'c', id: 'p', patch: { name: 'North', icon: 'map-pin', color: null } });
+  same('a new look, the other one untouched', looks.map((p) => [p.name, p.icon, p.color]), [['Home', 'home', '#32D74B'], ['North', 'map-pin', null]]);
+  same('moved, with its tick', inside(after(project, other, task('x'), task('y'), turn('x', true, 3), move('x', 'p', 'q'))), { q: 'xa', p: 'y' });
+  same('ticked where it was, though it had moved', inside(withPending([circle({ projects: after(project, other, task('x'), move('x', 'p', 'q')) })], [turn('x', true, 9)], 'a')[0].projects), { q: 'xa', p: '' });
+  same('to a project that is not there: it stays', inside(after(project, task('x'), move('x', 'p', 'gone'))), { p: 'x' });
+  const goneP = { kind: 'projectGone', circleId: 'c', id: 'p' };
+  same('moved out before its project is deleted: nothing of it is lost', inside(after(project, other, task('x'), task('y'), move('x', 'p', 'q'), goneP)), { q: 'x' });
+  same('without that, a new look does not wait either', enqueue([project, { kind: 'projectEdit', circleId: 'c', id: 'p', patch: { name: 'n' } }, move('x', 'q', 'p')], goneP).map((o) => o.kind), ['edit', 'projectGone']);
+  const [ticked] = done().projects;
+  same('a fresh tick still stands in its place, then goes', [new Set(), new Set(['x']), undefined].map((s) => { const { open, done: d } = tasksOf(ticked, s); return [open.length, d.length]; }), [[1, 0], [0, 1], [0, 1]]);
 }
 {
   const c = circle({ members: [member('a', D1, [D1]), member('b')], messages: [{ id: 'm', userId: 'b', body: 'hi', at: clock }] });
@@ -98,13 +113,19 @@ function makeServer() {
     async work(o) {
       await gate('work'); s.sent++;
       const c = s.circles.find((x) => x.id === o.circleId && x.members.some((m) => m.id === me));
-      const p = c?.projects.find((x) => x.id === (o.projectId ?? o.id));
-      const t = p?.tasks.find((x) => x.id === o.id);
+      // A task by its own id, wherever it is now.
+      const t = c?.projects.flatMap((x) => x.tasks).find((x) => x.id === o.id);
+      const p = t ? c.projects.find((x) => x.tasks.includes(t)) : c?.projects.find((x) => x.id === (o.projectId ?? o.id));
       if (!c && (o.kind === 'project' || o.kind === 'task')) throw new Refused('row-level');
-      if (o.kind === 'project') { if (!p) c.projects.unshift({ id: o.id, name: o.name, madeBy: me, at: Math.min(o.at, clock), tasks: [] }); }
+      if (o.kind === 'project') { if (!p) c.projects.unshift({ id: o.id, name: o.name, icon: o.icon, color: o.color, madeBy: me, at: Math.min(o.at, clock), tasks: [] }); }
+      else if (o.kind === 'projectEdit') { if (p) Object.assign(p, o.patch); }
       else if (o.kind === 'projectGone') { if (p && (p.madeBy === me || c.ownerId === me)) c.projects = c.projects.filter((x) => x !== p); }
       else if (o.kind === 'task') { if (!p) throw new Refused('foreign key'); if (!t) p.tasks.push({ id: o.id, body: o.body, assigneeId: c.members.some((m) => m.id === o.assigneeId) ? o.assigneeId : null, at: Math.min(o.at, clock), doneAt: null, doneBy: null, turnedAt: 0 }); }
-      else if (o.kind === 'edit') { if (t) Object.assign(t, o.patch); }
+      else if (o.kind === 'edit') {
+        const { projectId: to, ...patch } = o.patch;
+        if (t && to !== undefined && to !== p.id) { const q = c.projects.find((x) => x.id === to); if (!q) throw new Refused('foreign key'); p.tasks = p.tasks.filter((x) => x !== t); q.tasks.push(t); }
+        if (t) Object.assign(t, patch);
+      }
       else if (o.kind === 'taskGone') { if (t) p.tasks = p.tasks.filter((x) => x !== t); }
       else if (t && t.turnedAt <= o.at) { t.turnedAt = Math.min(o.at, clock); if (!o.done) t.doneAt = t.doneBy = null; else if (t.doneAt === null) { t.doneAt = Math.min(o.at, clock); t.doneBy = me; } }
       if (s.lostAnswer) { s.lostAnswer = false; throw new Error('Network request failed'); }
@@ -200,13 +221,16 @@ const trip = (phone) => phone.shown()[0].projects[0];
 const about = (phone) => trip(phone)?.tasks.map((t) => `${t.body} ${t.assigneeId ?? '-'} ${t.doneBy ?? '-'}`);
 const both = async () => { await a.app.refresh(); await b.app.refresh(); await a.app.refresh(); };
 server.online = false;
-const p = b.app.addProject(id, ' Trip ');
+const p = b.app.addProject(id, { name: ' Trip ', icon: 'map-pin', color: '#FF9F0A' });
 b.app.addTask(id, p, ' tickets ', 'a'); tick(); b.app.addTask(id, p, 'tent', null); b.app.addTask(id, p, '  ', null);
 same('made offline', [trip(b).name, about(b), b.state().queue.length], ['Trip', ['tickets a -', 'tent - -'], 3]);
 b.boot();
 same('and there after a restart', about(b), ['tickets a -', 'tent - -']);
 server.online = true; server.lostAnswer = true;
 await b.app.refresh(); await both();
+same('with its look', [trip(a).icon, trip(a).color], ['map-pin', '#FF9F0A']);
+b.app.editProject(id, p, { name: ' Trip ', icon: null, color: '#0A84FF' }); await both();
+same('changed for the other too', [trip(a).name, trip(a).icon, trip(a).color], ['Trip', null, '#0A84FF']);
 same('the other has it, once', [server.circles[0].projects.length, about(a)], [1, ['tickets a -', 'tent - -']]);
 const [tickets, tent] = trip(a).tasks;
 tick(); a.app.turnTask(id, p, tickets);
@@ -229,7 +253,7 @@ same('a tick on a deleted task is nothing', [about(a), a.state().queue.length, a
 server.online = false; b.app.addTask(id, p, 'late', null); await b.app.refresh();
 server.online = true; a.app.removeProject(id, p); await a.app.refresh(); await b.app.refresh();
 same('a task for a deleted project is given up, and said', [b.shown()[0].projects, b.state().queue.length, b.state().refused], [[], 0, 'task']);
-const p2 = a.app.addProject(id, 'Move'); a.app.addTask(id, p2, 'boxes', 'b'); await both();
+const p2 = a.app.addProject(id, { name: 'Move' }); a.app.addTask(id, p2, 'boxes', 'b'); await both();
 
 server.online = false;
 same('leaving needs a connection', [await b.app.leave(b.shown()[0]).catch((e) => e.message), b.shown().length], ['Network request failed', 1]);
@@ -256,18 +280,18 @@ for (let run = 0; run < 150; run++) {
   await phones[0].app.refresh();
   const want = phones.map(() => new Set());
   let said = 0;
-  const project = phones[0].app.addProject(c, 'p');
+  const folders = ['p', 'q'].map((name) => phones[0].app.addProject(c, { name }));
   for (const p of [...phones, ...phones]) await p.app.refresh();
   for (let step = 0; step < 60; step++) {
     const i = random(3); const p = phones[i]; tick();
-    const what = random(10); const tasks = p.shown()[0].projects[0].tasks; const task = tasks[random(tasks.length || 1)];
+    const what = random(10); const project = folders[random(2)]; const find = (x) => p.shown()[0].projects.find((f) => f.id === x); const { tasks } = find(project); const task = tasks[random(tasks.length || 1)];
     if (what < 3) { const day = addDays(D1, random(5)); if (p.app.toggle(c, day)) want[i].add(day); else want[i].delete(day); }
     else if (what === 3) { p.app.say(c, `${++said}`); }
     else if (what === 4) s.online = !s.online;
     else if (what === 5) await p.app.refresh();
     else if (what === 7 || (what > 7 && !task)) p.app.addTask(c, project, `t${step}`, [null, 'a', 'b', 'c'][random(4)]);
-    else if (what === 8) { const doneBefore = task.doneAt !== null; p.app.turnTask(c, project, task); same(`run ${run}: a tick shows at once`, p.shown()[0].projects[0].tasks.find((t) => t.id === task.id).doneAt !== null, !doneBefore); }
-    else if (what === 9) { if (random(3)) p.app.editTask(c, project, task.id, random(2) ? { body: `e${step}` } : { assigneeId: 'abc'[random(3)] }); else p.app.removeTask(c, project, task.id); }
+    else if (what === 8) { const doneBefore = task.doneAt !== null; p.app.turnTask(c, project, task); same(`run ${run}: a tick shows at once`, find(project).tasks.find((t) => t.id === task.id).doneAt !== null, !doneBefore); }
+    else if (what === 9) { const how = random(5); if (how === 4) { const to = folders[1 - folders.indexOf(project)]; p.app.editTask(c, project, task.id, { projectId: to }); ok(`run ${run}: moved at once`, find(to).tasks.some((t) => t.id === task.id) && !find(project).tasks.some((t) => t.id === task.id)); } else if (how === 3) p.app.editProject(c, project, { name: `n${step}`, icon: null, color: '#0A84FF' }); else if (how) p.app.editTask(c, project, task.id, random(2) ? { body: `e${step}` } : { assigneeId: 'abc'[random(3)] }); else p.app.removeTask(c, project, task.id); }
     else { await p.app.refresh(); p.boot(); }
     if (random(4) === 0) s.lostAnswer = true;
     same(`run ${run}: own days at once`, p.days().join(), [...want[i]].sort().join());
@@ -275,6 +299,7 @@ for (let run = 0; run < 150; run++) {
   s.online = true; s.lostAnswer = false;
   for (const p of [...phones, ...phones]) await p.app.refresh();
   same(`run ${run}: all alike`, phones.map((p) => p.shown()), phones.map(() => s.circles));
+  { const all = s.circles[0].projects.flatMap((f) => f.tasks.map((t) => t.id)); same(`run ${run}: every task in one place`, all.length, new Set(all).size); }
   same(`run ${run}: every tick`, phones.map((p, i) => phones[0].days('abc'[i]).join()), want.map((w) => [...w].sort().join()));
   same(`run ${run}: every message once`, s.circles[0].messages.length, said);
   if (failures.length > 5) break;

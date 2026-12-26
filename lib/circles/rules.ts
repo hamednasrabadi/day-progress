@@ -10,8 +10,10 @@ export type Message = { id: string; userId: string; body: string; at: number; /*
 export type Mode = 'team' | 'each';
 /** `assigneeId`: whose it is, or nobody's in particular. `turnedAt`: when it was last ticked or taken back. */
 export type GroupTask = { id: string; body: string; assigneeId: string | null; at: number; doneAt: number | null; doneBy: string | null; turnedAt: number };
+/** How a project looks: a folder like the ones of one's own. Without an icon or a colour it is the plain one. */
+export type ProjectLook = { name: string; icon?: string | null; color?: string | null };
 /** Tasks the people of a circle share. `madeBy` is empty once they have left. */
-export type GroupProject = { id: string; name: string; madeBy: string | null; at: number; tasks: GroupTask[] };
+export type GroupProject = ProjectLook & { id: string; madeBy: string | null; at: number; tasks: GroupTask[] };
 export type Circle = { id: string; title: string; days: number; startsOn: string; code: string; ownerId: string; mode: Mode; members: Member[]; messages: Message[]; projects: GroupProject[] };
 
 /** Something done here that the server does not know yet. */
@@ -21,13 +23,15 @@ export type Pending =
   | Work;
 /** The part of it that is about projects and their tasks. */
 export type Work =
-  | { kind: 'project'; circleId: string; id: string; name: string; at: number }
+  | ({ kind: 'project'; circleId: string; id: string; at: number } & ProjectLook)
+  | { kind: 'projectEdit'; circleId: string; id: string; patch: Partial<ProjectLook> }
   | { kind: 'projectGone'; circleId: string; id: string }
   | { kind: 'task'; circleId: string; projectId: string; id: string; body: string; assigneeId: string | null; at: number }
   | { kind: 'edit'; circleId: string; projectId: string; id: string; patch: TaskPatch }
   | { kind: 'turn'; circleId: string; projectId: string; id: string; done: boolean; at: number }
   | { kind: 'taskGone'; circleId: string; projectId: string; id: string };
-export type TaskPatch = Partial<Pick<GroupTask, 'body' | 'assigneeId'>>;
+/** `projectId`: the project of the same circle it moves to. */
+export type TaskPatch = Partial<Pick<GroupTask, 'body' | 'assigneeId'>> & { projectId?: string };
 
 // The lengths and limits are also in supabase/migrations.
 export const TITLE_LENGTH = 60;
@@ -45,27 +49,34 @@ function replaces(op: Pending, before: Pending): boolean {
     case 'check': return before.kind === 'check' && before.day === op.day;
     case 'turn': return before.kind === 'turn' && before.id === op.id;
     case 'taskGone': return 'projectId' in before && before.id === op.id;
-    case 'projectGone': return 'projectId' in before ? before.projectId === op.id : before.kind === 'project' && before.id === op.id;
+    case 'projectGone': return 'projectId' in before ? before.projectId === op.id : (before.kind === 'project' || before.kind === 'projectEdit') && before.id === op.id;
   }
   return false;
 }
-/** Adds to the queue. */
-export const enqueue = (queue: Pending[], op: Pending): Pending[] => [...queue.filter((o) => !replaces(op, o)), op];
+/** Adds to the queue. A task that was moved out of a project which is deleted now has to get out first, so then all of it is still sent. */
+export function enqueue(queue: Pending[], op: Pending): Pending[] {
+  const saved = op.kind === 'projectGone' && queue.some((o) => o.kind === 'edit' && o.projectId === op.id && o.patch.projectId !== undefined);
+  return [...(saved ? queue : queue.filter((o) => !replaces(op, o))), op];
+}
 
 function withWork(projects: GroupProject[], op: Work, me: string): GroupProject[] {
-  if (op.kind === 'project') return projects.some((p) => p.id === op.id) ? projects : [{ id: op.id, name: op.name, madeBy: me, at: op.at, tasks: [] }, ...projects];
+  if (op.kind === 'project') return projects.some((p) => p.id === op.id) ? projects : [{ id: op.id, name: op.name, icon: op.icon, color: op.color, madeBy: me, at: op.at, tasks: [] }, ...projects];
+  if (op.kind === 'projectEdit') return projects.map((p) => (p.id === op.id ? { ...p, ...op.patch } : p));
   if (op.kind === 'projectGone') return projects.filter((p) => p.id !== op.id);
-  const change = (tasks: GroupTask[]): GroupTask[] => {
-    switch (op.kind) {
-      case 'task': return tasks.some((t) => t.id === op.id) ? tasks : [...tasks, { id: op.id, body: op.body, assigneeId: op.assigneeId, at: op.at, doneAt: null, doneBy: null, turnedAt: 0 }];
-      case 'edit': return tasks.map((t) => (t.id === op.id ? { ...t, ...op.patch } : t));
-      // The newest wins, and a task ticked by two stays with the first: as on the server.
-      case 'turn': return tasks.map((t) => (t.id !== op.id || t.turnedAt > op.at ? t
-        : { ...t, turnedAt: op.at, ...(!op.done ? { doneAt: null, doneBy: null } : t.doneAt === null ? { doneAt: op.at, doneBy: me } : {}) }));
-      case 'taskGone': return tasks.filter((t) => t.id !== op.id);
-    }
-  };
-  return projects.map((p) => (p.id === op.projectId ? { ...p, tasks: change(p.tasks) } : p));
+  // By its own id, like the server: somebody may have moved the task to another project meanwhile.
+  const task = projects.flatMap((p) => p.tasks).find((t) => t.id === op.id);
+  const change = (tasks: (tasks: GroupTask[], project: GroupProject) => GroupTask[]) => projects.map((p) => ({ ...p, tasks: tasks(p.tasks, p) }));
+  if (op.kind === 'task') return task ? projects : change((tasks, p) => (p.id === op.projectId ? [...tasks, { id: op.id, body: op.body, assigneeId: op.assigneeId, at: op.at, doneAt: null, doneBy: null, turnedAt: 0 }] : tasks));
+  if (!task) return projects;
+  if (op.kind === 'taskGone') return change((tasks) => tasks.filter((t) => t !== task));
+  let now = task;
+  if (op.kind === 'edit') {
+    const { projectId: to, ...patch } = op.patch;
+    now = { ...task, ...patch };
+    if (to !== undefined && projects.some((p) => p.id === to)) return change((tasks, p) => (p.id !== to ? tasks.filter((t) => t !== task) : tasks.includes(task) ? tasks : [...tasks, now]));
+  // The newest wins, and a task ticked by two stays with the first: as on the server.
+  } else if (task.turnedAt <= op.at) now = { ...task, turnedAt: op.at, ...(!op.done ? { doneAt: null, doneBy: null } : task.doneAt === null ? { doneAt: op.at, doneBy: me } : {}) };
+  return change((tasks) => (tasks.includes(task) ? tasks.map((t) => (t === task ? now : t)) : tasks));
 }
 
 /** The circles with what is still in the queue already done. */
@@ -113,11 +124,14 @@ export function shortStandings(circle: Circle, me: string, limit: number) {
   return all.length <= limit || !mine || first.includes(mine) ? first : [...first.slice(0, -1), mine];
 }
 
-/** A project's tasks: to do in the order they were written, done with the latest on top. */
-export const tasksOf = ({ tasks }: GroupProject) => ({
-  open: tasks.filter((t) => t.doneAt === null).sort((a, b) => a.at - b.at),
-  done: tasks.filter((t) => t.doneAt !== null).sort((a, b) => b.doneAt! - a.doneAt!),
-});
+/** A project's tasks: to do in the order they were written, done with the latest on top. With `settled`, only those of the done ones are there already; the others still stand where they were. */
+export function tasksOf({ tasks }: GroupProject, settled?: ReadonlySet<string>) {
+  const isDone = (t: GroupTask) => t.doneAt !== null && (!settled || settled.has(t.id));
+  return {
+    open: tasks.filter((t) => !isDone(t)).sort((a, b) => a.at - b.at),
+    done: tasks.filter(isDone).sort((a, b) => b.doneAt! - a.doneAt!),
+  };
+}
 
 export type LogEntry = { key: string; kind: 'check' | 'message' | 'joined' | 'started'; member: Member; /** With `check`: others who ticked right before, so ten ticks in a row are one line. */ also: Member[]; at: number; /** The day it stands under. */ day: string; body?: string; waiting?: boolean };
 
