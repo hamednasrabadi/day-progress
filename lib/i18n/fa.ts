@@ -1353,6 +1353,10 @@ export const fa: Record<string, string> = {
   'This link was asked for on another phone. If you were confirming your email, that is done: sign in here.': 'این لینک از گوشی دیگری درخواست شده. اگر برای تأیید ایمیل بود، انجام شده است: همین‌جا وارد شو.',
   'No connection. Try again when you are online.': 'اینترنت وصل نیست. وقتی وصل شدی دوباره امتحان کن.',
   'That did not work.': 'انجام نشد.',
+  'Continue with Google': 'ادامه با گوگل',
+  'or with email': 'یا با ایمیل',
+  'Google sign-in is not set up for this version of the app yet. Use your email for now.': 'ورود با گوگل هنوز برای این نسخهٔ برنامه راه نیفتاده. فعلاً با ایمیل وارد شو.',
+  'Google sign-in needs an up-to-date Google Play services on this phone. You can use your email instead.': 'ورود با گوگل به نسخهٔ تازهٔ Google Play services روی این گوشی نیاز دارد. می‌توانی با ایمیل وارد شوی.',
 
   // ─── Notifications, unlocks and backup ───
   'Three days left.{stake}': 'سه روز مانده.{stake}',

@@ -8,6 +8,8 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GoogleMark } from '../components/GoogleMark';
+import { GOOGLE_NOT_SET_UP, hasGoogleSignIn, signInWithGoogle } from '../lib/googleSignIn';
 import { ACCOUNT_LINK, supabase } from '../lib/supabase';
 import { addThisPhonesData, syncNow, useSyncStatus } from '../lib/sync';
 import { useSyncLine } from '../lib/sync/line';
@@ -30,6 +32,10 @@ function problemText(error: { code?: string; name?: string; message?: string }):
     case 'email_address_not_authorized': return tr('Accounts are not open for this email yet.');
     case 'over_email_send_rate_limit': case 'over_request_rate_limit': return tr('Too many tries. Wait a while, then try again.');
     case 'otp_expired': case 'flow_state_expired': case 'flow_state_not_found': return tr('This link has expired or was already used.');
+    // Google's own codes: 10 is a build it does not know (package name or SHA-1), 7 is no connection.
+    case GOOGLE_NOT_SET_UP: case '10': return tr('Google sign-in is not set up for this version of the app yet. Use your email for now.');
+    case 'PLAY_SERVICES_NOT_AVAILABLE': return tr('Google sign-in needs an up-to-date Google Play services on this phone. You can use your email instead.');
+    case '7': return tr('No connection. Try again when you are online.');
     case 'bad_code_verifier': case 'pkce_code_verifier_not_found': return tr('This link was asked for on another phone. If you were confirming your email, that is done: sign in here.');
   }
   if (error.name === 'AuthRetryableFetchError' || /network|fetch|abort/i.test(error.message ?? '')) return tr('No connection. Try again when you are online.');
@@ -52,13 +58,18 @@ function Field({ label, theme, ...input }: TextInputProps & { label: string; the
   );
 }
 
-function Button({ label, onPress, theme, busy, quiet }: { label: string; onPress: () => void; theme: Theme; busy?: boolean; quiet?: boolean }) {
+function Button({ label, onPress, theme, busy, disabled, quiet, icon }: { label: string; onPress: () => void; theme: Theme; busy?: boolean; disabled?: boolean; quiet?: boolean; icon?: React.ReactNode }) {
   return (
     <Pressable
-      onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityState={{ busy }}
-      style={({ pressed }) => ({ minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 8, backgroundColor: quiet ? 'transparent' : theme.textMain, borderWidth: quiet ? 1 : 0, borderColor: theme.border, opacity: pressed ? 0.7 : 1 })}
+      onPress={onPress} disabled={busy || disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled: busy || disabled }}
+      style={({ pressed }) => ({ minHeight: 50, borderRadius: 14, flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'center', marginTop: 8, backgroundColor: quiet ? 'transparent' : theme.textMain, borderWidth: quiet ? 1 : 0, borderColor: theme.border, opacity: pressed ? 0.7 : 1 })}
     >
-      {busy ? <ActivityIndicator color={quiet ? theme.textMain : theme.bg} /> : <Text style={{ color: quiet ? theme.textMain : theme.bg, fontWeight: '800', fontSize: 15 }}>{label}</Text>}
+      {busy ? <ActivityIndicator color={quiet ? theme.textMain : theme.bg} /> : (
+        <>
+          {icon}
+          <Text style={{ color: quiet ? theme.textMain : theme.bg, fontWeight: '800', fontSize: 15 }}>{label}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -75,11 +86,13 @@ export default function AccountScreen() {
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [viaGoogle, setViaGoogle] = useState(false); // the last request, so its spinner and problem show at its button
 
   /** Runs one request; what it returns or throws is shown as a problem. */
-  const run = async (request: () => Promise<{ error: any } | void>) => {
+  const run = async (request: () => Promise<{ error: any } | void>, google = false) => {
     if (busy) return false;
     setBusy(true);
+    setViaGoogle(google);
     setProblem(null);
     let error: any = null;
     try { error = (await request())?.error; } catch (e) { error = e; }
@@ -110,6 +123,7 @@ export default function AccountScreen() {
   const address = email.trim();
 
   const signIn = () => run(() => auth.signInWithPassword({ email: address, password }));
+  const google = () => run(signInWithGoogle, true);
   const signUp = async () => {
     let taken = false;
     const done = await run(async () => {
@@ -193,10 +207,21 @@ export default function AccountScreen() {
       <>
         <Text style={title}>{creating ? tr('Create an account') : tr('Sign in')}</Text>
         <Text style={body}>{tr('Your tasks, habits, notes and challenges are kept in your account and come along to a new phone. The app works without one, and offline too.')}</Text>
+        {hasGoogleSignIn ? (
+          <>
+            <Button label={tr('Continue with Google')} theme={theme} icon={<GoogleMark />} busy={busy && viaGoogle} disabled={busy} onPress={google} />
+            {viaGoogle && problemLine ? <View style={{ marginTop: 8 }}>{problemLine}</View> : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 24, marginBottom: 18 }}>
+              <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
+              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('or with email')}</Text>
+              <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
+            </View>
+          </>
+        ) : null}
         {emailField}
         <Field label={tr('Password')} theme={theme} value={password} onChangeText={setPassword} secureTextEntry autoComplete={creating ? 'new-password' : 'current-password'} textContentType={creating ? 'newPassword' : 'password'} onSubmitEditing={creating ? signUp : signIn} />
-        {problemLine}
-        <Button label={creating ? tr('Create an account') : tr('Sign in')} theme={theme} busy={busy} onPress={creating ? signUp : signIn} />
+        {viaGoogle ? null : problemLine}
+        <Button label={creating ? tr('Create an account') : tr('Sign in')} theme={theme} quiet={hasGoogleSignIn} busy={busy && !viaGoogle} disabled={busy} onPress={creating ? signUp : signIn} />
         {textLink(creating ? tr('I already have an account') : tr('Create an account'), () => go(creating ? 'signIn' : 'signUp'))}
         {creating ? null : textLink(tr('Forgot your password?'), () => go('forgot'))}
       </>

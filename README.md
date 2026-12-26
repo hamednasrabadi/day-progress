@@ -4,7 +4,7 @@
 
 > **Status:** Beta - actively developing.
 >
-> **Offline-first.** Everything is stored on your phone and works without a connection. An account is optional: with one, tasks, habits, notes, challenges and settings sync between phones through Supabase (`lib/sync`, `supabase/migrations`). Photos, voice memos and videos stay on the phone. Synced data is not end-to-end encrypted. A web companion is on the roadmap.
+> **Offline-first.** Everything is stored on your phone and works without a connection. An account is optional: with one, tasks, habits, notes, challenges and settings sync between phones through Supabase (`lib/sync`, `supabase/migrations`). Sign-in is by email, or with Google once its IDs are registered ([docs/google-sign-in.md](docs/google-sign-in.md)). Photos, voice memos and videos stay on the phone. Synced data is not end-to-end encrypted. A web companion is on the roadmap.
 
 ## Try it (Android)
 
