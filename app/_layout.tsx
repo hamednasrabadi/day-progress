@@ -38,6 +38,7 @@ import { watchIntents } from '../lib/intentRollover';
 import { watchReminders } from '../lib/reminders';
 import { watchSync } from '../lib/sync';
 import { ProfileHost } from '../components/ProfileSheet';
+import { closeProfile } from '../lib/profileSheet';
 import { syncLayoutDirection } from '../lib/i18n';
 
 // ── Notification foreground behaviour ──────────────────────────────────────
@@ -73,6 +74,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!canNavigate) return;
     return openTapsWith(({ target, item }) => {
+      closeProfile();
       if (target === 'deep-work') { openSession(); return; }
       // The full-screen timer would hide the tab; it goes on in its strip.
       closeDeepWork();
@@ -231,7 +233,7 @@ export default function RootLayout() {
           on the tab bar (components/AnimatedTabBar). */}
       <DeepWorkHost />
 
-      {/* Opened by the avatar in the header, and once after signing in without a name. */}
+      {/* Profile and settings. Opened from the Habits header, and once after signing in without a name. */}
       <ProfileHost />
 
       {/* Global unlock toast — drops from the top on every screen when a feature

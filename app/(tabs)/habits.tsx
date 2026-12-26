@@ -25,8 +25,7 @@ import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
 import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib/weeklyReview';
 import { dirIcon, textAlignFor } from '../../lib/rtl';
-import { AvatarButton } from '../../components/Avatar';
-import { SettingsSheet } from '../../components/SettingsSheet';
+import { openProfile } from '../../lib/profileSheet';
 import { WhisperToast } from '../../components/WhisperToast';
 import { Expand, PagePart, PageScroll, Travels, type ExpandHandle, type Place } from '../../components/motion/Expand';
 import { GlidePills } from '../../components/motion/GlidePills';
@@ -199,9 +198,7 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
 export default function HabitsScreen() {
   const insets = useSafeAreaInsets();
   // Room for the title, "Back to today" and three icons on one line.
-  const { width } = useWindowDimensions();
-  const narrow = width < 440; // "Back to today" does not fit beside the title and the icons
-  const tight = width < 380;
+  const narrow = useWindowDimensions().width < 400;
 
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
@@ -274,9 +271,6 @@ export default function HabitsScreen() {
   const [openedFrom, setOpenedFrom] = useState<{ place: Place; face: CardFace } | null>(null);
   const detailPage = useRef<ExpandHandle>(null);
   const forgetDetail = useCallback(() => setDetailHabit(null), []);
-  // Global settings sheet (rehomed from the Timeline — the surface that
-  // survives the cut; holds end-of-week, weekly reflection, and backup).
-  const [showSettings, setShowSettings] = useState(false);
   // The weekly review page, and what was left in it unsaved.
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [reviewDraft, setReviewDraft] = useState<{ anchor: string; draft: ReviewDraft } | null>(null);
@@ -302,7 +296,6 @@ export default function HabitsScreen() {
   // Safe Android Back Handler
   useEffect(() => {
     const backAction = () => {
-      if (showSettings) { setShowSettings(false); return true; }
       if (habitModalVisible) { setHabitModalVisible(false); return true; }
       if (storageIndex >= 0) { storageSheetRef.current?.dismiss(); return true; }
       if (detailHabit) { detailPage.current?.close(); return true; }
@@ -310,7 +303,7 @@ export default function HabitsScreen() {
     };
     const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
     return () => backHandler.remove();
-  }, [habitModalVisible, storageIndex, detailHabit, showSettings]);
+  }, [habitModalVisible, storageIndex, detailHabit]);
 
   const renderBackdrop = useCallback(
     (props: any) => <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.6} />,
@@ -337,7 +330,7 @@ export default function HabitsScreen() {
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
 
   // Same palette, passed to the rehomed-from-Timeline components (IntentPanel /
-  // DayRatingCheckIn / SettingsSheet) — kept as its own name for clarity.
+  // DayRatingCheckIn) — kept as its own name for clarity.
   const tlTheme = useMemo(() => getTheme(themeMode), [themeMode]);
 
   // ── Weekly Review window ──────────────────────────────────────────────────
@@ -868,7 +861,7 @@ export default function HabitsScreen() {
   useEffect(() => { tappedRows.current = flashListData; }, [flashListData]);
   // A tapped reminder: today's list, moved to the habit, where it can be ticked. The Pact opens its sheet.
   useTappedItem('/habits', (item) => {
-    setHabitModalVisible(false); setShowSettings(false); setDetailHabit(null); storageSheetRef.current?.dismiss();
+    setHabitModalVisible(false); setDetailHabit(null); storageSheetRef.current?.dismiss();
     goToDay(getFormatDateStr());
     if (item === 'pact') { setPactOpen(true); return; }
     // Once the list for today is there.
@@ -903,11 +896,11 @@ export default function HabitsScreen() {
           <Animated.View style={[{ flex: 1 }, eclipseUiShift]}>
             <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? 6 : 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
                   {(selectedDateStr !== todayStr || !todayVisible) && (
                     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
-                      <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: tight ? 9 : 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
+                      <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
                         <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '800' }}>{narrow ? tr('Today') : tr('Back to today')}</Text>
                       </TouchableOpacity>
                     </Animated.View>
@@ -934,12 +927,10 @@ export default function HabitsScreen() {
                   )}
                 </View>
               </View>
-              {/* Stands free, so on a narrow phone the line with the date can pass under it. */}
-              <View pointerEvents="box-none" style={{ position: 'absolute', right: 24, top: 30, bottom: 15, flexDirection: 'row', gap: tight ? 10 : 16, alignItems: 'center' }}>
-                <AvatarButton theme={theme} size={tight ? 26 : 28} />
-                {/* Settings — rehomed from the Timeline (now the app's only Settings entry). */}
-                <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowSettings(true); }} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-                  <Feather name="settings" size={20} color={theme.textMain} />
+              <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+                {/* The profile, and the app's only way into the settings. */}
+                <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); openProfile('profile'); }} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} accessibilityRole="button" accessibilityLabel={tr('Profile and settings')}>
+                  <Feather name="user" size={20} color={theme.textMain} />
                 </TouchableOpacity>
                 {/* Storage/archive — always available (ungated). Count is an absolute
                     superscript so a changing archived total never reflows the row. */}
@@ -1071,14 +1062,6 @@ export default function HabitsScreen() {
           {linkingHabits && <HabitChainSheet theme={theme} onClose={() => setLinkingHabits(false)} />}
 
           <JumpToDay visible={jumpOpen} selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={() => setJumpOpen(false)} />
-
-          {/* GLOBAL SETTINGS — rehomed from the Timeline. */}
-          <SettingsSheet
-            visible={showSettings}
-            onClose={() => setShowSettings(false)}
-            theme={tlTheme}
-            insetsBottom={insets.bottom}
-          />
 
           {weeklyReviewOpen && (
             <WeeklyReview

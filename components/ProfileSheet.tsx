@@ -1,9 +1,10 @@
 /**
- * The profile: name, avatar color, and how the account is doing. Everything is kept on the phone and
- * works without an account; with one it syncs like the rest (lib/sync). A color counts as soon as it is
- * tapped, a name when its field or the sheet is left, so nothing typed is lost by pulling the sheet down.
+ * The profile and the settings, in one sheet: name, avatar color, how the account is doing, and below
+ * them everything the app can be set to (components/Settings.tsx). It all works without an account; with
+ * one it syncs like the rest (lib/sync). A color counts as soon as it is tapped, a name when its field or
+ * the sheet is left or a setting is touched, so nothing typed is lost by pulling the sheet down.
  */
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -22,6 +23,7 @@ import { Text, TextInput } from '../lib/typography';
 import { useAppStore } from '../store/useAppStore';
 import { Avatar } from './Avatar';
 import { Sheet, SheetScroll, type SheetHandle } from './motion/Sheet';
+import { RestoreQuestion, SettingsRows, useBackup } from './Settings';
 
 const COLOR_NAMES = [tr('Slate'), tr('Teal'), tr('Moss'), tr('Ochre'), tr('Clay'), tr('Rose'), tr('Plum'), tr('Graphite')];
 
@@ -39,6 +41,9 @@ function ProfileSheet({ mode }: { mode: ProfileMode }) {
   const { user, otherOwner, state, refused } = useSyncStatus();
   const line = useSyncLine();
   const sheet = useRef<SheetHandle>(null);
+  const backup = useBackup();
+  const leavingNow = useProfileSheet((s) => s.leaving);
+  useEffect(() => { if (leavingNow) sheet.current?.close(); }, [leavingNow]);
 
   const [typed, setTyped] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false); // signing out
@@ -47,7 +52,8 @@ function ProfileSheet({ mode }: { mode: ProfileMode }) {
   const name = typed ?? profile?.name ?? (welcome ? user?.name : undefined) ?? '';
   const color = profile?.color ?? AVATAR_PALETTE[0];
 
-  const keepTyped = () => { if (typed !== null) setProfile({ name: typed }); };
+  // Forgotten once it is kept: a restored backup or another phone may bring a newer name.
+  const keepTyped = () => { if (typed !== null) { setProfile({ name: typed }); setTyped(null); } };
   const save = () => { setProfile({ name }); sheet.current?.close(); };
   const later = () => { setTyped(null); sheet.current?.close(); };
   const toAccount = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); sheet.current?.close(); router.navigate('/account'); };
@@ -67,6 +73,7 @@ function ProfileSheet({ mode }: { mode: ProfileMode }) {
   return (
     <Sheet
       ref={sheet} visible onClose={() => { keepTyped(); profileClosed(); }} theme={theme} dim={0.65} avoidKeyboard gripGap={20}
+      onBack={backup.pending ? backup.cancel : undefined} over={<RestoreQuestion backup={backup} theme={theme} />}
       style={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 16) + 12, maxHeight: '92%' }}
       header={(
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 24 }}>
@@ -128,6 +135,13 @@ function ProfileSheet({ mode }: { mode: ProfileMode }) {
             {problem ? <Text accessibilityLiveRegion="polite" style={{ color: theme.danger, fontSize: 12, fontWeight: '700', marginBottom: 12, paddingHorizontal: 4 }}>{problem}</Text> : null}
           </>
         ) : null}
+
+        {welcome ? null : (
+          <View onTouchStart={keepTyped}>
+            <Text accessibilityRole="header" style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', borderTopWidth: 1, borderTopColor: theme.border, marginTop: 8, paddingTop: 24, marginBottom: 20 }}>{tr('Settings')}</Text>
+            <SettingsRows theme={theme} backup={backup} />
+          </View>
+        )}
       </SheetScroll>
 
       <TouchableOpacity

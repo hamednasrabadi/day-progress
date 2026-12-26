@@ -3,7 +3,7 @@
  *
  * Discovery, not tutorial: it shows WHAT exists, never HOW to unlock it.
  * Appears in Settings only after 30 calendar days from install (the gate
- * lives in SettingsModal; this component just renders the map).
+ * lives in components/Settings.tsx; this component just renders the map).
  *
  * Two sections: Discovered (unlocked features, with a one-line description)
  * and Not Yet (locked features, name barely visible, no description, no

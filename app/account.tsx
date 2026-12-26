@@ -1,6 +1,6 @@
 /**
  * Account: sign in with Google or with a code sent by email, and how the sync is doing. Both lead to
- * the same account when the address is the same. Opened from Settings, and by a link in an account email
+ * the same account when the address is the same. Opened from the profile sheet, and by a link in an account email
  * (dayprogress://account?code=…): Supabase sends one until docs/email-sign-in.md is done.
  */
 import React, { useEffect, useRef, useState } from 'react';

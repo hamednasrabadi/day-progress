@@ -126,7 +126,7 @@ export const fa: Record<string, string> = {
   'You did not stop.': 'شرط‌ها تموم شد، تو ادامه دادی.',
   'The System acknowledges its Sovereign.': 'سیستم فرمانرواش رو شناخت.',
   'SOVEREIGN THEME UNLOCKED': 'پوستهٔ فرمانروا باز شد',
-  'Equip it in Settings → Appearance': 'از تنظیمات ← ظاهر انتخابش کن',
+  'Equip it in Profile → Appearance': 'از پروفایل ← ظاهر انتخابش کن',
   'UNLOCK': 'باز کن',
   'Day Conquered.': 'امروز کامل شد.',
   'the sun has set on this one.': 'همهٔ عادت‌هات رو انجام دادی.',
@@ -1313,7 +1313,7 @@ export const fa: Record<string, string> = {
   '# Problem\n\n\n# Possible Solutions\n- \n- \n\n# Next Steps\n[ ] ': '# مسئله\n\n\n# راه‌حل‌ها\n- \n- \n\n# قدم‌های بعدی\n[ ] ',
 
   // ─── Profile ───
-  'Profile': 'پروفایل',
+  'Profile and settings': 'پروفایل و تنظیمات',
   'No name yet': 'بدون نام',
   'What should we call you?': 'به چه نامی صدایت کنیم؟',
   'It shows on your profile. You can change it any time.': 'این نام در پروفایلت می‌آید. هر وقت بخواهی عوضش کن.',

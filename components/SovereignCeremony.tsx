@@ -28,7 +28,7 @@ const DURATION = 9000;
 const LINE_1 = tr('You did not stop.');
 const LINE_2 = tr('The System acknowledges its Sovereign.');
 const THEME_LABEL = tr('SOVEREIGN THEME UNLOCKED');
-const THEME_HINT = tr('Equip it in Settings → Appearance');
+const THEME_HINT = tr('Equip it in Profile → Appearance');
 
 const fillCenter = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center' as const, justifyContent: 'center' as const };
 const lineStyle = { color: AMETHYST_BRIGHT, fontSize: 16, fontWeight: '600' as const, letterSpacing: 1, textAlign: 'center' as const, paddingHorizontal: 44 };

@@ -4,7 +4,7 @@
 
 > **Status:** Beta - actively developing.
 >
-> **Offline-first.** Everything is stored on your phone and works without a connection. An account is optional: with one, everything you write and tick syncs between phones through Supabase (`lib/sync`, `supabase/migrations`). Sign-in is with Google ([setup](docs/google-sign-in.md)) or with a code by email ([setup](docs/email-sign-in.md)). Photos, voice memos, videos and old versions of notes stay on the phone. A name and an avatar color (the circle in the Habits header) sync too, and work without an account. Synced data is not end-to-end encrypted. A web companion is on the roadmap.
+> **Offline-first.** Everything is stored on your phone and works without a connection. An account is optional: with one, everything you write and tick syncs between phones through Supabase (`lib/sync`, `supabase/migrations`). Sign-in is with Google ([setup](docs/google-sign-in.md)) or with a code by email ([setup](docs/email-sign-in.md)). Photos, voice memos, videos and old versions of notes stay on the phone. A name and an avatar color (set in the profile sheet) sync too, and work without an account. Synced data is not end-to-end encrypted. A web companion is on the roadmap.
 
 ## Try it (Android)
 
@@ -53,7 +53,7 @@ Plus:
 - **Intent** - a "what is today for?" prompt above the day, so it starts with a direction. What is left open comes to today as a copy when the day changes, and its own day keeps the record; ticking yesterday's takes the copy back.
 - **Day rating** - an end-of-day "how did today go?" check-in that closes the day out.
 - **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab. It opens on how the week felt, then labels, small ratings, stickers and a question that follows the mood, all optional. Past weeks can be read from the same page.
-- **Global settings live here** (the app's only settings surface): the **Light / Dark / Navy** theme picker, end-of-week day, and one-tap full backup / restore.
+- **Profile and settings live here**, in one sheet behind the person icon (the app's only settings surface): name and account, the **Light / Dark / Navy** theme picker, end-of-week day, and one-tap full backup / restore.
 - **Reminders** via `@notifee/react-native`, as a notification or, on Android, as an alarm.
 
 ### ✅ Tasks
@@ -161,7 +161,8 @@ day-progress/
 │       └── notes.tsx             # Notes
 ├── components/
 │   ├── AnimatedTabBar.tsx            # custom animated footer
-│   ├── SettingsSheet.tsx            # global settings (themes, end-of-week, backup)
+│   ├── ProfileSheet.tsx             # profile and settings, one sheet
+│   ├── Settings.tsx                 # its settings part (themes, end-of-week, backup)
 │   ├── IntentPanel.tsx              # "what is today for?" (Habits)
 │   ├── DayRatingCheckIn.tsx         # end-of-day rating (Habits)
 │   ├── GrowthIntro.tsx              # first-launch progressive-unlock intro
