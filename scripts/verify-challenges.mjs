@@ -41,7 +41,7 @@ const { addToLedger, logProgress, tidyLedger } = await load('lib/challengeLog.ts
 const { notificationTarget } = await load('lib/notificationRoutes.ts');
 const { hexToHsv, hsvToHex, parseHex, tintOver } = await load('lib/color.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
-const { AVATAR_PALETTE } = await load('lib/palette.ts');
+const { AVATAR_COLOR } = await load('lib/palette.ts');
 const { calculateGlobalStrength } = await load('lib/habitScore.ts');
 const actions = await load('lib/taskActions.ts');
 const { useAppStore } = await load('store/useAppStore.ts');
@@ -141,6 +141,13 @@ check('a color leaves the name', [store().profile.name, store().profile.color], 
 store().setProfile({ name: ' ' });
 check('an empty name takes it away', ['name' in store().profile, store().profile.color], [false, '#427C80']);
 check('broken ones from a file', [{ name: 5, color: 'red' }, { name: '🌧️'.repeat(60) }, 'x'].map((profile) => sanitizeStateSlice({ profile }).profile).map((p) => p && [...(p.name ?? '')].length), [0, 40, undefined]);
-check('every avatar color carries a white letter', AVATAR_PALETTE.filter((c) => contrast(c, '#FFFFFF') < 4.5), []);
+check('the avatar carries a white letter', contrast(AVATAR_COLOR, '#FFFFFF') >= 4.5, true);
+
+// ─── Signing in: what people type and paste ───
+const { cleanEmail, codeDigits, codeIn, looksLikeEmail } = await load('lib/emailCode.ts');
+check('an address without what autofill and copying leave in it', cleanEmail(' \u2066Sara.K+dawn@Gmail.com\u2069 '), 'sara.k+dawn@gmail.com');
+check('addresses', ['a@b.co', 'a@mail.b.co', 'a@b', 'a@b.', '@b.co', 'a b.co', 'a@@b.co', 'a@b..co', ''].map(looksLikeEmail), [true, true, false, false, false, false, false, false, false]);
+check('a code while it is typed', ['۱۲۳', '١٢٣٤٥٦', '12 34-567', 'x'].map(codeDigits), ['123', '123456', '123456', '']);
+check('a code in a copied text', ['123456', 'کد ورود: ۱۲۳۴۵۶.', '123 456 is your code', 'In 2026: 654321', '1234567', '12345', ''].map(codeIn), ['123456', '123456', '123456', '654321', null, null, null]);
 
 process.exit(failures.length ? 1 : 0);

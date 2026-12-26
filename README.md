@@ -53,7 +53,7 @@ Plus:
 - **Intent** - a "what is today for?" prompt above the day, so it starts with a direction. What is left open comes to today as a copy when the day changes, and its own day keeps the record; ticking yesterday's takes the copy back.
 - **Day rating** - an end-of-day "how did today go?" check-in that closes the day out.
 - **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab. It opens on how the week felt, then labels, small ratings, stickers and a question that follows the mood, all optional. Past weeks can be read from the same page.
-- **Profile and settings live here**, in one sheet behind the person icon (the app's only settings surface): name and account, the **Light / Dark / Navy** theme picker, end-of-week day, and one-tap full backup / restore.
+- **Profile and settings live here**, in one sheet behind the person icon (the app's only settings surface): name, signing in (Google or a code by email, without leaving the sheet), then appearance (**Light / Dark / Navy**), language and end of week, notifications and sound, notes and tasks, and one-tap full backup / restore.
 - **Reminders** via `@notifee/react-native`, as a notification or, on Android, as an alarm.
 
 ### ✅ Tasks
@@ -162,7 +162,9 @@ day-progress/
 ├── components/
 │   ├── AnimatedTabBar.tsx            # custom animated footer
 │   ├── ProfileSheet.tsx             # profile and settings, one sheet
-│   ├── Settings.tsx                 # its settings part (themes, end-of-week, backup)
+│   ├── Account.tsx                  # its account part: Google, a code by email, sync, sign out
+│   ├── Settings.tsx                 # its settings part, in five groups
+│   ├── SettingRows.tsx              # the cards and rows of both
 │   ├── IntentPanel.tsx              # "what is today for?" (Habits)
 │   ├── DayRatingCheckIn.tsx         # end-of-day rating (Habits)
 │   ├── GrowthIntro.tsx              # first-launch progressive-unlock intro

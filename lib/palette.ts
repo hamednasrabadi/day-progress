@@ -73,18 +73,8 @@ export const CHALLENGE_PALETTE = [
   '#8A5A2B', // deep brown
 ];
 
-// The avatar's colors: muted, and all equally dark, so the white letter reads on each
-// (4.7:1) and the circle stands out from every theme's ground.
-export const AVATAR_PALETTE = [
-  '#5F748F', // slate  ← without a choice
-  '#427C80', // teal
-  '#627951', // moss
-  '#8C6F3C', // ochre
-  '#A0654B', // clay
-  '#A2606B', // rose
-  '#81699B', // plum
-  '#73737A', // graphite
-];
+// The avatar's ground: muted, dark enough for its white letter (4.7:1), and clear of every theme's ground.
+export const AVATAR_COLOR = '#5F748F';
 
 // Default selected color for a NEW task / habit / note — Apple blue, kept
 // stable so the picker's ordering doesn't default new items to red. Member of

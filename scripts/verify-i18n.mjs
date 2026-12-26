@@ -20,7 +20,7 @@ const DYNAMIC = [
   'Low', 'Medium', 'High', 'low', 'medium',
   'none', 'daily', 'weekly', 'monthly', 'custom',
   'morning', 'afternoon', 'evening', 'anytime',
-  'friday', 'sunday', 'completed', 'failed',
+  'completed', 'failed',
   'trash', 'archived', 'projects', 'capsules', 'weekly review',
 ];
 

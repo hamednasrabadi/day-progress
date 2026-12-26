@@ -1,6 +1,6 @@
 # Google sign-in: what has to be registered
 
-The code is in `lib/googleSignIn.ts` and `app/account.tsx`. The button appears on Android once a build has
+The code is in `lib/googleSignIn.ts` and `components/Account.tsx`. The button appears on Android once a build has
 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. Nothing below is secret except the web client's secret, which only Supabase gets.
 
 **Registered on 26 Dec 2026** in the project `Dawn` (`dawn-518913`), account `contact.hamednasrabadi@gmail.com`. The app is in *Testing*: only the listed test users can sign in. Publishing waits for a home page and a public privacy policy link on the Branding page.

@@ -12,7 +12,7 @@ const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 // Android only: an iPhone build needs a client ID and an address scheme of its own.
 export const hasGoogleSignIn = Platform.OS === 'android' && !!webClientId;
 
-/** What app/account.tsx explains: something is missing in Google Cloud, in Supabase or in this build. */
+/** What components/Account.tsx explains: something is missing in Google Cloud, in Supabase or in this build. */
 export const GOOGLE_NOT_SET_UP = 'google_not_set_up';
 
 /** Closing the sheet is not an error. Everything else is thrown or returned as `error`. */

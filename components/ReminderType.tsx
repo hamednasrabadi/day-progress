@@ -14,8 +14,13 @@ import type { Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
 import { GlidePills } from './motion/GlidePills';
 
-const missing = ({ notifications, exact, fullScreen }: AlarmAccess): keyof AlarmAccess | null =>
+export const missingAccess = ({ notifications, exact, fullScreen }: AlarmAccess): keyof AlarmAccess | null =>
   (!notifications ? 'notifications' : !exact ? 'exact' : !fullScreen ? 'fullScreen' : null);
+export const accessText = (lacks: keyof AlarmAccess): string => (
+  lacks === 'notifications' ? tr("Dawn's notifications are off, so it cannot ring. Tap to turn them on.")
+    : lacks === 'exact' ? tr('Alarms are not allowed for Dawn, so it comes as a notification. Tap to allow them.')
+    : tr('It rings, but cannot fill the lock screen. Tap to allow full-screen notifications.')
+);
 
 export function ReminderType({ alarm, onChange, theme }: {
   alarm: boolean;
@@ -34,7 +39,7 @@ export function ReminderType({ alarm, onChange, theme }: {
   }, [alarm]);
   if (!ALARMS) return null;
 
-  const lacks = alarm ? missing(access) : null;
+  const lacks = alarm ? missingAccess(access) : null;
   return (
     <View style={{ gap: 8 }}>
       <View style={{ backgroundColor: theme.bg, padding: 3, borderRadius: 12, borderWidth: 1, borderColor: theme.border }}>
@@ -50,9 +55,7 @@ export function ReminderType({ alarm, onChange, theme }: {
         <TouchableOpacity onPress={() => openAlarmSettings(lacks)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
           <Feather name="alert-circle" size={14} color={theme.freeze} />
           <Text style={{ flex: 1, color: theme.textMain, fontSize: 12, lineHeight: 18, fontWeight: '600' }}>
-            {lacks === 'notifications' ? tr("Dawn's notifications are off, so it cannot ring. Tap to turn them on.")
-              : lacks === 'exact' ? tr('Alarms are not allowed for Dawn, so it comes as a notification. Tap to allow them.')
-              : tr('It rings, but cannot fill the lock screen. Tap to allow full-screen notifications.')}
+            {accessText(lacks)}
           </Text>
         </TouchableOpacity>
       ) : null}

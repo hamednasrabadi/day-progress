@@ -1,11 +1,12 @@
 /**
- * The app's global settings, as part of the profile sheet (components/ProfileSheet.tsx): appearance,
- * language, end of week, reminders, sounds, notes, backup and the day-30 depth map.
+ * The app's global settings, as part of the profile sheet (components/ProfileSheet.tsx), in five groups:
+ * appearance, language and week, notifications and sound, notes and tasks, backup and data; then the
+ * day-30 depth map.
  * They are read straight from the store, so a toggle re-renders nothing behind the sheet.
  */
 
-import React, { useState } from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AppState, TouchableOpacity, View } from 'react-native';
 import { Text } from '../lib/typography';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
@@ -14,9 +15,13 @@ import { flushStore, useAppStore } from '../store/useAppStore';
 import { useDaysSinceInstall, DEPTH_MAP_ORDER } from '../lib/unlocks';
 import { DepthMap } from './DepthMap';
 import { GlidePills } from './motion/GlidePills';
+import { accessText, missingAccess } from './ReminderType';
+import { ChoiceRow, Group, GroupLabel, Row, SwitchRow } from './SettingRows';
 import { TimeInput } from './TimeInput';
+import { ALARMS, alarmAccess, openAlarmSettings, type AlarmAccess } from '../lib/alarms';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
 import { videosLeftOutText } from '../lib/noteFiles';
+import { notificationsAllowed, turnOnNotifications } from '../lib/reminders';
 import { playSfx } from '../lib/sounds';
 import { LANG, errorText, setLanguage, tr } from '../lib/i18n';
 import { dirIcon } from '../lib/rtl';
@@ -28,16 +33,6 @@ const THEME_FACES: Record<(typeof THEMES)[number], { label: string; icon: keyof 
   blue: { label: tr('Navy'), icon: 'droplet' },
   sovereign: { label: tr('Sovereign'), icon: 'hexagon' },
 };
-const ON_OFF = ['on', 'off'] as const;
-
-/** One choice out of a few, side by side: the look every such row here shares. */
-const segments = (theme: Theme) => ({
-  chip: { flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center' as const, borderWidth: 1 },
-  off: { backgroundColor: theme.bg, borderColor: theme.border }, on: theme.textMain,
-});
-const SegmentText = ({ on, theme, children }: { on: boolean; theme: Theme; children: string }) => (
-  <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 12, textTransform: 'capitalize' }}>{children}</Text>
-);
 
 /** Export, and import with its question. Held by the sheet, because the question is drawn over all of it. */
 export function useBackup() {
@@ -51,7 +46,6 @@ export function useBackup() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const exportAll = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setNote(null);
     const res = await exportBackup(); // no keys = full backup (the one-tap path)
     if (!res.ok) setNote({ kind: 'err', text: res.reason });
@@ -59,7 +53,6 @@ export function useBackup() {
   };
 
   const pick = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setNote(null);
     const res = await pickAndReadBackup();
     if (!res.ok) {
@@ -147,10 +140,29 @@ export function RestoreQuestion({ backup, theme }: { backup: Backup; theme: Them
   );
 }
 
+/** What the phone holds back: every reminder, or the alarms if there are any. Null when all is well. */
+function useMissingAccess(): [keyof AlarmAccess | null, () => void] {
+  const usesAlarms = useAppStore(s => s.habits.some(h => h.reminderAlarm) || s.tasks.some(t => t.reminderAlarm));
+  const [lacks, setLacks] = useState<keyof AlarmAccess | null>(null);
+  const look = React.useCallback(async () => {
+    setLacks(!await notificationsAllowed() ? 'notifications' : ALARMS && usesAlarms ? missingAccess(alarmAccess()) : null);
+  }, [usesAlarms]);
+  useEffect(() => {
+    const again = () => { look().catch(() => {}); };
+    again();
+    // Back from the phone's settings.
+    const app = AppState.addEventListener('change', (state) => { if (state === 'active') again(); });
+    return () => app.remove();
+  }, [look]);
+  const allow = () => {
+    if (lacks === 'notifications') turnOnNotifications().then(look).catch(() => {});
+    else if (lacks) openAlarmSettings(lacks);
+  };
+  return [lacks, allow];
+}
+
 export function SettingsRows({ theme, backup }: { theme: Theme; backup: Backup }) {
-  // Settings flags + setters — read directly so a toggle re-renders just this
-  // sheet, not the whole Habits screen. (Weekly Review moved OUT of Settings —
-  // it now surfaces in the Habits tab content during its end-of-week window.)
+  // Read one by one, so a toggle re-renders just this sheet, not the whole Habits screen.
   const themeMode         = useAppStore(s => s.themeMode);
   const setThemeMode      = useAppStore(s => s.setThemeMode);
   const sovereignAwakened = useAppStore(s => s.sovereignAwakened);
@@ -176,125 +188,74 @@ export function SettingsRows({ theme, backup }: { theme: Theme; backup: Backup }
   const anyLocked = !allFeaturesUnlocked && DEPTH_MAP_ORDER.some(id => !unlockedFeatures?.[id]);
 
   const [depthMapOpen, setDepthMapOpen] = useState(false);
+  const [lacks, allow] = useMissingAccess();
+  const more = <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />;
 
   return (
     <>
-      {/* APPEARANCE — three themes: Light, Dark (graphite), Navy (deep
-          blue). Segmented like End of Week; active = inverted fill. */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('APPEARANCE')}</Text>
-      <GlidePills
-        ids={THEMES.filter(id => id !== 'sovereign' || sovereignAwakened)} value={themeMode} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setThemeMode(id); }}
-        {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}
-      >
-        {(id, on) => (
-          <>
-            <Feather name={THEME_FACES[id].icon} size={15} color={on ? theme.bg : theme.textSub} style={{ marginBottom: 5 }} />
-            <SegmentText on={on} theme={theme}>{THEME_FACES[id].label}</SegmentText>
-          </>
-        )}
-      </GlidePills>
-
-      {/* LANGUAGE — each option in its own script, so it can be found from
-          either side. Switching restarts the JS bundle, because layout
-          direction is fixed when a screen starts (see lib/i18n). */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('LANGUAGE')}</Text>
-      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('The app restarts for a moment to switch.')}</Text>
-      <GlidePills ids={['en', 'fa'] as const} value={LANG} onPress={id => { if (id === LANG) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); flushStore(); setLanguage(id).catch(() => {}); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
-        {(id, on) => <SegmentText on={on} theme={theme}>{id === 'en' ? 'English' : 'فارسی'}</SegmentText>}
-      </GlidePills>
-
-      {/* END OF WEEK — Friday/Sunday. Anchors the weekly progress bar + the
-          reflection ritual. Two options on purpose: a weekend bookend
-          (Friday for Iranian users, Sunday everywhere else). */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('END OF WEEK')}</Text>
-      <GlidePills ids={['friday', 'sunday'] as const} value={endOfWeekDay} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEndOfWeekDay(id); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
-        {(id, on) => <SegmentText on={on} theme={theme}>{tr(id)}</SegmentText>}
-      </GlidePills>
-
-      {/* EVENING REMINDER — the optional "before the sun sets" nudge for a
-          habit whose run is still open. Off for anyone who'd rather not be
-          chased by a streak. */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('EVENING REMINDER')}</Text>
-      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('A gentle nudge before the day ends if a habit run is still open.')}</Text>
-      <GlidePills ids={ON_OFF} value={streakRemindersEnabled ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStreakRemindersEnabled(id === 'on'); }} {...segments(theme)} style={{ gap: 8, marginBottom: streakRemindersEnabled ? 10 : 22 }}>
-        {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
-      </GlidePills>
-      {streakRemindersEnabled ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
-          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600' }}>{tr('Alert time')}</Text>
-          <TimeInput required value={eveningReminderTime} onChange={setEveningReminderTime} theme={theme} fill={theme.bg} label={tr('Alert time')} />
-        </View>
-      ) : null}
-
-      {/* SOUNDS — in-app effect blips (taps, completions, milestones).
-          Always respects the phone's silent switch; this is the app-wide
-          mute. Toggling On plays a sample so the choice is audible. */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('SOUNDS')}</Text>
-      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('Soft taps and chimes as you check things off. Respects your silent switch.')}</Text>
-      <GlidePills ids={ON_OFF} value={soundEnabled ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSoundEnabled(id === 'on'); if (id === 'on') playSfx('check'); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
-        {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
-      </GlidePills>
-
-      {/* AUTO-SAVE — what leaving the note editor does. */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('AUTO-SAVE NOTES')}</Text>
-      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('Leaving a note saves it. When off, the app asks first. The diary is always saved.')}</Text>
-      <GlidePills ids={ON_OFF} value={noteAutoSave ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setNoteAutoSave(id === 'on'); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
-        {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
-      </GlidePills>
-
-      {/* AUTO-SWEEP — finished Inbox tasks, once a day. */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 }}>{tr('NIGHTLY SWEEP')}</Text>
-      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginBottom: 10 }}>{tr('When a new day starts, finished Inbox tasks move to the archive. Projects keep theirs.')}</Text>
-      <GlidePills ids={ON_OFF} value={autoSweep ? 'on' : 'off'} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAutoSweep(id === 'on'); }} {...segments(theme)} style={{ gap: 8, marginBottom: 22 }}>
-        {(id, on) => <SegmentText on={on} theme={theme}>{id === 'on' ? tr('On') : tr('Off')}</SegmentText>}
-      </GlidePills>
-
-      {/* BACKUP — one-tap full export / import (the per-tab picker is gone). */}
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('BACKUP')}</Text>
-      <View style={{ backgroundColor: theme.bg, borderRadius: 14, marginBottom: backup.note ? 8 : 24 }}>
-        <TouchableOpacity
-          onPress={backup.exportAll}
-          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: theme.border }}
+      <GroupLabel theme={theme}>{tr('APPEARANCE')}</GroupLabel>
+      <View style={{ backgroundColor: theme.bg, borderRadius: 14, padding: 4, marginBottom: 24 }}>
+        <GlidePills
+          ids={THEMES.filter(id => id !== 'sovereign' || sovereignAwakened)} value={themeMode} onPress={id => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setThemeMode(id); }}
+          chip={{ flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center' }} off={{}} on={theme.textMain}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-            <Feather name="download" size={16} color={theme.textMain} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('Export everything')}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Save a .zip backup of all your data — including photos, voice memos and videos.')}</Text>
-            </View>
-            <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={backup.pick}
-          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-            <Feather name="upload" size={16} color={theme.textMain} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('Import from file')}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{tr('Restore everything from a backup file (.zip, or an older .json).')}</Text>
-            </View>
-            <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-          </View>
-        </TouchableOpacity>
+          {(id, on) => (
+            <>
+              <Feather name={THEME_FACES[id].icon} size={16} color={on ? theme.bg : theme.textSub} style={{ marginBottom: 5 }} />
+              <Text numberOfLines={1} style={{ color: on ? theme.bg : theme.textSub, fontWeight: '700', fontSize: 13 }}>{THEME_FACES[id].label}</Text>
+            </>
+          )}
+        </GlidePills>
       </View>
-      {backup.note && (
-        <Text style={{ color: backup.note.kind === 'ok' ? theme.success : theme.danger, fontSize: 12, fontWeight: '700', marginBottom: 22, paddingHorizontal: 4 }}>
+
+      <Group label={tr('LANGUAGE AND WEEK')} theme={theme}>
+        {/* Each language in its own script, so it can be found from either side. Switching restarts the JS
+            bundle, because layout direction is fixed when a screen starts (see lib/i18n). */}
+        <ChoiceRow
+          theme={theme} title={tr('Language')} note={tr('The app restarts for a moment to switch.')}
+          ids={['en', 'fa'] as const} value={LANG} label={id => (id === 'en' ? 'English' : 'فارسی')} onChange={id => { flushStore(); setLanguage(id).catch(() => {}); }}
+        />
+        {/* The weekly bar and the reflection close on this day: Friday in Iran, Sunday elsewhere. */}
+        <ChoiceRow theme={theme} title={tr('End of week')} ids={['friday', 'sunday'] as const} value={endOfWeekDay} label={id => tr(id === 'friday' ? 'Friday' : 'Sunday')} onChange={setEndOfWeekDay} />
+      </Group>
+
+      <Group label={tr('NOTIFICATIONS AND SOUND')} theme={theme}>
+        {lacks ? (
+          <Row
+            theme={theme} icon="alert-circle" iconColor={theme.freeze} onPress={allow}
+            title={lacks === 'notifications' ? tr('Notifications are off') : tr('Alarms')}
+            note={lacks === 'notifications' ? tr('No reminder or alarm can reach you. Tap to turn them on.') : accessText(lacks)}
+          >{more}</Row>
+        ) : null}
+        <SwitchRow theme={theme} title={tr('Evening reminder')} note={tr('A gentle nudge before the day ends if a habit run is still open.')} on={streakRemindersEnabled} onChange={setStreakRemindersEnabled} />
+        {streakRemindersEnabled ? (
+          <Row theme={theme} title={tr('Alert time')}>
+            <TimeInput required value={eveningReminderTime} onChange={setEveningReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
+          </Row>
+        ) : null}
+        {/* Turning it on plays a sample, so the choice can be heard. */}
+        <SwitchRow theme={theme} title={tr('Sounds')} note={tr('Soft taps and chimes as you check things off. Respects your silent switch.')} on={soundEnabled} onChange={on => { setSoundEnabled(on); if (on) playSfx('check'); }} />
+      </Group>
+
+      <Group label={tr('NOTES AND TASKS')} theme={theme}>
+        <SwitchRow theme={theme} title={tr('Auto-save notes')} note={tr('Leaving a note saves it. When off, the app asks first. The diary is always saved.')} on={noteAutoSave} onChange={setNoteAutoSave} />
+        <SwitchRow theme={theme} title={tr('Nightly sweep')} note={tr('When a new day starts, finished Inbox tasks move to the archive. Projects keep theirs.')} on={autoSweep} onChange={setAutoSweep} />
+      </Group>
+
+      <Group label={tr('BACKUP AND DATA')} theme={theme}>
+        <Row theme={theme} icon="download" title={tr('Export everything')} note={tr('Save a .zip backup of all your data — including photos, voice memos and videos.')} onPress={backup.exportAll}>{more}</Row>
+        <Row theme={theme} icon="upload" title={tr('Import from file')} note={tr('Restore everything from a backup file (.zip, or an older .json).')} onPress={backup.pick}>{more}</Row>
+      </Group>
+      {backup.note ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: backup.note.kind === 'ok' ? theme.success : theme.danger, fontSize: 13, fontWeight: '600', lineHeight: 20, marginTop: -12, marginBottom: 20, paddingHorizontal: 4 }}>
           {backup.note.text}
         </Text>
-      )}
+      ) : null}
 
       {/* The depth map. Appears silently at day 30 — but only while there's
           still something locked to discover (hidden for fully-unlocked apps). */}
       {daysSinceInstall >= 30 && anyLocked ? (
-        <TouchableOpacity
-          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDepthMapOpen(true); }}
-          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: theme.bg, borderRadius: 14, padding: 16, marginTop: 4, marginBottom: 8 }}
-        >
-          <Text style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{tr('The app grows with you.')}</Text>
-          <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-        </TouchableOpacity>
+        <Group theme={theme}><Row theme={theme} title={tr('The app grows with you.')} onPress={() => setDepthMapOpen(true)}>{more}</Row></Group>
       ) : null}
 
       <DepthMap visible={depthMapOpen} onClose={() => setDepthMapOpen(false)} theme={theme} isDarkMode={theme.isDark} />

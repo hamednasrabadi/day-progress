@@ -3,7 +3,7 @@
  * Nothing else in the app schedules or cancels one: whatever changes a habit, task,
  * challenge or capsule, from any screen or a restored backup, the reminders follow.
  */
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import notifee, { TriggerType, type AlarmType } from '@notifee/react-native';
 import { useAppStore } from '../store/useAppStore';
@@ -52,6 +52,15 @@ export async function askForNotifications(): Promise<void> {
     const now = await Notifications.getPermissionsAsync();
     if (!now.granted && now.canAskAgain) await Notifications.requestPermissionsAsync();
   } catch (e) { console.warn('Could not ask for notifications', e); }
+}
+
+/** From the settings: asks, or opens the phone's settings when it may not ask any more. */
+export async function turnOnNotifications(): Promise<void> {
+  if ((await Notifications.getPermissionsAsync()).canAskAgain) {
+    const answer = await Notifications.requestPermissionsAsync();
+    if (answer.granted || answer.canAskAgain) return;
+  }
+  await Linking.openSettings();
 }
 
 let firstRun = true;

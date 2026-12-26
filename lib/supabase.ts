@@ -11,10 +11,7 @@ import { createClient, processLock } from '@supabase/supabase-js';
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_KEY;
 
-/** Where the links in account emails lead: app/account.tsx. Allowed in the project's URL settings. */
-export const ACCOUNT_LINK = 'dayprogress://account';
-
-// React Native has no web crypto. The sign-in links need real random numbers and SHA-256.
+// React Native has no web crypto. Supabase's sign-in needs real random numbers and SHA-256.
 if (Platform.OS !== 'web' && !globalThis.crypto?.subtle) {
   Object.defineProperty(globalThis, 'crypto', {
     configurable: true,
