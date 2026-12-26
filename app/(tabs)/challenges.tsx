@@ -35,6 +35,12 @@ import { useAppStore, Task, Habit, CalendarSystem, Challenge, Achievement, Achie
 import { calculateGlobalStrength } from '../../lib/habitScore';
 import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
+import { ChallengeActions } from '../../components/challenges/ChallengeActions';
+import { ChallengeLists } from '../../components/challenges/ChallengeLists';
+import { ChallengePage } from '../../components/challenges/ChallengePage';
+import { computePace, getDeadMessage, rosterDeadline, rosterStatus } from '../../components/challenges/text';
+import { UndoBar } from '../../components/tasks/UndoBar';
+import { getTheme as getTasksTheme } from '../../components/tasks/shared';
 import { SovereignUnlockButton } from '../../components/SovereignUnlockButton';
 import { SovereignCeremony } from '../../components/SovereignCeremony';
 import { ChallengePreset, CHALLENGE_PRESETS } from '../../lib/challengePresets';
@@ -48,6 +54,9 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 }
 
 const { width } = Dimensions.get('window');
+
+// PROTOTYPE SWITCH: the redesigned tab, next to today's. Goes away with the old one.
+const NEXT = (globalThis as any).__challenges === 'next';
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -157,20 +166,6 @@ function todayDateStr(): string {
 // Consecutive-day counting now lives in lib/challengeChain.ts
 // (`consecutiveDaysEndingToday`) as the single source of truth, shared with the
 // cadence-aware chain used by the cards/detail view.
-
-// Quiet, human copy for a line that didn't hold — no surveillance theatre, no
-// "OPERATOR INACTION". A single honest sentence and a short cause. `label` is
-// kept (sentence case now) for surfaces that still show a heading.
-const DEAD_MESSAGES: { label: string; text: string; cause: string }[] = [
-  { label: tr('This one slipped'), text: tr('The deadline came. The work didn’t. It happens — the day just gets away.'), cause: tr('Deadline passed') },
-  { label: tr('It got away'), text: tr('You meant to. The days ran out before you got back to it.'), cause: tr('Ran out of time') },
-  { label: tr('Set down'), text: tr('Somewhere along the way this stopped being the thing. That’s allowed.'), cause: tr('Let go') },
-];
-function getDeadMessage(c: Challenge) {
-  if (c.current === 0) return { label: tr('Never started'), text: tr('You drew this line and never stepped to it. Not once.'), cause: tr('Never started') };
-  const idx = Math.floor(Math.abs(c.createdAt % DEAD_MESSAGES.length));
-  return { ...DEAD_MESSAGES[idx] };
-}
 
 const EXISTENTIAL_OVERRIDES = new Set<AchievementId>(['first_blood', 'initiation', 'recidivist', 'you_were_watched', 'cleared', 'the_long_game', 'ghost']);
 const NARRATOR_CHAR_SPEED: Record<NarratorTone, number> = { cold: 12, existential: 42, clinical: 20 };
@@ -374,46 +369,6 @@ const DeadCardOverlay = ({ challenge, theme, onReview }: { challenge: Challenge;
 //                deadline, milestones, habit links, trash, etc).
 // Dead and resurrected challenges render the existing DeadCardOverlay
 // with a fixed-height container — no expand, no progress controls.
-// Pace projection — extracted so both the card's deadline subtitle and the
-// full-screen detail view can share the same formatting. Cadence-aware: what
-// "on pace" means differs by how the challenge is meant to be worked.
-function computePace(challenge: Challenge, theme: any) {
-  if (challenge.current >= challenge.target) return { text: tr('Target reached.'), color: theme.success };
-  const cadence = challenge.cadence ?? 'cumulative';
-  const daysLeft = challenge.deadlineTs
-    ? Math.max(0, Math.ceil((challenge.deadlineTs - Date.now()) / 86400000))
-    : null;
-
-  // One-shot — there's no rate to project; it's done in a single act.
-  if (cadence === 'oneshot') {
-    if (daysLeft === null) return { text: tr('Do it once.'), color: theme.textSub };
-    if (daysLeft === 0) return { text: tr('Last day to do it.'), color: theme.danger };
-    return { text: tr('{daysLeft}d to do it.', { daysLeft }), color: theme.textSub };
-  }
-
-  // Daily — the target IS a day count; pace is "can you still log every
-  // remaining day to the line?" rather than an extrapolated rate.
-  if (cadence === 'daily') {
-    const remaining = Math.max(0, challenge.target - challenge.current);
-    if (daysLeft === null) return { text: tr(remaining === 1 ? '{remaining} day to go.' : '{remaining} days to go.', { remaining }), color: theme.textSub };
-    if (remaining > daysLeft) return { text: tr('Behind · {remaining}d short at one a day.', { remaining: remaining - daysLeft }), color: theme.danger };
-    const slack = daysLeft - remaining;
-    if (slack === 0) return { text: tr('On track · every remaining day counts.'), color: theme.textSub };
-    return { text: tr('On track · {slack}d of slack.', { slack }), color: theme.success };
-  }
-
-  // Cumulative — extrapolate the current rate (the original projection).
-  if (challenge.current === 0) return { text: tr('Awaiting first log.'), color: theme.textSub };
-  const elapsedDays = Math.max(1, (Date.now() - challenge.createdAt) / 86400000);
-  const ratePerDay = challenge.current / elapsedDays;
-  const remaining = challenge.target - challenge.current;
-  const projectedDays = Math.ceil(remaining / ratePerDay);
-  if (daysLeft === null) return { text: tr('~{projectedDays}d remaining at current rate.', { projectedDays }), color: theme.textSub };
-  const buffer = daysLeft - projectedDays;
-  if (buffer >= 0) return { text: tr('Pace optimal · {buffer}d buffer.', { buffer }), color: theme.success };
-  return { text: tr('Off pace · projected {buffer}d late.', { buffer: Math.abs(buffer) }), color: theme.danger };
-}
-
 const ActivityRingCard = React.memo(({
   challenge, theme, calSystem, onPress, onLongPress, onReview,
 }: {
@@ -626,28 +581,6 @@ const ActivityRingCard = React.memo(({
   prev.theme === next.theme &&
   prev.calSystem === next.calSystem
 ));
-
-// ── ROSTER: shared bits ──────────────────────────────────────────────────
-// Short deadline label for the Roster (sentence case, calendar-aware).
-function rosterDeadline(c: Challenge, calSystem: CalendarSystem): string {
-  if (!c.deadlineTs) return tr('No deadline');
-  const d = Math.ceil((c.deadlineTs - Date.now()) / 86400000);
-  if (d < 0) return tr('{d}d over', { d: Math.abs(d) });
-  if (d === 0) return tr('Today');
-  if (d === 1) return tr('Tomorrow');
-  if (d <= 14) return tr('{d}d left', { d });
-  const dt = new Date(c.deadlineTs);
-  if (calSystem === 'shamsi') { const s = getShamsiDateParts(dt); return monthDay(SHAMSI_MONTHS_SHORT[s.month - 1], s.day); }
-  return gregorianDate(dt);
-}
-// Cadence-aware one-liner — what this challenge's progress MEANS right now.
-function rosterStatus(c: Challenge, chain: ReturnType<typeof computeChain>): string {
-  if (c.current >= c.target) return tr('Line held.');
-  const cadence = c.cadence ?? 'cumulative';
-  if (cadence === 'daily') return chain.current > 0 ? tr('{current}-day chain', { current: chain.current }) : (c.current > 0 ? tr('Chain broken') : tr('Start the chain'));
-  if (cadence === 'oneshot') return tr('One and done');
-  return tr('{current} of {target} {unit}', { current: c.current, target: c.target, unit: c.unit });
-}
 
 // ── ROSTER CARD ──────────────────────────────────────────────────────────
 // The chosen design (BOLD, from the art-tab studies). A full-width band whose
@@ -3007,6 +2940,11 @@ export default function ChallengesScreen() {
   const [purgeAllVisible, setPurgeAllVisible] = useState(false);
   const [graveyardBuryTarget, setGraveyardBuryTarget] = useState<Challenge | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
+  // Redesign: the long-press sheet of a card, and what the last change can be taken back with.
+  const [actionsFor, setActionsFor] = useState<Challenge | null>(null);
+  const [undo, setUndo] = useState<{ key: number; message: string; act: () => void } | null>(null);
+  const clearUndo = useCallback(() => setUndo(null), []);
+  const offerUndo = useCallback((message: string, act: () => void) => setUndo({ key: Date.now(), message, act }), []);
 
   // Form State
   const [title, setTitle] = useState(''); const [targetV, setTargetV] = useState(''); const [unit, setUnit] = useState('');
@@ -3366,11 +3304,10 @@ export default function ChallengesScreen() {
     const c = (useAppStore.getState().challenges as Challenge[]).find(x => x.id === id);
     if (c) setGraveyardBuryTarget(c);
   }, []);
-  const confirmBury = useCallback(() => {
-    if (!graveyardBuryTarget) return;
+  const bury = useCallback((target: Challenge) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     const currentChallenges = useAppStore.getState().challenges as Challenge[];
-    saveChallenges(currentChallenges.map(c => c.id === graveyardBuryTarget.id ? { ...c, deadState: 'buried' as DeadState, buriedAt: Date.now() } : c), true);
+    saveChallenges(currentChallenges.map(c => c.id === target.id ? { ...c, deadState: 'buried' as DeadState, buriedAt: Date.now() } : c), true);
     const buriedCount = currentChallenges.filter(c => c.deadState === 'buried').length + 1;
     const currentAchs = useAppStore.getState().achievements as Achievement[];
     const ids: AchievementId[] = [];
@@ -3378,8 +3315,11 @@ export default function ChallengesScreen() {
     if (buriedCount >= 3 && !isAchUnlocked('graveyard_grows', currentAchs)) ids.push('graveyard_grows');
     if (buriedCount >= 5 && !isAchUnlocked('ghost', currentAchs)) ids.push('ghost');
     if (ids.length > 0) handleAchievementQueue(ids);
+  }, [isAchUnlocked, handleAchievementQueue]);
+  const confirmBury = useCallback(() => {
+    if (graveyardBuryTarget) bury(graveyardBuryTarget);
     setGraveyardBuryTarget(null);
-  }, [graveyardBuryTarget, isAchUnlocked, handleAchievementQueue]);
+  }, [graveyardBuryTarget, bury]);
 
   const handleResurrect = useCallback((id: string, ts: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -3495,6 +3435,35 @@ export default function ChallengesScreen() {
     if (c) openAddEditSheet(c);
   }, [detailChallengeId, openAddEditSheet]);
 
+  // ── Redesign ── nothing here asks "are you sure": every step can be taken back.
+  const openChallenge = useCallback((c: Challenge) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setUndo(null); setDetailChallengeId(c.id); }, []);
+  const holdChallenge = useCallback((c: Challenge) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setActionsFor(c); }, []);
+  /** Puts a challenge back into the list it was in before `was` was changed. */
+  const putBack = useCallback((was: Challenge) => {
+    saveChallenges((useAppStore.getState().challenges as Challenge[]).map(c => c.id === was.id ? { ...c, deadState: was.deadState, buriedAt: was.buriedAt, deletedAt: was.deletedAt } : c), true);
+  }, []);
+  const logFromCard = useCallback((c: Challenge) => {
+    updateProgress(c.id, 1);
+    const now = (useAppStore.getState().challenges as Challenge[]).find(x => x.id === c.id);
+    // The last one has its own ceremony.
+    if (now && now.deadState === 'active') offerUndo(tr('Logged: {count} {unit}', { count: ratio(now.current, now.target), unit: now.unit }), () => updateProgress(c.id, -1));
+  }, [updateProgress, offerUndo]);
+  const buryNext = useCallback((c: Challenge) => {
+    setDetailChallengeId(null);
+    bury(c);
+    offerUndo(tr('Moved to the graveyard.'), () => putBack(c));
+  }, [bury, offerUndo, putBack]);
+  const actionHandlers = useMemo(() => ({
+    onEdit: (c: Challenge) => openAddEditSheet(c),
+    onLinkHabits: linkedHabitsUnlocked || allFeaturesUnlocked ? (c: Challenge) => setHabitLinkChallenge(c) : undefined,
+    onReopen: (c: Challenge) => { setDetailChallengeId(null); handleMarkIncomplete(c); },
+    onTrash: (c: Challenge) => {
+      setDetailChallengeId(null);
+      saveChallenges((useAppStore.getState().challenges as Challenge[]).map(x => x.id === c.id ? { ...x, deadState: 'trash' as DeadState, deletedAt: Date.now() } : x), true);
+      offerUndo(tr('Moved to the trash.'), () => putBack(c));
+    },
+  }), [openAddEditSheet, linkedHabitsUnlocked, allFeaturesUnlocked, handleMarkIncomplete, offerUndo, putBack]);
+
   // ── Unlock arc gate ──────────────────────────────────────────────────────
   // Hidden before day 2. On day 2 the tab appears as a teaser — a shimmer + a
   // literal 24h countdown stamped at first appearance (challengesTeaserSeenAt,
@@ -3543,7 +3512,7 @@ export default function ChallengesScreen() {
                 Plus-circle stays the create action; long-press opens
                 the preset picker as a power-user shortcut. */}
             <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
-              {buriedChallenges.length > 0 ? (
+              {!NEXT && buriedChallenges.length > 0 ? (
                 <TouchableOpacity
                   onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setGraveyardOpen(true); }}
                   hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
@@ -3551,14 +3520,14 @@ export default function ChallengesScreen() {
                   <Feather name="moon" size={20} color={theme.textMain} />
                 </TouchableOpacity>
               ) : null}
-              <TouchableOpacity
+              {NEXT ? null : <TouchableOpacity
                 onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAchievedVisible(true); if (achievedCount >= 5) handleAchievementQueue(['witness']); }}
                 onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setAchievementsVisible(true); }}
                 delayLongPress={500}
                 hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
               >
                 <Feather name="award" size={20} color={theme.textMain} />
-              </TouchableOpacity>
+              </TouchableOpacity>}
               <TouchableOpacity
                 onPress={handleOpenAddSheet}
                 onLongPress={handleOpenPresets}
@@ -3572,7 +3541,20 @@ export default function ChallengesScreen() {
 
           {/* ── ACTIVE LIST ── */}
           <View style={styles.experimentalWrapper}>
-            <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+            {NEXT ? (
+              <>
+                <ChallengeLists
+                  challenges={challenges} theme={theme} calSystem={calSystem} sweep={rosterAnimKey}
+                  achievements={achievements.filter(a => a.unlockedAt).length} unsettled={ledgerUnsettled}
+                  onOpen={openChallenge} onHold={holdChallenge} onLog={logFromCard}
+                  onLedger={() => setLedgerOpen(true)} onAchievements={() => setAchievementsVisible(true)} onTrash={() => storageSheetRef.current?.present()}
+                  onSeeWon={() => { if (achievedCount >= 5) handleAchievementQueue(['witness']); }}
+                  onPresets={handleOpenPresets} onAdd={handleOpenAddSheet}
+                />
+                {undo ? <UndoBar key={undo.key} message={undo.message} theme={getTasksTheme(themeMode)} onUndo={() => { undo.act(); clearUndo(); }} onGone={clearUndo} /> : null}
+                <ChallengeActions challenge={actionsFor} theme={theme} bottom={insets.bottom} onClose={() => setActionsFor(null)} {...actionHandlers} />
+              </>
+            ) : <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
               {(ledgerUnlocked || stakes.length > 0) ? (
                 <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setLedgerOpen(true); }} activeOpacity={0.85}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.border, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 14 }}>
@@ -3660,7 +3642,7 @@ export default function ChallengesScreen() {
                   ) : null}
                 </>
               )}
-            </ScrollView>
+            </ScrollView>}
           </View>
 
           {/* ── ADD/EDIT MODAL ── full-screen, matches the editor
@@ -4146,6 +4128,14 @@ export default function ChallengesScreen() {
           {detailChallengeId ? (() => {
             const dc = challenges.find(c => c.id === detailChallengeId) || null;
             if (!dc) return null;
+            if (NEXT) return (
+              <ChallengePage
+                key={dc.id} challenge={dc} habits={allHabits} theme={theme} calSystem={calSystem} bottom={insets.bottom}
+                onClose={detailOnClose} onProgress={(delta, source) => updateProgress(dc.id, delta, source)}
+                onToggleMilestone={detailOnToggleMilestone} onAddNote={detailOnAddNote} onEditNote={detailOnEditNote} onRemoveNote={detailOnRemoveNote}
+                onResurrect={handleResurrect} onBury={buryNext} {...actionHandlers}
+              />
+            );
             return (
               <ChallengeDetailView
                 key={dc.id}

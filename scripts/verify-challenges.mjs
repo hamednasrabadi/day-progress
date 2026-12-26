@@ -38,6 +38,7 @@ registerHooks({
 const load = (path) => import(new URL(`../${path}`, import.meta.url));
 const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
 const { addToLedger, logProgress, tidyLedger } = await load('lib/challengeLog.ts');
+const { challengeTimeline } = await load('lib/challengeTimeline.ts');
 const { notificationTarget } = await load('lib/notificationRoutes.ts');
 const { hexToHsv, hsvToHex, parseHex, tintOver } = await load('lib/color.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
@@ -113,6 +114,17 @@ check('a slip leaves no trace', run(challenge(), entry(1, 0), entry(-1, 9)), [3,
 check('unless the day had real progress', run(challenge(), entry(1, 0), entry(1, 200), entry(-1, 210)), [4, 1, [day(-1), TODAY]]);
 check('a correction alone is not a day of work', run(challenge(), entry(-1, 0)), [2, 1, [day(-1)]]);
 check('nothing applied, nothing written', run(challenge(), entry(0, 0)), [3, 0, [day(-1)]]);
+
+// ─── The days of a challenge ───
+const noon = (n) => dayToDate(day(n)).getTime();
+const log = (n, delta = 1) => ({ id: `d${n}_${delta}`, ts: noon(n), delta, source: 'habit' });
+const wrote = (n) => ({ id: `n${n}`, text: 'x', createdAt: noon(n) + 60000 });
+const shape = (rows) => rows.map((r) => r.kind === 'run' ? [r.from, r.to, r.days.length, r.delta] : [r.day, r.delta, r.notes.length]);
+check('quiet days fold, the latest three and those with words do not',
+  shape(challengeTimeline([0, -1, -2, -3, -4, -5, -6, -7, -8].map((n) => log(n)), [wrote(-6)])),
+  [[day(0), 1, 0], [day(-1), 1, 0], [day(-2), 1, 0], [day(-5), day(-3), 3, 3], [day(-6), 1, 1], [day(-7), 1, 0], [day(-8), 1, 0]]);
+check('one day, everything in it', shape(challengeTimeline([log(-1), { ...log(-1, 3), ts: noon(-1) + 7200000 }], [wrote(-1)])), [[day(-1), 4, 1]]);
+check('a note alone is a day, and nothing is nothing', [shape(challengeTimeline(undefined, [wrote(0)])), challengeTimeline(undefined, undefined)], [[[day(0), 0, 1]], []]);
 
 // ─── Where a notification leads ───
 check('each to its place', ['habit_reminder_h1', 'habit_streak_warn_20261224', 'habit_pact_deadline_20261224', 'task_179_180_ab', 'ch-expiry-9', 'capsule-unlock-n1', 'dw_end_1', 'dw_hour_1_2'].map(notificationTarget),
