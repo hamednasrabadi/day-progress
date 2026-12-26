@@ -4,7 +4,7 @@
  * each card, row and sheet is its own file in components/tasks.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, TouchableOpacity, View, type ScrollView, type ScrollViewProps } from 'react-native';
+import { Keyboard, StyleSheet, TouchableOpacity, View, type ScrollView, type ScrollViewProps } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -15,6 +15,8 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
+import { SpaceSwitch, type Space } from '../../components/circles/CirclesView';
+import { ProjectsView } from '../../components/circles/ProjectsView';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ChainSheet } from '../../components/tasks/ChainSheet';
 import { DeleteProjectModal } from '../../components/tasks/DeleteProjectModal';
@@ -39,11 +41,13 @@ import { useTappedItem } from '../../lib/tappedItem';
 import { TO_ARCHIVE, TO_TRASH, offerUndo } from '../../lib/undo';
 import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
+import { hasCircles, isSignedOut } from '../../lib/circles';
 import { completionsOn } from '../../lib/pactRules';
 import { getFormatDateStr } from '../../lib/days';
 import { isHabitScheduledOn } from '../../lib/habitScore';
 import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
+import { openProfile } from '../../lib/profileSheet';
 import { askForNotifications } from '../../lib/reminders';
 import { playSfx } from '../../lib/sounds';
 import { byItself } from '../../lib/sync/byItself';
@@ -124,6 +128,10 @@ export default function TodoScreen() {
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [adhdVisible, setAdhdVisible] = useState(false);
   const [promiseCheckOpen, setPromiseCheckOpen] = useState(false);
+  // Group projects: the other half of the tab.
+  const [space, setSpace] = useState<Space>('personal');
+  const [startingProject, setStartingProject] = useState(false);
+  const inCircles = space === 'circles';
   const listRef = useRef<FlashListRef<FeedRow>>(null);
   const storage = useRef<StorageHandle>(null);
   const projectEditor = useRef<ProjectEditorHandle>(null);
@@ -212,6 +220,7 @@ export default function TodoScreen() {
   useTappedItem('/todo', (id) => {
     const task = useAppStore.getState().tasks.find(t => t.id === id);
     if (!task) return;
+    setSpace('personal');
     setEditor(e => ({ ...e, visible: false }));
     if (task.projectId) { autoExpanded.current = true; setExpandedProjectId(task.projectId); }
     setExpandedId(id);
@@ -307,14 +316,15 @@ export default function TodoScreen() {
               </View>
             </View>
             <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
-              {projectsUnlocked ? (
+              {projectsUnlocked && !inCircles ? (
                 <TouchableOpacity onPress={() => projectEditor.current?.open()} hitSlop={15}><Feather name="folder-plus" size={20} color={theme.textMain} /></TouchableOpacity>
               ) : null}
-              <TouchableOpacity onPress={() => storage.current?.open()} hitSlop={15}><Feather name="archive" size={20} color={theme.textMain} /></TouchableOpacity>
-              <TouchableOpacity onPress={() => openEditor()} hitSlop={15}><Feather name="plus-circle" size={22} color={theme.textMain} /></TouchableOpacity>
+              {inCircles ? null : <TouchableOpacity onPress={() => storage.current?.open()} hitSlop={15}><Feather name="archive" size={20} color={theme.textMain} /></TouchableOpacity>}
+              <TouchableOpacity onPress={() => { if (!inCircles) openEditor(); else if (isSignedOut()) openProfile('profile'); else setStartingProject(true); }} hitSlop={15}><Feather name="plus-circle" size={22} color={theme.textMain} /></TouchableOpacity>
             </View>
           </View>
 
+          {hasCircles ? <SpaceSwitch value={space} onChange={(id) => { Keyboard.dismiss(); setSpace(id); }} theme={theme} /> : null}
           <View style={{ flex: 1 }}>
             <FlashList
               ref={listRef}
@@ -330,11 +340,13 @@ export default function TodoScreen() {
               keyboardShouldPersistTaps="always"
               ListHeaderComponent={<ToolTiles theme={theme} adhdCount={adhdPool.length} onAdhd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setAdhdVisible(true); }} />}
             />
+            {/* Over the list, which stays where it was. */}
+            {inCircles ? <View style={StyleSheet.absoluteFill}><ProjectsView theme={theme} starting={startingProject} onStart={setStartingProject} /></View> : null}
           </View>
           <View>
             <UndoToast tab="tasks" theme={theme} bottom={12} />
           </View>
-          <QuickAddBar theme={theme} onAdded={firstTaskAdded} />
+          {inCircles ? null : <QuickAddBar theme={theme} onAdded={firstTaskAdded} />}
           <WhisperToast theme={theme} bottom={96} />
 
           <TaskEditor

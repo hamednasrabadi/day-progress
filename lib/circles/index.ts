@@ -29,7 +29,7 @@ export const useInvite = create<{ code: string | null }>(() => ({ code: null }))
 export const openInvite = (text: string) => useInvite.setState({ code: readCode(text) });
 
 // ─── NEWS ───
-let onScreen = false;
+let screens = 0; // Habits and Tasks: on the way from one to the other both are there for a moment
 let soon: ReturnType<typeof setTimeout> | null = null;
 const refreshSoon = () => { soon ??= setTimeout(() => { soon = null; void circles.refresh(); }, SOON_MS); };
 const isUser = () => { const { user } = useSyncStatus.getState(); return !!user && user.id === useCircles.getState().me; };
@@ -37,7 +37,7 @@ const isUser = () => { const { user } = useSyncStatus.getState(); return !!user 
 const lines = new Map<string, RealtimeChannel>();
 /** Hears of changes in the circles while they are on screen. Without it (some networks block it) the timer does. */
 function listen() {
-  const ids = onScreen && isUser() && AppState.currentState === 'active' ? useCircles.getState().feed.map((c) => c.id) : [];
+  const ids = screens > 0 && isUser() && AppState.currentState === 'active' ? useCircles.getState().feed.map((c) => c.id) : [];
   for (const [id, line] of lines) if (!ids.includes(id)) { lines.delete(id); void db.removeChannel(line); }
   for (const id of ids) {
     if (lines.has(id)) continue;
@@ -47,9 +47,9 @@ function listen() {
   }
 }
 
-/** Called by the screen when it comes and goes. */
+/** Called by a screen when it comes and goes. */
 export function showCircles(shown: boolean) {
-  onScreen = shown;
+  screens += shown ? 1 : -1;
   if (shown && isUser()) void circles.refresh();
   listen();
 }
@@ -58,7 +58,7 @@ export function showCircles(shown: boolean) {
 export function watchCircles(): () => void {
   if (!supabase) return () => {};
   circles.start();
-  const go = () => { if (isUser() && (onScreen || useCircles.getState().queue.length)) void circles.refresh(); };
+  const go = () => { if (isUser() && (screens > 0 || useCircles.getState().queue.length)) void circles.refresh(); };
   const signedIn = ({ user }: { user: { id: string } | null | undefined }) => { if (user) circles.signedInAs(user.id); go(); listen(); };
   signedIn(useSyncStatus.getState());
   const stopUser = useSyncStatus.subscribe((now, before) => { if (now.user !== before.user) signedIn(now); });

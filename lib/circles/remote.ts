@@ -22,8 +22,25 @@ export const circlesRemote = (db: SupabaseClient): Remote => ({
   async say(me, { id, circleId, body, at }) {
     check((await db.from('circle_messages').upsert({ id, circle_id: circleId, user_id: me, body, at }, { onConflict: 'id', ignoreDuplicates: true })).error);
   },
+  async work(op) {
+    const projects = db.from('circle_projects');
+    const tasks = db.from('circle_tasks');
+    const once = { onConflict: 'id', ignoreDuplicates: true };
+    const send = () => {
+      switch (op.kind) {
+        case 'project': return projects.upsert({ id: op.id, circle_id: op.circleId, name: op.name, at: op.at }, once);
+        case 'projectGone': return projects.delete().eq('id', op.id);
+        case 'task': return tasks.upsert({ id: op.id, circle_id: op.circleId, project_id: op.projectId, body: op.body, assignee_id: op.assigneeId, at: op.at }, once);
+        case 'edit': return tasks.update({ body: op.patch.body, assignee_id: op.patch.assigneeId }).eq('id', op.id);
+        // Not over a newer change. Who ticked it is written by the server.
+        case 'turn': return tasks.update({ done_at: op.done ? op.at : null, turned_at: op.at }).eq('id', op.id).lte('turned_at', op.at);
+        case 'taskGone': return tasks.delete().eq('id', op.id);
+      }
+    };
+    check((await send()).error);
+  },
   async rename(me, name) { answer(await db.from('circle_members').update({ name }).eq('user_id', me)); },
-  create: async (title, days, today, name) => answer(await db.rpc('create_circle', { p_title: title, p_days: days, p_today: today, p_name: name })),
+  create: async (title, days, today, name, mode) => answer(await db.rpc('create_circle', { p_title: title, p_days: days, p_today: today, p_name: name, p_mode: mode })),
   join: async (code, today, name) => answer(await db.rpc('join_circle', { p_code: code, p_today: today, p_name: name })),
   async leave(me, id) { answer(await db.from('circle_members').delete().match({ circle_id: id, user_id: me })); },
   async remove(id) { answer(await db.from('circles').delete().eq('id', id)); },

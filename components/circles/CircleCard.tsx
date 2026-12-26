@@ -6,9 +6,10 @@ import { dayOf, type Circle } from '../../lib/circles/rules';
 import type { Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { MemberFace } from './MemberFace';
-import { TodayButton, Together, colorOf, dayText } from './shared';
+import { Standings, TodayButton, Together, colorOf, dayText } from './shared';
 
-const FACES = 6; // in one row on a 320 dp phone
+const FACES = 5; // in one row on a 320 dp phone
+const BARS = 4;
 
 export function CircleCard({ circle, me, today, theme, onOpen }: { circle: Circle; me: string; today: string; theme: Theme; onOpen: () => void }) {
   const { members } = circle;
@@ -19,11 +20,13 @@ export function CircleCard({ circle, me, today, theme, onOpen }: { circle: Circl
       <TouchableOpacity onPress={onOpen} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={circle.title} accessibilityHint={tr('Opens the circle')} style={{ marginBottom: open ? 16 : 0 }}>
         <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, textAlign: 'left' }}>{circle.title}</Text>
         <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 4 }}>{dayText(circle, today)}</Text>
+        {circle.mode === 'each' ? <View style={{ marginTop: 18 }}><Standings circle={circle} me={me} today={today} theme={theme} ground={theme.surface} limit={BARS} /></View> : <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, marginBottom: 18 }}>
           {shown.map((m) => <MemberFace key={m.id} member={m} color={colorOf(circle, m)} done={!!m.checks[today]} open={open} size={30} theme={theme} ground={theme.surface} />)}
           {members.length > shown.length ? <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700', marginLeft: 2 }}>{`+${num(members.length - shown.length)}`}</Text> : null}
         </View>
         <Together circle={circle} theme={theme} />
+        </>}
       </TouchableOpacity>
       <TodayButton circle={circle} me={me} today={today} theme={theme} />
     </View>

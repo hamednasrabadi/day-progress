@@ -6,20 +6,67 @@ import { diffInDays, getFormatDateStr } from '../days';
 
 export type Member = { id: string; name: string; joinedOn: string; joinedAt: number; /** Day, and when it was ticked. */ checks: Record<string, number> };
 export type Message = { id: string; userId: string; body: string; at: number; /** Not sent yet. */ waiting?: boolean };
-export type Circle = { id: string; title: string; days: number; startsOn: string; code: string; ownerId: string; members: Member[]; messages: Message[] };
+/** How the challenge shows its progress: one bar that everyone fills, or a bar for each person. */
+export type Mode = 'team' | 'each';
+/** `assigneeId`: whose it is, or nobody's in particular. `turnedAt`: when it was last ticked or taken back. */
+export type GroupTask = { id: string; body: string; assigneeId: string | null; at: number; doneAt: number | null; doneBy: string | null; turnedAt: number };
+/** Tasks the people of a circle share. `madeBy` is empty once they have left. */
+export type GroupProject = { id: string; name: string; madeBy: string | null; at: number; tasks: GroupTask[] };
+export type Circle = { id: string; title: string; days: number; startsOn: string; code: string; ownerId: string; mode: Mode; members: Member[]; messages: Message[]; projects: GroupProject[] };
 
 /** Something done here that the server does not know yet. */
 export type Pending =
   | { kind: 'check'; circleId: string; day: string; on: boolean; at: number }
-  | { kind: 'message'; circleId: string; id: string; body: string; at: number };
+  | { kind: 'message'; circleId: string; id: string; body: string; at: number }
+  | Work;
+/** The part of it that is about projects and their tasks. */
+export type Work =
+  | { kind: 'project'; circleId: string; id: string; name: string; at: number }
+  | { kind: 'projectGone'; circleId: string; id: string }
+  | { kind: 'task'; circleId: string; projectId: string; id: string; body: string; assigneeId: string | null; at: number }
+  | { kind: 'edit'; circleId: string; projectId: string; id: string; patch: TaskPatch }
+  | { kind: 'turn'; circleId: string; projectId: string; id: string; done: boolean; at: number }
+  | { kind: 'taskGone'; circleId: string; projectId: string; id: string };
+export type TaskPatch = Partial<Pick<GroupTask, 'body' | 'assigneeId'>>;
 
+// The lengths and limits are also in supabase/migrations.
 export const TITLE_LENGTH = 60;
 export const MESSAGE_LENGTH = 280;
+export const PROJECT_NAME_LENGTH = 60;
+export const TASK_LENGTH = 200;
+export const PROJECTS_PER_CIRCLE = 20;
+export const TASKS_PER_PROJECT = 200;
 export const CIRCLE_DAYS = [7, 14, 30, 60, 100];
 
-/** Adds to the queue. Of one day's ticks only the last matters. */
-export const enqueue = (queue: Pending[], op: Pending): Pending[] =>
-  [...queue.filter((o) => !(op.kind === 'check' && o.kind === 'check' && o.circleId === op.circleId && o.day === op.day)), op];
+/** Whether `op` makes an earlier one pointless: of one tick only the last matters, and nothing about what is deleted. */
+function replaces(op: Pending, before: Pending): boolean {
+  if (op.circleId !== before.circleId) return false;
+  switch (op.kind) {
+    case 'check': return before.kind === 'check' && before.day === op.day;
+    case 'turn': return before.kind === 'turn' && before.id === op.id;
+    case 'taskGone': return 'projectId' in before && before.id === op.id;
+    case 'projectGone': return 'projectId' in before ? before.projectId === op.id : before.kind === 'project' && before.id === op.id;
+  }
+  return false;
+}
+/** Adds to the queue. */
+export const enqueue = (queue: Pending[], op: Pending): Pending[] => [...queue.filter((o) => !replaces(op, o)), op];
+
+function withWork(projects: GroupProject[], op: Work, me: string): GroupProject[] {
+  if (op.kind === 'project') return projects.some((p) => p.id === op.id) ? projects : [{ id: op.id, name: op.name, madeBy: me, at: op.at, tasks: [] }, ...projects];
+  if (op.kind === 'projectGone') return projects.filter((p) => p.id !== op.id);
+  const change = (tasks: GroupTask[]): GroupTask[] => {
+    switch (op.kind) {
+      case 'task': return tasks.some((t) => t.id === op.id) ? tasks : [...tasks, { id: op.id, body: op.body, assigneeId: op.assigneeId, at: op.at, doneAt: null, doneBy: null, turnedAt: 0 }];
+      case 'edit': return tasks.map((t) => (t.id === op.id ? { ...t, ...op.patch } : t));
+      // The newest wins, and a task ticked by two stays with the first: as on the server.
+      case 'turn': return tasks.map((t) => (t.id !== op.id || t.turnedAt > op.at ? t
+        : { ...t, turnedAt: op.at, ...(!op.done ? { doneAt: null, doneBy: null } : t.doneAt === null ? { doneAt: op.at, doneBy: me } : {}) }));
+      case 'taskGone': return tasks.filter((t) => t.id !== op.id);
+    }
+  };
+  return projects.map((p) => (p.id === op.projectId ? { ...p, tasks: change(p.tasks) } : p));
+}
 
 /** The circles with what is still in the queue already done. */
 export function withPending(circles: Circle[], queue: Pending[], me: string | null): Circle[] {
@@ -27,13 +74,14 @@ export function withPending(circles: Circle[], queue: Pending[], me: string | nu
   return circles.map((circle) => {
     const mine = queue.filter((op) => op.circleId === circle.id);
     if (!mine.length) return circle;
-    let { messages } = circle;
+    let { messages, projects } = circle;
     const checks = { ...circle.members.find((m) => m.id === me)?.checks };
     for (const op of mine) {
       if (op.kind === 'check') { if (op.on) checks[op.day] ??= op.at; else delete checks[op.day]; }
+      else if (op.kind !== 'message') projects = withWork(projects, op, me!);
       else if (!messages.some((m) => m.id === op.id)) messages = [...messages, { id: op.id, userId: me!, body: op.body, at: op.at, waiting: true }];
     }
-    return { ...circle, messages, members: circle.members.map((m) => (m.id === me ? { ...m, checks } : m)) };
+    return { ...circle, messages, projects, members: circle.members.map((m) => (m.id === me ? { ...m, checks } : m)) };
   });
 }
 
@@ -51,6 +99,24 @@ export function dayOf(circle: Circle, today: string): { n: number; state: 'soon'
 export const progressOf = (circle: Circle) => ({
   done: circle.members.reduce((sum, m) => sum + Object.keys(m.checks).length, 0),
   total: circle.members.reduce((sum, m) => sum + Math.max(0, circle.days - diffInDays(circle.startsOn, m.joinedOn)), 0),
+});
+
+/** Everyone's own days, furthest first. All on one scale, the whole length of the circle: who joined later is behind, not ahead. */
+export const standingsOf = (circle: Circle): { member: Member; done: number }[] =>
+  circle.members.map((member) => ({ member, done: Object.keys(member.checks).length })).sort((a, b) => b.done - a.done);
+
+/** The first few of them, and always the person who looks. */
+export function shortStandings(circle: Circle, me: string, limit: number) {
+  const all = standingsOf(circle);
+  const first = all.slice(0, limit);
+  const mine = all.find((s) => s.member.id === me);
+  return all.length <= limit || !mine || first.includes(mine) ? first : [...first.slice(0, -1), mine];
+}
+
+/** A project's tasks: to do in the order they were written, done with the latest on top. */
+export const tasksOf = ({ tasks }: GroupProject) => ({
+  open: tasks.filter((t) => t.doneAt === null).sort((a, b) => a.at - b.at),
+  done: tasks.filter((t) => t.doneAt !== null).sort((a, b) => b.doneAt! - a.doneAt!),
 });
 
 export type LogEntry = { key: string; kind: 'check' | 'message' | 'joined' | 'started'; member: Member; /** With `check`: others who ticked right before, so ten ticks in a row are one line. */ also: Member[]; at: number; /** The day it stands under. */ day: string; body?: string; waiting?: boolean };

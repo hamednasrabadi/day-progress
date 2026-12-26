@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { circles } from '../../lib/circles';
 import { circleProblem } from '../../lib/circles/problem';
-import { CIRCLE_DAYS, TITLE_LENGTH, isWholeCode, readCode, spellCode } from '../../lib/circles/rules';
+import { CIRCLE_DAYS, TITLE_LENGTH, isWholeCode, readCode, spellCode, type Mode } from '../../lib/circles/rules';
 import { getFormatDateStr } from '../../lib/days';
 import { num, toLatinDigits, tr } from '../../lib/i18n';
 import { inputAlignFor, inputIsRtl, persianSafeInputStyle } from '../../lib/rtl';
@@ -26,6 +26,7 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
   const [mode, setMode] = useState(first);
   const [title, setTitle] = useState('');
   const [days, setDays] = useState('30');
+  const [progress, setProgress] = useState<Mode>('team');
   const [code, setCode] = useState(invited);
   const [name, setName] = useState('');
   const [asksName] = useState(!profile?.name);
@@ -41,7 +42,7 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
     if (asksName) setProfile({ name: called });
     const today = getFormatDateStr();
     try {
-      const id = mode === 'create' ? await circles.create(title, Number(days), today, called) : await circles.join(code, today, called);
+      const id = mode === 'create' ? await circles.create(title, Number(days), today, called, progress) : await circles.join(code, today, called);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onStarted(id);
       sheet.current?.close();
@@ -83,6 +84,13 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
               chip={{ flex: 1, height: 42, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
             >
               {(id, on) => <Text style={{ color: on ? theme.bg : theme.textMain, fontSize: 14, fontWeight: '700' }}>{num(id)}</Text>}
+            </GlidePills>
+            <Text style={label}>{tr('How is progress shown?')}</Text>
+            <GlidePills
+              ids={['team', 'each'] as const} value={progress} onPress={(id) => { Haptics.selectionAsync(); setProgress(id); }} style={{ gap: 6, marginBottom: 20 }}
+              chip={{ flex: 1, height: 42, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }} off={{ backgroundColor: theme.bg, borderColor: theme.border }} on={theme.textMain}
+            >
+              {(id, on) => <Text numberOfLines={1} style={{ color: on ? theme.bg : theme.textMain, fontSize: 13, fontWeight: '700' }}>{id === 'team' ? tr('One bar for all') : tr('A bar for each')}</Text>}
             </GlidePills>
           </>
         ) : field(tr('Invite code'), spellCode(code), { onChangeText: (text) => setCode(readCode(toLatinDigits(text))), placeholder: 'ABCD-EFGH', autoCapitalize: 'characters', autoCorrect: false }, true)}

@@ -1,10 +1,10 @@
 /**
  * Circles on this phone. The server has the main copy; here is the last one seen (`feed`) and a queue of
- * ticks and messages it has not heard of. The screen shows both together, so a tap counts at once and
+ * ticks, messages and work on projects it has not heard of. The screen shows both together, so a tap counts at once and
  * works offline. Starting, joining and leaving a circle need the server and wait for it.
  */
 import { create } from 'zustand';
-import { enqueue, settle, withPending, type Circle, type Pending } from './rules';
+import { enqueue, settle, withPending, type Circle, type GroupTask, type Mode, type Pending, type TaskPatch, type Work } from './rules';
 
 /** The server will never take this one: sending it again is no use. */
 export class Refused extends Error {}
@@ -13,9 +13,11 @@ export type Remote = {
   feed(): Promise<Circle[]>;
   check(me: string, circleId: string, day: string, on: boolean, at: number): Promise<void>;
   say(me: string, message: { id: string; circleId: string; body: string; at: number }): Promise<void>;
+  /** Something about a project or one of its tasks. */
+  work(op: Work): Promise<void>;
   /** The copy of a person's name in all their circles. */
   rename(me: string, name: string): Promise<void>;
-  create(title: string, days: number, today: string, name: string): Promise<string>;
+  create(title: string, days: number, today: string, name: string, mode: Mode): Promise<string>;
   join(code: string, today: string, name: string): Promise<string>;
   leave(me: string, circleId: string): Promise<void>;
   remove(circleId: string): Promise<void>;
@@ -24,8 +26,8 @@ type Kept = { feed: Circle[]; queue: Pending[]; /** The server has answered at l
 export type CirclesState = Kept & {
   me: string | null;
   state: 'idle' | 'loading' | 'offline' | 'failed';
-  /** Something from the queue was turned down and is gone. */
-  refused: boolean;
+  /** What was last turned down from the queue and is gone. */
+  refused: Pending['kind'] | null;
 };
 const NOTHING: Kept = { feed: [], queue: [], seen: false };
 
@@ -42,7 +44,7 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
   const read = (me: string | null): Kept => {
     try { return { ...NOTHING, ...JSON.parse((me && storage.getString(me)) || '{}') }; } catch { return NOTHING; }
   };
-  const store = create<CirclesState>(() => ({ me: null, ...NOTHING, state: 'idle', refused: false }));
+  const store = create<CirclesState>(() => ({ me: null, ...NOTHING, state: 'idle', refused: null }));
   const get = store.getState;
   const keep = (part: Partial<Kept>) => {
     store.setState(part);
@@ -53,7 +55,7 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
   function signedInAs(me: string) {
     if (me === get().me) return;
     storage.set('me', me);
-    store.setState({ me, ...read(me), state: 'idle', refused: false });
+    store.setState({ me, ...read(me), state: 'idle', refused: null });
   }
 
   async function round(): Promise<void> {
@@ -65,11 +67,12 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
         let taken = true;
         try {
           if (op.kind === 'check') await remote.check(me, op.circleId, op.day, op.on, op.at);
-          else await remote.say(me, op);
+          else if (op.kind === 'message') await remote.say(me, op);
+          else await remote.work(op);
         } catch (error) {
           if (!(error instanceof Refused)) throw error;
           taken = false;
-          store.setState({ refused: true });
+          store.setState({ refused: op.kind });
         }
         if (get().me !== me) return;
         // Not by its place: a second tap may have replaced it while it was on its way.
@@ -101,7 +104,8 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
     return (running = (async () => { do { again = false; await round(); } while (again); })().finally(() => { running = null; }));
   }
 
-  const add = (op: Pending) => { store.setState({ refused: false }); keep({ queue: enqueue(get().queue, op) }); void refresh(); };
+  const add = (op: Pending) => { store.setState({ refused: null }); keep({ queue: enqueue(get().queue, op) }); void refresh(); };
+  const shown = () => { const { feed, queue, me } = get(); return withPending(feed, queue, me); };
   const forget = (id: string) => { keep({ feed: get().feed.filter((c) => c.id !== id), queue: get().queue.filter((o) => o.circleId !== id) }); void refresh(); };
 
   return {
@@ -110,8 +114,8 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
     start() { const me = storage.getString('me'); if (me) signedInAs(me); },
     /** Ticks a day or takes the tick back. Returns whether it is ticked now. */
     toggle(circleId: string, day: string): boolean {
-      const { feed, queue, me } = get();
-      const mine = withPending(feed, queue, me).find((c) => c.id === circleId)?.members.find((m) => m.id === me);
+      const { me } = get();
+      const mine = shown().find((c) => c.id === circleId)?.members.find((m) => m.id === me);
       const on = !mine?.checks[day];
       add({ kind: 'check', circleId, day, on, at: now() });
       return on;
@@ -120,7 +124,19 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
       const body = text.trim();
       if (body) add({ kind: 'message', circleId, id: newId(), body, at: now() });
     },
-    async create(title: string, days: number, today: string, as: string) { const id = await remote.create(title.trim(), days, today, as); await refresh(); return id; },
+    addProject(circleId: string, name: string): string { const id = newId(); add({ kind: 'project', circleId, id, name: name.trim(), at: now() }); return id; },
+    removeProject(circleId: string, id: string) { add({ kind: 'projectGone', circleId, id }); },
+    addTask(circleId: string, projectId: string, text: string, assigneeId: string | null) {
+      const body = text.trim();
+      if (body) add({ kind: 'task', circleId, projectId, id: newId(), body, assigneeId, at: now() });
+    },
+    editTask(circleId: string, projectId: string, id: string, patch: TaskPatch) { add({ kind: 'edit', circleId, projectId, id, patch }); },
+    /** Ticks a task or takes the tick back, whoever made it. Later than what is seen here, also on a phone whose clock is behind. */
+    turnTask(circleId: string, projectId: string, { id, doneAt, turnedAt }: GroupTask) {
+      add({ kind: 'turn', circleId, projectId, id, done: doneAt === null, at: Math.max(now(), turnedAt + 1) });
+    },
+    removeTask(circleId: string, projectId: string, id: string) { add({ kind: 'taskGone', circleId, projectId, id }); },
+    async create(title: string, days: number, today: string, as: string, mode: Mode) { const id = await remote.create(title.trim(), days, today, as, mode); await refresh(); return id; },
     async join(code: string, today: string, as: string) { const id = await remote.join(code, today, as); await refresh(); return id; },
     async leave(circle: Circle) {
       const { me } = get();

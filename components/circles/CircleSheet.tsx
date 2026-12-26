@@ -1,6 +1,6 @@
 /** A circle from the inside: everyone's day, the invite, and the log with short messages in it. */
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, ScrollView, Share, TouchableOpacity, View } from 'react-native';
+import { Keyboard, ScrollView, Share, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -9,20 +9,16 @@ import { circles } from '../../lib/circles';
 import { circleProblem } from '../../lib/circles/problem';
 import { MESSAGE_LENGTH, dayOf, linkFor, logOf, spellCode, type Circle, type LogEntry } from '../../lib/circles/rules';
 import { addDays } from '../../lib/days';
-import { IS_FA, LIST_SEPARATOR, tr } from '../../lib/i18n';
+import { LIST_SEPARATOR, tr } from '../../lib/i18n';
 import { clockTime, dayLabel } from '../../lib/i18n/dates';
-import { inputAlignFor, inputIsRtl, isRtl, persianSafeInputStyle } from '../../lib/rtl';
+import { isRtl } from '../../lib/rtl';
 import type { Theme } from '../../lib/timelineTheme';
-import { Text, TextInput } from '../../lib/typography';
+import { Text } from '../../lib/typography';
 import { useAppStore } from '../../store/useAppStore';
 import { Avatar } from '../Avatar';
-import { Sheet, SheetPull, SheetScroll, type SheetHandle } from '../motion/Sheet';
+import { Sheet, SheetScroll, type SheetHandle } from '../motion/Sheet';
 import { MemberFace } from './MemberFace';
-import { TodayButton, Together, colorOf, dayText } from './shared';
-
-/** A name inside a sentence keeps its own direction, and the sentence that of the language, whatever it starts with. */
-const isolate = (name: string) => `\u2068${name}\u2069`;
-const START = IS_FA ? '\u200F' : '\u200E';
+import { AskBar, START, Standings, TodayButton, Together, WriteBar, colorOf, dayText, isolate } from './shared';
 
 function deedText({ kind, member, also }: LogEntry, me: string): string {
   if (also.length) return [member, ...also].map((m) => (m.id === me ? tr('You') : isolate(m.name))).join(LIST_SEPARATOR);
@@ -108,18 +104,20 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
       )}
     >
       <SheetScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 4 }}>
-          {circle.members.map((m) => (
-            <View key={m.id} style={{ width: 66, alignItems: 'center' }}>
-              <MemberFace member={m} color={colorOf(circle, m)} done={!!m.checks[today]} open={dayOf(circle, today).state === 'running'} size={40} theme={theme} ground={theme.bg} />
-              <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', marginTop: 8 }}>{m.id === me ? tr('You') : m.name}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 1 }}>{tr(Object.keys(m.checks).length === 1 ? '{count} day' : '{count} days', { count: Object.keys(m.checks).length })}</Text>
-            </View>
-          ))}
-        </ScrollView>
+        {circle.mode === 'team' ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 4 }}>
+            {circle.members.map((m) => (
+              <View key={m.id} style={{ width: 66, alignItems: 'center' }}>
+                <MemberFace member={m} color={colorOf(circle, m)} done={!!m.checks[today]} open={dayOf(circle, today).state === 'running'} size={40} theme={theme} ground={theme.bg} />
+                <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', marginTop: 8 }}>{m.id === me ? tr('You') : m.name}</Text>
+                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 1 }}>{tr(Object.keys(m.checks).length === 1 ? '{count} day' : '{count} days', { count: Object.keys(m.checks).length })}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
 
-        <View style={{ paddingHorizontal: 24, paddingTop: 22, gap: 18 }}>
-          <Together circle={circle} theme={theme} />
+        <View style={{ paddingHorizontal: 24, paddingTop: circle.mode === 'team' ? 22 : 4, gap: 18 }}>
+          {circle.mode === 'team' ? <Together circle={circle} theme={theme} /> : <Standings circle={circle} me={me} today={today} theme={theme} ground={theme.bg} />}
           <TodayButton circle={circle} me={me} today={today} theme={theme} />
           <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.border, paddingLeft: 16, paddingRight: 6, height: 58 }}>
             <View style={{ flex: 1 }}>
@@ -146,32 +144,14 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
         </TouchableOpacity>
       </SheetScroll>
 
-      <SheetPull>
-        {/* The question stands where the message is written: always in sight. */}
-        {asking ? (
-          <View style={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: bottom + 8, borderTopWidth: 1, borderTopColor: theme.border }}>
-            <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '600', lineHeight: 21, textAlign: 'left' }}>{owner ? tr('The circle, its check-ins and its messages will be deleted for everyone.') : tr('Your check-ins and messages in this circle will be deleted.')}</Text>
-            {problem ? <Text accessibilityLiveRegion="polite" style={{ color: theme.danger, fontSize: 12.5, fontWeight: '700', marginTop: 8 }}>{problem}</Text> : null}
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 28, marginTop: 16 }}>
-              <TouchableOpacity onPress={() => { setAsking(false); setProblem(null); }} disabled={leaving} hitSlop={12} accessibilityRole="button"><Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Cancel')}</Text></TouchableOpacity>
-              <TouchableOpacity onPress={leave} disabled={leaving} hitSlop={12} accessibilityRole="button" accessibilityState={{ busy: leaving }}>
-                {leaving ? <ActivityIndicator size={18} color={theme.danger} /> : <Text style={{ color: theme.danger, fontSize: 14, fontWeight: '800' }}>{owner ? tr('Delete') : tr('Leave')}</Text>}
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom, borderTopWidth: 1, borderTopColor: theme.border }}>
-            <TextInput
-              value={message} onChangeText={setMessage} onSubmitEditing={send} submitBehavior="submit" maxLength={MESSAGE_LENGTH} returnKeyType="send"
-              placeholder={tr('A short message')} placeholderTextColor={theme.textSub} accessibilityLabel={tr('A short message')}
-              style={[persianSafeInputStyle, { flex: 1, height: 44, backgroundColor: theme.surface, color: theme.textMain, borderWidth: 1, borderColor: theme.border, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 0, fontSize: 15, fontWeight: '500', textAlign: inputAlignFor(inputIsRtl(message)), writingDirection: inputIsRtl(message) ? 'rtl' : 'ltr' }]}
-            />
-            <TouchableOpacity onPress={send} disabled={!message.trim()} accessibilityRole="button" accessibilityLabel={tr('Send')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.textMain, opacity: message.trim() ? 1 : 0.3 }}>
-              <Feather name="arrow-up" size={19} color={theme.bg} />
-            </TouchableOpacity>
-          </View>
-        )}
-      </SheetPull>
+      {asking ? (
+        <AskBar
+          question={owner ? tr('The circle, its projects, check-ins and messages will be deleted for everyone.') : tr('Your check-ins and messages in this circle will be deleted.')}
+          yes={owner ? tr('Delete') : tr('Leave')} onYes={leave} onNo={() => { setAsking(false); setProblem(null); }} busy={leaving} problem={problem} bottom={bottom} theme={theme}
+        />
+      ) : (
+        <WriteBar value={message} onChange={setMessage} onSend={send} placeholder={tr('A short message')} sendLabel={tr('Send')} maxLength={MESSAGE_LENGTH} bottom={bottom} theme={theme} />
+      )}
     </Sheet>
   );
 }
