@@ -5,9 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.Typeface
 import android.os.Build
-import androidx.core.content.res.ResourcesCompat
 
 /**
  * The card with the ring and the count in it, as a picture: a widget's own views can neither draw an arc
@@ -52,11 +50,8 @@ internal object Ring {
   private fun ink(paint: Paint, words: String) = Rect().also { paint.getTextBounds(words, 0, words.length, it) }
   private fun fit(paint: Paint, words: String, room: Float) { paint.measureText(words).let { if (it > room) paint.textSize *= room / it } }
 
-  /** In the app's own font (the expo-font plugin in app.json). */
   private fun text(context: Context, day: Day, weight: Int, size: Float, ink: Int) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-    val id = if (day.font.isEmpty()) 0 else context.resources.getIdentifier(day.font, "font", context.packageName)
-    val font = (if (id == 0) null else runCatching { ResourcesCompat.getFont(context, id) }.getOrNull()) ?: Typeface.DEFAULT
-    typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(font, weight, false) else Typeface.create(font, Typeface.BOLD)
+    typeface = Fonts.text(context, day.font, weight)
     textSize = size
     textAlign = Paint.Align.CENTER
     color = ink

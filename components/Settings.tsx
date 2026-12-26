@@ -18,6 +18,7 @@ import { GlidePills } from './motion/GlidePills';
 import { accessText, missingAccess } from './ReminderType';
 import { ChoiceRow, Group, GroupLabel, Row, SwitchRow } from './SettingRows';
 import { TimeInput } from './TimeInput';
+import { WIDGETS } from '../lib/dayWidget';
 import { ALARMS, alarmAccess, openAlarmSettings, type AlarmAccess } from '../lib/alarms';
 import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/backup';
 import { videosLeftOutText } from '../lib/noteFiles';
@@ -178,6 +179,8 @@ export function SettingsRows({ theme, backup }: { theme: Theme; backup: Backup }
   const setNoteAutoSave           = useAppStore(s => s.setNoteAutoSave);
   const autoSweep                 = useAppStore(s => s.autoSweep);
   const setAutoSweep              = useAppStore(s => s.setAutoSweep);
+  const widgetNames               = useAppStore(s => s.widgetNames);
+  const setWidgetNames            = useAppStore(s => s.setWidgetNames);
 
   const daysSinceInstall = useDaysSinceInstall();
   // Whether anything is still locked. The depth-map row hides once there's nothing
@@ -240,6 +243,7 @@ export function SettingsRows({ theme, backup }: { theme: Theme; backup: Backup }
       <Group label={tr('NOTES AND TASKS')} theme={theme}>
         <SwitchRow theme={theme} title={tr('Auto-save notes')} note={tr('Leaving a note saves it. When off, the app asks first. The diary is always saved.')} on={noteAutoSave} onChange={setNoteAutoSave} />
         <SwitchRow theme={theme} title={tr('Nightly sweep')} note={tr('When a new day starts, finished Inbox tasks move to the archive. Projects keep theirs.')} on={autoSweep} onChange={setAutoSweep} />
+        {WIDGETS ? <SwitchRow theme={theme} title={tr('Names on widgets')} note={tr('Widgets show your tasks, habits and plan by name. When off, anyone who sees the home screen gets only colors, icons and counts.')} on={widgetNames} onChange={setWidgetNames} /> : null}
       </Group>
 
       <Group label={tr('BACKUP AND DATA')} theme={theme}>

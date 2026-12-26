@@ -556,14 +556,14 @@ const sameMonthStats = (stats: PromiseStats): PromiseStats => {
 };
 
 // Everything that changes when a task is ticked. completeTask and a ticked intent share it.
-function withTaskDone(s: AppState, id: string) {
+function withTaskDone(s: AppState, id: string, at = Date.now()) {
   const task = s.tasks.find(t => t.id === id);
   if (!task || task.completed) return null;
-  const { task: finished, keptPromise } = finishTask(task, Date.now());
+  const { task: finished, keptPromise } = finishTask(task, at);
   const repeats = !finished.completed;
   const tasks = s.tasks.map(t => t.id === id ? finished : t);
   const stats = sameMonthStats(s.promiseStats);
-  const today = getFormatDateStr();
+  const today = getFormatDateStr(new Date(at));
   return {
     keptPromise, repeats,
     state: {
@@ -665,7 +665,8 @@ export interface AppState {
   // The one way to tick or un-tick a task, from any screen. Also keeps its promise,
   // the done counter and linked intents right. Says what happened, for the caller's
   // sound and message; null when there was nothing to do.
-  completeTask: (id: string) => { keptPromise: boolean; repeats: boolean } | null;
+  // `at`: when it was ticked, if that wasn't now.
+  completeTask: (id: string, at?: number) => { keptPromise: boolean; repeats: boolean } | null;
   reopenTask: (id: string) => boolean;
   // Sticky net count of completed tasks (see completedTaskDelta + v8→v9 migrate).
   // Moves only on complete/un-check — never on delete/sweep of a done task.
@@ -797,6 +798,9 @@ export interface AppState {
   lastSweepDay: string | null; // YYYY-MM-DD it last ran
   setLastSweepDay: (day: string) => void;
   setNoteAutoSave: (v: boolean) => void;
+  // Titles on the home screen widgets. Off, they show only colours, icons and counts. Stays on this phone.
+  widgetNames: boolean;
+  setWidgetNames: (v: boolean) => void;
   // UI sound effects (taps, completions, milestones). Default on; always
   // respects the phone's silent switch. This is the app-wide mute.
   soundEnabled: boolean;
@@ -1121,8 +1125,8 @@ export const useAppStore = create<AppState>()(
         tasks,
         tasksCompletedCount: Math.max(0, (s.tasksCompletedCount ?? 0) + completedTaskDelta(s.tasks, tasks)),
       })),
-      completeTask: (id) => {
-        const change = withTaskDone(get(), id);
+      completeTask: (id, at) => {
+        const change = withTaskDone(get(), id, at);
         if (!change) return null;
         set(change.state);
         return { keptPromise: change.keptPromise, repeats: change.repeats };
@@ -1298,6 +1302,8 @@ export const useAppStore = create<AppState>()(
       lastSweepDay: null,
       setLastSweepDay: (day) => set({ lastSweepDay: day }),
       setNoteAutoSave: (v) => set({ noteAutoSave: v }),
+      widgetNames: true,
+      setWidgetNames: (v) => set({ widgetNames: v }),
       soundEnabled: true,
       setSoundEnabled: (v) => set({ soundEnabled: v }),
       unlock: (featureId) => set((s) => {

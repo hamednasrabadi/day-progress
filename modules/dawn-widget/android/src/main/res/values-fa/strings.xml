@@ -3,4 +3,12 @@
   <string name="dawn_widget_name">امروز</string>
   <string name="dawn_widget_name_small">امروز، کوچک</string>
   <string name="dawn_widget_about">چند تا از عادت‌ها و کارهای امروز انجام شده.</string>
+  <string name="dawn_plan_name">برنامهٔ روز</string>
+  <string name="dawn_plan_name_small">برنامهٔ روز، مربع</string>
+  <string name="dawn_plan_about">کار بعدی برنامهٔ امروز. تیکش بزن تا بعدی بیاید.</string>
+  <string name="dawn_tasks_name">کارهای امروز</string>
+  <string name="dawn_tasks_about">کارهای امروز را بدون باز کردن برنامه تیک بزن.</string>
+  <string name="dawn_habits_name">عادت‌ها</string>
+  <string name="dawn_habits_about">عادت‌های امروز را تیک بزن و زنجیره‌ها را ببین.</string>
+  <string name="dawn_widget_open">برای دیدن امروز، یک بار Dawn را باز کن.</string>
 </resources>

@@ -18,6 +18,7 @@ import { JS_DAY_SHORT, calculateNextOccurrence } from '../../lib/recurrence';
 import { arriveRows } from '../../lib/rowMotion';
 import { LEAVE } from '../../lib/springs';
 import { addTask, saveTask } from '../../lib/taskActions';
+import { addedToToday } from '../../lib/taskRules';
 import { Text, TextInput } from '../../lib/typography';
 import { FEATURE_IDS, useIsNew, useIsUnlocked } from '../../lib/unlocks';
 import { useAppStore, type CalendarSystem, type Priority, type Project, type RecurType, type SubTask, type Task } from '../../store/useAppStore';
@@ -41,12 +42,14 @@ const REMINDER_TEXT = { 0: tr('Same day'), 1: tr('1 day before'), 2: tr('2 days 
 /** A new task rises into the list once this window is out of the way. */
 const SLIDE_DOWN = LEAVE + 20;
 
-export function TaskEditor({ visible, task, projectId: startIn, sectionId, projects, theme, calSystem, onClose, onAdded }: {
+export function TaskEditor({ visible, task, projectId: startIn, sectionId, forToday, projects, theme, calSystem, onClose, onAdded }: {
   visible: boolean;
   /** Undefined writes a new task into `projectId` (under `sectionId`), or into the Inbox. */
   task?: Task;
   projectId?: string;
   sectionId?: string;
+  /** The new task goes into Today. */
+  forToday?: boolean;
   projects: Project[];
   theme: Theme;
   calSystem: CalendarSystem;
@@ -129,7 +132,7 @@ export function TaskEditor({ visible, task, projectId: startIn, sectionId, proje
       // A step still in its box counts too.
       subTasks: newSubTxt.trim() ? [...subTasks, { id: Date.now().toString(), text: newSubTxt.trim(), completed: false }] : subTasks,
     };
-    if (task) saveTask(task.id, fields); else { arriveRows(() => [addTask({ ...fields, sectionId: projectId === startIn ? sectionId : undefined })], SLIDE_DOWN); onAdded(); }
+    if (task) saveTask(task.id, fields); else { arriveRows(() => [addTask({ ...fields, ...(forToday ? addedToToday() : {}), sectionId: projectId === startIn ? sectionId : undefined })], SLIDE_DOWN); onAdded(); }
     onClose();
   };
 

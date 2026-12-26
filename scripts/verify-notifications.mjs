@@ -280,7 +280,7 @@ deepWorkAlerts.cancelDeepWorkAlerts(running); await wait(100); phone.exact = tru
 
 // ─── Taps ───
 check('every planned reminder leads to what it is about', planReminders({ ...none, habits: [habit('h_1')], tasks: [task('t_2')], challenges: [challenge('c-3', { deadlineTs: NOON + 5 * 86400000 })] }, NOON, 300).keys().toArray().map(notificationItem).filter((x, i, all) => all.indexOf(x) === i).sort(), ['c-3', 'h_1', 't_2']);
-check('the app listens before anything else starts', readFileSync(new URL('../index.js', import.meta.url), 'utf8').match(/import '([^']+)'/g), ["import './lib/notificationBackground'", "import 'expo-router/entry'"]);
+check('the app listens before anything else starts', readFileSync(new URL('../index.js', import.meta.url), 'utf8').match(/import '([^']+)'/g), ["import './lib/notificationBackground'", "import './lib/widgetBackground'", "import 'expo-router/entry'"]);
 const opened = [];
 notificationTapped('task_1_2_a');
 const note1 = ({ target, item }) => opened.push(item ? `${target} ${item}` : target);

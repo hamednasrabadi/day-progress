@@ -61,7 +61,7 @@ export default function RootLayout() {
   // notification events, where a reload would be wrong.
   useEffect(() => { syncLayoutDirection(); }, []);
 
-  // Tapping a notification opens what it is about, once there is a navigator to open it in.
+  // Tapping a notification or a widget opens what it is about, once there is a navigator to open it in.
   // Before the navigator is ready it is a crash; before the start page ("/") has sent the app
   // on to Habits, that would send it away again from what was tapped.
   const navigation = useNavigationContainerRef();
@@ -85,11 +85,12 @@ export default function RootLayout() {
     });
   }, [canNavigate]);
 
+  // First: what was ticked on the home screen is part of the data the ones below look at.
+  useEffect(() => watchDayWidget(), []);
   // Reminders and overdue challenges follow the data, whichever screen changed it.
   useEffect(() => watchReminders(), []);
   useEffect(() => watchChallenges(), []);
   useEffect(() => watchIntents(), []);
-  useEffect(() => watchDayWidget(), []);
   // Last, so it sees what the ones above make of the data.
   useEffect(() => watchSync(), []);
   useEffect(() => watchCircles(), []);

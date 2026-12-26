@@ -12,10 +12,16 @@ class DawnWidgetModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DawnWidget")
 
-    /** Keeps the counts and draws every widget on the home screen again. */
-    AsyncFunction("show") { data: String ->
-      Day.save(context, data)
-      DayWidget.drawAll(context)
+    /** Keeps the data, which holds every tick up to `seen`, and draws all widgets again. */
+    AsyncFunction("show") { data: String, seen: Double ->
+      Store(context).save(data, seen.toLong())
+      Widgets.drawAll(context)
     }
+
+    /** The ticks the app hasn't taken yet. */
+    Function("ticks") { Store(context).waiting }
+
+    /** What was tapped to open the app, once. */
+    Function("takeTap") { Store(context).takeTap() }
   }
 }

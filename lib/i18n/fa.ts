@@ -1453,9 +1453,19 @@ export const fa: Record<string, string> = {
   'Export notes': 'خروجی گرفتن از یادداشت‌ها',
   'Export notes + diary': 'خروجی گرفتن از یادداشت‌ها و روزنوشت',
 
-  // ─── Home screen widget ───
+  // ─── Home screen widgets ───
   'widget|of {total}': 'از {total}',
   '{done} of {total} done today': 'امروز {done} از {total} انجام شده',
+  'widget|{done} of {total}': '{done} از {total}',
+  'widget|Plan for today': 'برنامهٔ روز',
+  "widget|Today's tasks": 'کارهای امروز',
+  'widget|{done}/{total} steps': '{done} از {total} قدم',
+  'widget|Open Dawn to see today here.': 'برای دیدن امروز، یک بار Dawn را باز کن.',
+  'widget|No tasks for today.': 'برای امروز کاری نیست.',
+  'widget|No habits today.': 'امروز عادتی نیست.',
+  "widget|Today's plan is done.": 'برنامهٔ امروز تمام شد.',
+  'Names on widgets': 'نام‌ها روی ویجت',
+  'Widgets show your tasks, habits and plan by name. When off, anyone who sees the home screen gets only colors, icons and counts.': 'ویجت‌ها نام کارها، عادت‌ها و برنامهٔ روز را نشان می‌دهند. اگر خاموش باشد، روی صفحهٔ اصلی فقط رنگ، آیکون و تعداد دیده می‌شود.',
 
   // ─── Challenge presets ───
   'Body': 'بدن',

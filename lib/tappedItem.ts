@@ -1,5 +1,5 @@
 /**
- * The habit, task or challenge a tapped notification was about, on its way to the tab
+ * The habit, task or challenge a tapped notification or widget was about, on its way to the tab
  * that shows it. The tab takes it once and it is gone.
  */
 import { useEffect, useRef } from 'react';
@@ -8,6 +8,9 @@ import type { NotificationTarget } from './notificationRoutes';
 
 type Item = { target: NotificationTarget; item: string };
 const useTapped = create<{ tapped: Item | null }>(() => ({ tapped: null }));
+
+/** The + of the tasks widget: no task yet, but a new one for today. */
+export const NEW_TASK = 'new';
 
 export const showTapped = (tapped: Item) => useTapped.setState({ tapped });
 

@@ -23,5 +23,59 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/dawn_widget_small" />
     </receiver>
+
+    <receiver
+      android:name=".PlanWidget"
+      android:exported="false"
+      android:label="@string/dawn_plan_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/dawn_plan" />
+    </receiver>
+
+    <receiver
+      android:name=".SmallPlanWidget"
+      android:exported="false"
+      android:label="@string/dawn_plan_name_small">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/dawn_plan_small" />
+    </receiver>
+
+    <receiver
+      android:name=".TasksWidget"
+      android:exported="false"
+      android:label="@string/dawn_tasks_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/dawn_tasks" />
+    </receiver>
+
+    <receiver
+      android:name=".HabitsWidget"
+      android:exported="false"
+      android:label="@string/dawn_habits_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/dawn_habits" />
+    </receiver>
+
+    <!-- A tick, the app's code that saves it without a screen, and a tap that opens the app. -->
+    <receiver android:name=".TickReceiver" android:exported="false" />
+    <service
+      android:name=".TickJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
+    <activity
+      android:name=".OpenActivity"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.NoDisplay" />
   </application>
 </manifest>

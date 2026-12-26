@@ -56,6 +56,7 @@ Plus:
 - **Weekly Review** - at the end of your week a "close the week" prompt surfaces in-content for a 30-hour window (from 6pm on your chosen end-of-week day until the next day ends). The reflection you write is saved into the Notes tab. It opens on how the week felt, then labels, small ratings, stickers and a question that follows the mood, all optional. Past weeks can be read from the same page.
 - **Profile and settings live here**, in one sheet behind the person icon (the app's only settings surface): name, signing in (Google or a code by email, without leaving the sheet), then appearance (**Light / Dark / Navy**), language and end of week, notifications and sound, notes and tasks, and one-tap full backup / restore.
 - **Reminders** via `@notifee/react-native`, as a notification or, on Android, as an alarm.
+- **Home screen widgets** (Android, `modules/dawn-widget`) - the plan of the day (4x1, 2x2), today's tasks (4x2), habits with their streaks (4x2) and a ring with the day's count. Ticks work without opening the app: the widget shows them at once and the app's code saves them in the background. "Names on widgets" in the settings hides the titles.
 
 ### ✅ Tasks
 A project + task system, not a flat to-do list:

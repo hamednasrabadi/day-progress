@@ -37,7 +37,7 @@ import { UndoToast } from '../../components/UndoToast';
 import { WhisperToast } from '../../components/WhisperToast';
 import { GlideCell, Row, RowMotion } from '../../components/tasks/RowMotion';
 import { arriveRows, leaveRow, useHeldRows, useRowMotion } from '../../lib/rowMotion';
-import { useTappedItem } from '../../lib/tappedItem';
+import { NEW_TASK, useTappedItem } from '../../lib/tappedItem';
 import { TO_ARCHIVE, TO_TRASH, offerUndo } from '../../lib/undo';
 import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
@@ -68,7 +68,7 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
   return <KeyboardAwareScrollView {...props} ref={ref} bottomOffset={110} />;
 });
 
-type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string; sectionId?: string };
+type EditorRequest = { opened: number; visible: boolean; task?: Task; projectId?: string; sectionId?: string; forToday?: boolean };
 
 const checkTask = (id: string) => {
   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -216,8 +216,9 @@ export default function TodoScreen() {
     }
   }, []);
 
-  // A tapped reminder: the task opens where it stands, in Today or in its folder.
+  // A tapped reminder or widget: the task opens where it stands, in Today or in its folder.
   useTappedItem('/todo', (id) => {
+    if (id === NEW_TASK) { setSpace('personal'); setEditor(e => ({ opened: e.opened + 1, visible: true, forToday: true })); return; }
     const task = useAppStore.getState().tasks.find(t => t.id === id);
     if (!task) return;
     setSpace('personal');
@@ -350,7 +351,7 @@ export default function TodoScreen() {
           <WhisperToast theme={theme} bottom={96} />
 
           <TaskEditor
-            key={editor.opened} visible={editor.visible} task={editor.task} projectId={editor.projectId} sectionId={editor.sectionId}
+            key={editor.opened} visible={editor.visible} task={editor.task} projectId={editor.projectId} sectionId={editor.sectionId} forToday={editor.forToday}
             projects={activeProjects} theme={theme} calSystem={calendarType}
             onClose={() => setEditor(e => ({ ...e, visible: false }))} onAdded={firstTaskAdded}
           />

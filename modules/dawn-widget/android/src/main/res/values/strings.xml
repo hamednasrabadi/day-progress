@@ -3,4 +3,12 @@
   <string name="dawn_widget_name">Today</string>
   <string name="dawn_widget_name_small">Today, small</string>
   <string name="dawn_widget_about">How many of today\'s habits and tasks are done.</string>
+  <string name="dawn_plan_name">Plan for today</string>
+  <string name="dawn_plan_name_small">Plan for today, square</string>
+  <string name="dawn_plan_about">The next thing you planned for today. Tick it and the one after it comes.</string>
+  <string name="dawn_tasks_name">Today\'s tasks</string>
+  <string name="dawn_tasks_about">Tick today\'s tasks without opening the app.</string>
+  <string name="dawn_habits_name">Habits</string>
+  <string name="dawn_habits_about">Tick today\'s habits and see their streaks.</string>
+  <string name="dawn_widget_open">Open Dawn to see today here.</string>
 </resources>

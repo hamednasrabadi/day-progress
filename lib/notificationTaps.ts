@@ -1,11 +1,12 @@
 /**
- * Tapped notifications. A tap can arrive before the app has a screen to show, even
+ * Tapped notifications and widgets. A tap can arrive before the app has a screen to show, even
  * before React runs, so it waits here until the root layout can open it.
  */
 import * as Notifications from 'expo-notifications';
 import notifee, { EventType } from '@notifee/react-native';
 import { storage } from '../store/useAppStore';
 import { listenForAlarmTaps } from './alarms';
+import { listenForWidgetTaps } from './dayWidget';
 import { notificationItem, notificationTarget, type NotificationTarget } from './notificationRoutes';
 
 export type Tapped = { target: NotificationTarget; item: string | null };
@@ -24,11 +25,11 @@ function follow({ id, target, item }: Tap, to: Open) {
   to({ target, item });
 }
 
+const arrived = (tap: Tap) => { if (open) follow(tap, open); else waiting = tap; };
+
 export function notificationTapped(id: string | undefined) {
   const target = notificationTarget(id);
-  if (!id || !target) return;
-  const tap = { id, target, item: notificationItem(id) };
-  if (open) follow(tap, open); else waiting = tap;
+  if (id && target) arrived({ id, target, item: notificationItem(id) });
 }
 
 /** Call once the app can navigate. Opens a tap that was waiting, then every new one. Returns how to stop. */
@@ -52,5 +53,6 @@ export function listenForTaps(): () => void {
   const stopNotifee = notifee.onForegroundEvent(({ type, detail }) => { if (type === EventType.PRESS) notificationTapped(detail.notification?.id); });
   const expo = Notifications.addNotificationResponseReceivedListener(({ notification }) => notificationTapped(notification.request.identifier));
   const stopAlarms = listenForAlarmTaps(notificationTapped);
-  return () => { stopNotifee(); expo.remove(); stopAlarms(); };
+  const stopWidgets = listenForWidgetTaps(({ at, ...tap }) => arrived({ id: `widget_${at}`, ...tap }));
+  return () => { stopNotifee(); expo.remove(); stopAlarms(); stopWidgets(); };
 }
