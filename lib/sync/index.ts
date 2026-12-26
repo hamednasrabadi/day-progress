@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { flushStore, useAppStore } from '../../store/useAppStore';
 import { getFormatDateStr } from '../days';
 import { rollArrived } from '../intentRules';
+import { isOffline } from '../offline';
 import { openProfile } from '../profileSheet';
 import { keepSessionFresh, supabase } from '../supabase';
 import { setByItself } from './byItself';
@@ -61,8 +62,7 @@ export async function syncNow(): Promise<void> {
     if (signedInAt && Date.now() - signedInAt < ASK_NAME_MS && !useAppStore.getState().profile?.name) openProfile('welcome');
     signedInAt = 0;
   } catch (error: any) {
-    // supabase-js hands a failed request on as an error without a code.
-    const offline = !error?.code && /network|fetch|abort|timed? ?out/i.test(`${error?.name} ${error?.message} ${error?.details}`);
+    const offline = isOffline(error);
     if (!offline) console.warn('[sync]', error?.code, error?.message);
     report({ state: offline ? 'offline' : 'failed' });
   }

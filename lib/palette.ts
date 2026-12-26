@@ -75,6 +75,8 @@ export const CHALLENGE_PALETTE = [
 
 // The avatar's ground: muted, dark enough for its white letter (4.7:1), and clear of every theme's ground.
 export const AVATAR_COLOR = '#5F748F';
+// In a circle everyone has one of their own, in the order they joined, so faces can be told apart. As dark as the one above.
+export const MEMBER_COLORS = [AVATAR_COLOR, '#A0654B', '#81699B', '#627951', '#A2606B', '#427C80', '#8C6F3C', '#73737A'];
 
 // Default selected color for a NEW task / habit / note — Apple blue, kept
 // stable so the picker's ordering doesn't default new items to red. Member of

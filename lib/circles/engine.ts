@@ -1,0 +1,131 @@
+/**
+ * Circles on this phone. The server has the main copy; here is the last one seen (`feed`) and a queue of
+ * ticks and messages it has not heard of. The screen shows both together, so a tap counts at once and
+ * works offline. Starting, joining and leaving a circle need the server and wait for it.
+ */
+import { create } from 'zustand';
+import { enqueue, settle, withPending, type Circle, type Pending } from './rules';
+
+/** The server will never take this one: sending it again is no use. */
+export class Refused extends Error {}
+
+export type Remote = {
+  feed(): Promise<Circle[]>;
+  check(me: string, circleId: string, day: string, on: boolean, at: number): Promise<void>;
+  say(me: string, message: { id: string; circleId: string; body: string; at: number }): Promise<void>;
+  /** The copy of a person's name in all their circles. */
+  rename(me: string, name: string): Promise<void>;
+  create(title: string, days: number, today: string, name: string): Promise<string>;
+  join(code: string, today: string, name: string): Promise<string>;
+  leave(me: string, circleId: string): Promise<void>;
+  remove(circleId: string): Promise<void>;
+};
+type Kept = { feed: Circle[]; queue: Pending[]; /** The server has answered at least once. */ seen: boolean };
+export type CirclesState = Kept & {
+  me: string | null;
+  state: 'idle' | 'loading' | 'offline' | 'failed';
+  /** Something from the queue was turned down and is gone. */
+  refused: boolean;
+};
+const NOTHING: Kept = { feed: [], queue: [], seen: false };
+
+export function createCircles({ storage, remote, name, isOffline, newId, now = Date.now }: {
+  storage: { getString(key: string): string | undefined; set(key: string, value: string): void };
+  remote: Remote;
+  /** What the person is called now, if they have said. */
+  name: () => string | undefined;
+  isOffline: (error: any) => boolean;
+  newId: () => string;
+  now?: () => number;
+}) {
+  // One entry per account: a queue waits for its owner to sign in again.
+  const read = (me: string | null): Kept => {
+    try { return { ...NOTHING, ...JSON.parse((me && storage.getString(me)) || '{}') }; } catch { return NOTHING; }
+  };
+  const store = create<CirclesState>(() => ({ me: null, ...NOTHING, state: 'idle', refused: false }));
+  const get = store.getState;
+  const keep = (part: Partial<Kept>) => {
+    store.setState(part);
+    const { me, feed, queue, seen } = get();
+    if (me) storage.set(me, JSON.stringify({ feed, queue, seen }));
+  };
+
+  function signedInAs(me: string) {
+    if (me === get().me) return;
+    storage.set('me', me);
+    store.setState({ me, ...read(me), state: 'idle', refused: false });
+  }
+
+  async function round(): Promise<void> {
+    const { me } = get();
+    if (!me) return;
+    store.setState({ state: 'loading' });
+    try {
+      for (let op; (op = get().queue[0]);) {
+        let taken = true;
+        try {
+          if (op.kind === 'check') await remote.check(me, op.circleId, op.day, op.on, op.at);
+          else await remote.say(me, op);
+        } catch (error) {
+          if (!(error instanceof Refused)) throw error;
+          taken = false;
+          store.setState({ refused: true });
+        }
+        if (get().me !== me) return;
+        // Not by its place: a second tap may have replaced it while it was on its way.
+        const sent = op;
+        keep({ queue: get().queue.filter((o) => o !== sent), ...(taken ? { feed: settle(get().feed, sent, me) } : {}) });
+      }
+      let feed = await remote.feed();
+      const called = name();
+      const mine = feed.flatMap((c) => c.members.filter((m) => m.id === me));
+      if (called && mine.some((m) => m.name !== called)) {
+        await remote.rename(me, called);
+        feed = await remote.feed();
+      }
+      if (get().me !== me) return;
+      keep({ feed, seen: true });
+      store.setState({ state: 'idle' });
+    } catch (error: any) {
+      if (get().me !== me) return;
+      const offline = isOffline(error);
+      if (!offline) console.warn('[circles]', error?.code, error?.message);
+      store.setState({ state: offline ? 'offline' : 'failed' });
+    }
+  }
+  let running: Promise<void> | null = null;
+  let again = false;
+  /** Sends the queue and reads the news. Asked for during a round, there is one more after it. */
+  function refresh(): Promise<void> {
+    if (running) { again = true; return running; }
+    return (running = (async () => { do { again = false; await round(); } while (again); })().finally(() => { running = null; }));
+  }
+
+  const add = (op: Pending) => { store.setState({ refused: false }); keep({ queue: enqueue(get().queue, op) }); void refresh(); };
+  const forget = (id: string) => { keep({ feed: get().feed.filter((c) => c.id !== id), queue: get().queue.filter((o) => o.circleId !== id) }); void refresh(); };
+
+  return {
+    use: store, signedInAs, refresh,
+    /** What was here last time, before it is known who is signed in. */
+    start() { const me = storage.getString('me'); if (me) signedInAs(me); },
+    /** Ticks a day or takes the tick back. Returns whether it is ticked now. */
+    toggle(circleId: string, day: string): boolean {
+      const { feed, queue, me } = get();
+      const mine = withPending(feed, queue, me).find((c) => c.id === circleId)?.members.find((m) => m.id === me);
+      const on = !mine?.checks[day];
+      add({ kind: 'check', circleId, day, on, at: now() });
+      return on;
+    },
+    say(circleId: string, text: string) {
+      const body = text.trim();
+      if (body) add({ kind: 'message', circleId, id: newId(), body, at: now() });
+    },
+    async create(title: string, days: number, today: string, as: string) { const id = await remote.create(title.trim(), days, today, as); await refresh(); return id; },
+    async join(code: string, today: string, as: string) { const id = await remote.join(code, today, as); await refresh(); return id; },
+    async leave(circle: Circle) {
+      const { me } = get();
+      if (circle.ownerId === me) await remote.remove(circle.id); else await remote.leave(me!, circle.id);
+      forget(circle.id);
+    },
+  };
+}

@@ -38,6 +38,7 @@ import { watchIntents } from '../lib/intentRollover';
 import { watchReminders } from '../lib/reminders';
 import { watchDayWidget } from '../lib/dayWidget';
 import { watchSync } from '../lib/sync';
+import { watchCircles } from '../lib/circles';
 import { ProfileHost } from '../components/ProfileSheet';
 import { closeProfile } from '../lib/profileSheet';
 import { syncLayoutDirection } from '../lib/i18n';
@@ -91,6 +92,7 @@ export default function RootLayout() {
   useEffect(() => watchDayWidget(), []);
   // Last, so it sees what the ones above make of the data.
   useEffect(() => watchSync(), []);
+  useEffect(() => watchCircles(), []);
 
   // Android may end the app as soon as it is out of sight: nothing may be left to save.
   useEffect(() => {

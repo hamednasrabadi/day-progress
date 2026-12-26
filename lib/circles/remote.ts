@@ -1,0 +1,30 @@
+/** The tables and functions of supabase/migrations/…_circles.sql as the engine sees them. */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { Refused, type Remote } from './engine';
+import type { Circle } from './rules';
+
+/** Values that don't fit, and rows the rules turn down: not in this circle any more, or a day outside it. */
+const check = (error: any) => {
+  if (!error) return;
+  throw /^2[23]/.test(error.code ?? '') || (error.code === '42501' && /row-level/.test(error.message)) ? new Refused(error.message) : error;
+};
+const answer = <T,>({ data, error }: { data: T; error: any }): T => { if (error) throw error; return data; };
+
+export const circlesRemote = (db: SupabaseClient): Remote => ({
+  feed: async () => answer(await db.rpc('circle_feed')) as Circle[],
+  async check(me, circle_id, day, on, at) {
+    const table = db.from('circle_checkins');
+    const { error } = on
+      ? await table.upsert({ circle_id, user_id: me, day, at }, { onConflict: 'circle_id,user_id,day', ignoreDuplicates: true })
+      : await table.delete().match({ circle_id, user_id: me, day });
+    check(error);
+  },
+  async say(me, { id, circleId, body, at }) {
+    check((await db.from('circle_messages').upsert({ id, circle_id: circleId, user_id: me, body, at }, { onConflict: 'id', ignoreDuplicates: true })).error);
+  },
+  async rename(me, name) { answer(await db.from('circle_members').update({ name }).eq('user_id', me)); },
+  create: async (title, days, today, name) => answer(await db.rpc('create_circle', { p_title: title, p_days: days, p_today: today, p_name: name })),
+  join: async (code, today, name) => answer(await db.rpc('join_circle', { p_code: code, p_today: today, p_name: name })),
+  async leave(me, id) { answer(await db.from('circle_members').delete().match({ circle_id: id, user_id: me })); },
+  async remove(id) { answer(await db.from('circles').delete().eq('id', id)); },
+});

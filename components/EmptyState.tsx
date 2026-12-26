@@ -12,7 +12,7 @@ export type SceneName =
   | 'field' | 'shelf' | 'sprout' | 'bench' | 'steps'
   | 'list' | 'bin' | 'box' | 'folder' | 'hourglass'
   | 'page' | 'padlock' | 'letter' | 'openLetter' | 'lens' | 'layers' | 'book'
-  | 'flag' | 'medal' | 'summit' | 'headstone' | 'scales' | 'links';
+  | 'circle' | 'flag' | 'medal' | 'summit' | 'headstone' | 'scales' | 'links';
 
 /** `d`: the drawing on a 160 x 100 field. `sun`: its centre and size; `cut` hides what is below that line; `front` puts it over the drawing. */
 type Scene = { d: string; sun: [x: number, y: number, r: number]; rays?: boolean; cut?: number; faint?: string; front?: boolean };
@@ -39,6 +39,8 @@ const SCENES: Record<SceneName, Scene> = {
   lens: { d: 'M68 24a24 24 0 1 0 0 48 24 24 0 1 0 0-48M86 66l22 21', sun: [124, 26, 9] },
   layers: { d: 'M62 34h46v52H62z', faint: 'M54 78V26h46M46 70V18h46', sun: [85, 60, 8] },
   book: { d: 'M80 44c-12-8-28-9-46-6v42c18-3 34-2 46 6 12-8 28-9 46-6V38c-18-3-34-2-46 6zM80 44v42', sun: [80, 39, 14], rays: true, cut: 39 },
+  // Circles: five around one sun
+  circle: { d: 'M80 10a7 7 0 1 0 0 14 7 7 0 1 0 0-14M114 35a7 7 0 1 0 0 14 7 7 0 1 0 0-14M101 75a7 7 0 1 0 0 14 7 7 0 1 0 0-14M59 75a7 7 0 1 0 0 14 7 7 0 1 0 0-14M46 35a7 7 0 1 0 0 14 7 7 0 1 0 0-14', faint: 'M90 19Q102 23 109 34M115 52Q114 65 107 73M91 84Q80 88 69 84M53 73Q46 65 45 52M51 34Q58 23 70 19', sun: [80, 52, 11], rays: true },
   // Challenges
   flag: { d: 'M8 86c30 0 38-34 72-34s42 34 72 34M80 52V16l24 8-24 9', faint: 'M30 86c18-4 26-14 36-22', sun: [122, 34, 9] },
   medal: { d: 'M62 12l12 28M98 12L86 40M74 12l6 14 6-14', faint: 'M80 40a22 22 0 1 0 0 44 22 22 0 1 0 0-44', sun: [80, 62, 9] },

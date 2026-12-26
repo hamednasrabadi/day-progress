@@ -27,6 +27,9 @@ import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib
 import { dirIcon, textAlignFor } from '../../lib/rtl';
 import { openProfile } from '../../lib/profileSheet';
 import { WhisperToast } from '../../components/WhisperToast';
+import { CirclesView, SpaceSwitch, type Space } from '../../components/circles/CirclesView';
+import type { StartMode } from '../../components/circles/StartSheet';
+import { hasCircles, isSignedOut, useInvite } from '../../lib/circles';
 import { Expand, PagePart, PageScroll, Travels, type ExpandHandle, type Place } from '../../components/motion/Expand';
 import { GlidePills } from '../../components/motion/GlidePills';
 import { Sheet, useTallSheetTop } from '../../components/motion/Sheet';
@@ -862,6 +865,7 @@ export default function HabitsScreen() {
   // A tapped reminder: today's list, moved to the habit, where it can be ticked. The Pact opens its sheet.
   useTappedItem('/habits', (item) => {
     setHabitModalVisible(false); setDetailHabit(null); storageSheetRef.current?.dismiss();
+    setSpace('personal');
     goToDay(getFormatDateStr());
     if (item === 'pact') { setPactOpen(true); return; }
     // Once the list for today is there.
@@ -876,6 +880,14 @@ export default function HabitsScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setNewFrequency(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
   }, []);
+
+  // ── Circles: the other half of the tab ──
+  const [space, setSpace] = useState<Space>('personal');
+  const [startingCircle, setStartingCircle] = useState<StartMode | null>(null);
+  const inCircles = space === 'circles';
+  const invited = useInvite(s => s.code !== null);
+  useEffect(() => { if (invited && hasCircles) setSpace('circles'); }, [invited]);
+  const newCircle = () => { if (isSignedOut()) openProfile('profile'); else setStartingCircle('create'); };
 
   const formLabel = { fontSize: 11, fontWeight: '600' as const, color: theme.textSub, marginBottom: 7 };
   const formField = { height: 42, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg };
@@ -898,7 +910,7 @@ export default function HabitsScreen() {
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
-                  {(selectedDateStr !== todayStr || !todayVisible) && (
+                  {!inCircles && (selectedDateStr !== todayStr || !todayVisible) && (
                     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
                       <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
                         <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '800' }}>{narrow ? tr('Today') : tr('Back to today')}</Text>
@@ -942,12 +954,13 @@ export default function HabitsScreen() {
                     )}
                   </View>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => openSheet()} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
+                <TouchableOpacity onPress={() => (inCircles ? newCircle() : openSheet())} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
                   <Feather name="plus-circle" size={22} color={theme.textMain} />
                 </TouchableOpacity>
               </View>
             </View>
 
+            {hasCircles && <SpaceSwitch value={space} onChange={setSpace} theme={theme} />}
             <View style={{ flex: 1 }}>
               <FlashList
                 ref={listRef}
@@ -1039,6 +1052,12 @@ export default function HabitsScreen() {
                   ) : null
                 }
               />
+              {/* Over the list, which stays where it was. */}
+              {inCircles && (
+                <View style={StyleSheet.absoluteFill}>
+                  <CirclesView theme={theme} starting={startingCircle} onStart={setStartingCircle} />
+                </View>
+              )}
             </View>
           </Animated.View>
 

@@ -42,6 +42,12 @@ export const supabase = url && key && hasStorage ? createClient(url, key, {
   global: { fetch: timedFetch },
 }) : null;
 
+/**
+ * Whether someone signed in here and has not signed out. Opened offline after an hour or more, the client
+ * reports no session because it can't renew it; the session is still here and works once there is a connection.
+ */
+export const hasSavedSession = () => session.getAllKeys().some((k) => k.endsWith('-auth-token'));
+
 /** Sessions are renewed only while the app is open. Returns how to stop. */
 export function keepSessionFresh(): () => void {
   if (!supabase) return () => {};
