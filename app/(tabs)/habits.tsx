@@ -25,6 +25,7 @@ import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
 import { countRatings, getWeeklyReviewWindow, type ReviewDraft } from '../../lib/weeklyReview';
 import { dirIcon, textAlignFor } from '../../lib/rtl';
+import { AvatarButton } from '../../components/Avatar';
 import { SettingsSheet } from '../../components/SettingsSheet';
 import { WhisperToast } from '../../components/WhisperToast';
 import { Expand, PagePart, PageScroll, Travels, type ExpandHandle, type Place } from '../../components/motion/Expand';
@@ -198,7 +199,9 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
 export default function HabitsScreen() {
   const insets = useSafeAreaInsets();
   // Room for the title, "Back to today" and three icons on one line.
-  const narrow = useWindowDimensions().width < 400;
+  const { width } = useWindowDimensions();
+  const narrow = width < 440; // "Back to today" does not fit beside the title and the icons
+  const tight = width < 380;
 
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
@@ -900,11 +903,11 @@ export default function HabitsScreen() {
           <Animated.View style={[{ flex: 1 }, eclipseUiShift]}>
             <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? 6 : 12 }}>
                   <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
                   {(selectedDateStr !== todayStr || !todayVisible) && (
                     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
-                      <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
+                      <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: tight ? 9 : 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
                         <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '800' }}>{narrow ? tr('Today') : tr('Back to today')}</Text>
                       </TouchableOpacity>
                     </Animated.View>
@@ -931,7 +934,9 @@ export default function HabitsScreen() {
                   )}
                 </View>
               </View>
-              <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+              {/* Stands free, so on a narrow phone the line with the date can pass under it. */}
+              <View pointerEvents="box-none" style={{ position: 'absolute', right: 24, top: 30, bottom: 15, flexDirection: 'row', gap: tight ? 10 : 16, alignItems: 'center' }}>
+                <AvatarButton theme={theme} size={tight ? 26 : 28} />
                 {/* Settings — rehomed from the Timeline (now the app's only Settings entry). */}
                 <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowSettings(true); }} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
                   <Feather name="settings" size={20} color={theme.textMain} />

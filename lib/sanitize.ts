@@ -72,6 +72,13 @@ export const sanitizeReflection = (r: any): any => ({
   ...('ratings' in r ? { ratings: isObject(r.ratings) ? r.ratings : {} } : {}),
 });
 
+export const NAME_LENGTH = 40;
+/** The person's own name and avatar color. What is empty or broken is left out. */
+export function sanitizeProfile({ name, color, ...rest }: any): any {
+  const words = typeof name === 'string' ? [...name.trim()].slice(0, NAME_LENGTH).join('') : '';
+  return { ...rest, ...(words ? { name: words } : {}), ...(isHexColor(color) ? { color } : {}) };
+}
+
 const SANITIZERS: Record<string, (item: any) => any> = { habits: sanitizeHabit, notes: sanitizeNote, tasks: sanitizeTask, projects: sanitizeProject };
 
 // Slices that MUST be arrays of plain objects in the live store. The root app
@@ -103,6 +110,7 @@ export function sanitizeStateSlice(partial: any): any {
   if ('weeklyReflections' in out) {
     out.weeklyReflections = Object.fromEntries(Object.entries(out.weeklyReflections).filter(([, r]) => isObject(r)).map(([k, r]) => [k, sanitizeReflection(r)]));
   }
+  if ('profile' in out) out.profile = isObject(out.profile) ? sanitizeProfile(out.profile) : undefined;
   if ('pactHistory' in out && !Array.isArray(out.pactHistory)) delete out.pactHistory;
   return out;
 }

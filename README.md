@@ -4,7 +4,7 @@
 
 > **Status:** Beta - actively developing.
 >
-> **Offline-first.** Everything is stored on your phone and works without a connection. An account is optional: with one, everything you write and tick syncs between phones through Supabase (`lib/sync`, `supabase/migrations`). Sign-in is with Google ([setup](docs/google-sign-in.md)) or with a code by email ([setup](docs/email-sign-in.md)). Photos, voice memos, videos and old versions of notes stay on the phone. Synced data is not end-to-end encrypted. A web companion is on the roadmap.
+> **Offline-first.** Everything is stored on your phone and works without a connection. An account is optional: with one, everything you write and tick syncs between phones through Supabase (`lib/sync`, `supabase/migrations`). Sign-in is with Google ([setup](docs/google-sign-in.md)) or with a code by email ([setup](docs/email-sign-in.md)). Photos, voice memos, videos and old versions of notes stay on the phone. A name and an avatar color (the circle in the Habits header) sync too, and work without an account. Synced data is not end-to-end encrypted. A web companion is on the roadmap.
 
 ## Try it (Android)
 

@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { flushStore, useAppStore } from '../../store/useAppStore';
 import { getFormatDateStr } from '../days';
 import { rollArrived } from '../intentRules';
+import { openProfile } from '../profileSheet';
 import { keepSessionFresh, supabase } from '../supabase';
 import { setByItself } from './byItself';
 import { createSync } from './engine';
@@ -12,7 +13,7 @@ import { supabaseRemote } from './remote';
 
 type SyncStatus = {
   /** null: signed out. undefined: not known yet. */
-  user: { id: string; email: string } | null | undefined;
+  user: { id: string; email: string; /** What Google calls them. */ name?: string } | null | undefined;
   /** What is on this phone belongs to another account, so nothing syncs until the person decides. */
   otherOwner: boolean;
   state: 'idle' | 'syncing' | 'offline' | 'failed';
@@ -25,6 +26,7 @@ export const useSyncStatus = create<SyncStatus>(() => ({ user: undefined, otherO
 const LOOK_MS = 60; // before the store writes itself to disk (SAVE_DELAY_MS), so the queue is never behind it
 const SEND_MS = 4000; // a burst of taps goes out together
 const EVERY_MS = 60000;
+const ASK_NAME_MS = 60000; // later than this after signing in, the question would come out of nowhere
 const IDLE_MS = 45000; // so an open app looks for news every time EVERY_MS comes round
 
 /** What came from the cloud. Yesterday's open plan may arrive after today has started on this phone. */
@@ -45,6 +47,7 @@ const sync = createSync({
 });
 setByItself(sync.automatic);
 const report = (part: Partial<SyncStatus> = {}) => useSyncStatus.setState({ waiting: sync.waiting(), refused: sync.refused(), syncedAt: sync.syncedAt(), ...part });
+let signedInAt = 0; // by the person, just now; 0 once the name was looked at
 const mayRun = () => { const { user } = useSyncStatus.getState(); return !!user && sync.owner() === user.id; };
 
 export async function syncNow(): Promise<void> {
@@ -54,6 +57,9 @@ export async function syncNow(): Promise<void> {
   try {
     await sync.sync();
     report({ state: 'idle' });
+    // Now it is known whether the account has a name.
+    if (signedInAt && Date.now() - signedInAt < ASK_NAME_MS && !useAppStore.getState().profile?.name) openProfile('welcome');
+    signedInAt = 0;
   } catch (error: any) {
     // supabase-js hands a failed request on as an error without a code.
     const offline = !error?.code && /network|fetch|abort|timed? ?out/i.test(`${error?.name} ${error?.message} ${error?.details}`);
@@ -66,6 +72,10 @@ export async function syncNow(): Promise<void> {
 export function addThisPhonesData(): void {
   const { user } = useSyncStatus.getState();
   if (!user) return;
+  // The other account's own name and color win; without any it gets the ones from here.
+  const { profile } = useAppStore.getState();
+  if (profile) useAppStore.setState({ profile: { ...profile, updatedAt: undefined } });
+  if (signedInAt) signedInAt = Date.now(); // the question about the data took its time
   sync.link(user.id);
   report({ otherOwner: false });
   void syncNow();
@@ -73,6 +83,8 @@ export function addThisPhonesData(): void {
 
 function signedInAs(user: SyncStatus['user']) {
   if (user?.id === useSyncStatus.getState().user?.id && useSyncStatus.getState().user !== undefined) return;
+  // From signed out to signed in. On a start with a saved session it goes from not known to signed in.
+  signedInAt = user && useSyncStatus.getState().user === null ? Date.now() : 0;
   useSyncStatus.setState({ user, otherOwner: !!user && !!sync.owner() && sync.owner() !== user.id, state: 'idle' });
   if (user && !sync.owner()) sync.link(user.id);
   report();
@@ -100,7 +112,7 @@ export function watchSync(): () => void {
     sync.start();
     // No Supabase calls inside this callback: it holds the lock they would wait for.
     const { data } = supabase!.auth.onAuthStateChange((_, session) => {
-      const user = session ? { id: session.user.id, email: session.user.email ?? '' } : null;
+      const user = session ? { id: session.user.id, email: session.user.email ?? '', name: session.user.user_metadata?.full_name || undefined } : null;
       setTimeout(() => signedInAs(user), 0);
     });
     stopAuth = () => data.subscription.unsubscribe();

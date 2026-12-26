@@ -41,6 +41,7 @@ const { addToLedger, logProgress, tidyLedger } = await load('lib/challengeLog.ts
 const { notificationTarget } = await load('lib/notificationRoutes.ts');
 const { hexToHsv, hsvToHex, parseHex, tintOver } = await load('lib/color.ts');
 const { sanitizeStateSlice } = await load('lib/sanitize.ts');
+const { AVATAR_PALETTE } = await load('lib/palette.ts');
 const { calculateGlobalStrength } = await load('lib/habitScore.ts');
 const actions = await load('lib/taskActions.ts');
 const { useAppStore } = await load('store/useAppStore.ts');
@@ -51,6 +52,8 @@ const check = (label, got, expected) => {
   failures.push(label);
   console.log(`  ✗ ${process.env.TZ}: ${label}\n      expected ${JSON.stringify(expected)}\n      got      ${JSON.stringify(got)}`);
 };
+const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y); return (bright + 0.05) / (dark + 0.05); };
 const TODAY = getFormatDateStr();
 const day = (n) => addDays(TODAY, n);
 const store = () => useAppStore.getState();
@@ -126,5 +129,18 @@ check('typed', ['0af', ' #12ab9F ', '12ab9', 'red', ''].map(parseHex), ['#00AAFF
 store().addCustomColor('#12AB9F'); store().addCustomColor('#12AB9F'); store().addCustomColor('#00AAFF'); store().removeCustomColor('#12AB9F');
 check('kept once, and removed', store().customColors, ['#00AAFF']);
 check('broken ones from a file', [sanitizeStateSlice({ customColors: ['#00AAFF', 5, 'red'] }).customColors, sanitizeStateSlice({ customColors: 'x' }).customColors], [['#00AAFF'], []]);
+
+// ─── The profile ───
+store().setProfile({ name: '  Sara  ' });
+check('a name without the spaces around it, with its time', [store().profile.name, typeof store().profile.updatedAt], ['Sara', 'number']);
+const named = store().profile;
+store().setProfile({ name: 'Sara' });
+check('the same name again changes nothing', store().profile === named, true);
+store().setProfile({ color: '#427C80' });
+check('a color leaves the name', [store().profile.name, store().profile.color], ['Sara', '#427C80']);
+store().setProfile({ name: ' ' });
+check('an empty name takes it away', ['name' in store().profile, store().profile.color], [false, '#427C80']);
+check('broken ones from a file', [{ name: 5, color: 'red' }, { name: '🌧️'.repeat(60) }, 'x'].map((profile) => sanitizeStateSlice({ profile }).profile).map((p) => p && [...(p.name ?? '')].length), [0, 40, undefined]);
+check('every avatar color carries a white letter', AVATAR_PALETTE.filter((c) => contrast(c, '#FFFFFF') < 4.5), []);
 
 process.exit(failures.length ? 1 : 0);

@@ -94,6 +94,7 @@ export type BackupPayload = {
   promiseStats?: any;
   introSeen?: boolean;
   customColors?: string[];
+  profile?: any;
 };
 
 // Meta slices that ALWAYS travel with a backup and ALWAYS restore, regardless
@@ -106,7 +107,7 @@ const META_KEYS = [
   'totalTasksCreated', 'totalNotesCreated', 'diaryEntriesCreated',
   'totalBlocksCreated', 'dayRatingsCount', 'activeDaysWithBlock', 'lastActiveDayCounted',
   'totalHabitsCreated', 'maxSingleHabitCompletions', 'dayConqueredEver',
-  'totalChallengesCreated', 'promiseStats', 'introSeen', 'customColors',
+  'totalChallengesCreated', 'promiseStats', 'introSeen', 'customColors', 'profile',
 ] as const;
 
 export type BackupEnvelope = {

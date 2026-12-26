@@ -1312,6 +1312,20 @@ export const fa: Record<string, string> = {
   '# Attendees\n- \n\n# Agenda\n- \n\n# Action Items\n[ ] \n[ ] ': '# حاضران\n- \n\n# دستور جلسه\n- \n\n# کارهای بعدی\n[ ] \n[ ] ',
   '# Problem\n\n\n# Possible Solutions\n- \n- \n\n# Next Steps\n[ ] ': '# مسئله\n\n\n# راه‌حل‌ها\n- \n- \n\n# قدم‌های بعدی\n[ ] ',
 
+  // ─── Profile ───
+  'Profile': 'پروفایل',
+  'No name yet': 'بدون نام',
+  'What should we call you?': 'به چه نامی صدایت کنیم؟',
+  'It shows on your profile. You can change it any time.': 'این نام در پروفایلت می‌آید. هر وقت بخواهی عوضش کن.',
+  'Slate': 'خاکستری آبی',
+  'Teal': 'سبزآبی',
+  'Moss': 'سبز خزه‌ای',
+  'Ochre': 'اخرایی',
+  'Clay': 'آجری',
+  'Rose': 'گل‌بهی',
+  'Plum': 'بنفش',
+  'Graphite': 'خاکستری',
+
   // ─── Account and sync ───
   'ACCOUNT': 'حساب',
   'Sign in or create an account': 'ورود یا ساختن حساب',

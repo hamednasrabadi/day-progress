@@ -6,7 +6,7 @@
 import type { AppState, Habit, Intent, Note } from '../../store/useAppStore';
 import { withoutStrayCopies } from '../intentRules';
 import { reorderWithin } from '../reorder';
-import { sanitizeHabit, sanitizeNote, sanitizeProject, sanitizeReflection, sanitizeTask } from '../sanitize';
+import { sanitizeHabit, sanitizeNote, sanitizeProfile, sanitizeProject, sanitizeReflection, sanitizeTask } from '../sanitize';
 
 type Json = Record<string, any>;
 export type Row = Json & { id: string; changed_at: number; deleted: boolean; extra: Json };
@@ -224,6 +224,21 @@ const pacts: Table = {
   },
 };
 
+// ─── THE PROFILE ───
+// One record per account.
+const ME = 'me';
+const NOBODY = new Map<string, any>();
+const profileRecord = once((profile: object) => new Map<string, any>([[ME, profile]]));
+const profiles: Table = {
+  name: 'profiles',
+  columns: { display_name: ['name', 'text'], avatar_color: ['color', 'text'], updated_at: ['updatedAt', 'big'] },
+  records: (state) => (state.profile ? profileRecord(state.profile) : NOBODY),
+  apply: (_, changes) => {
+    const { id, ...profile } = changes.get(ME) ?? {};
+    return { profile: id ? sanitizeProfile(profile) : undefined };
+  },
+};
+
 // ─── SETTINGS ───
 // `last`: the newest choice wins. The others only ever grow, so both sides are combined:
 // a phone that just joined cannot take back what was unlocked.
@@ -327,6 +342,7 @@ export const TABLES: Table[] = [
   }, { key: 'deepWorkSessions' }),
   list('achievements', { unlocked_at: ['unlockedAt', 'big'] }),
   list('stakes', { kind: ['kind', 'text'], content: ['text', 'text'], done: ['done', 'bool'], source_id: ['sourceId', 'text'], created_at: ['createdAt', 'big'], done_at: ['doneAt', 'big'] }, { first: true }),
+  profiles,
   settings,
 ];
 

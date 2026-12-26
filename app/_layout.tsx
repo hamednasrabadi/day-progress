@@ -37,6 +37,7 @@ import { watchChallenges } from '../lib/challengeActions';
 import { watchIntents } from '../lib/intentRollover';
 import { watchReminders } from '../lib/reminders';
 import { watchSync } from '../lib/sync';
+import { ProfileHost } from '../components/ProfileSheet';
 import { syncLayoutDirection } from '../lib/i18n';
 
 // ── Notification foreground behaviour ──────────────────────────────────────
@@ -229,6 +230,9 @@ export default function RootLayout() {
       {/* Deep Work goes on over every tab: its screens open from here, its strip sits
           on the tab bar (components/AnimatedTabBar). */}
       <DeepWorkHost />
+
+      {/* Opened by the avatar in the header, and once after signing in without a name. */}
+      <ProfileHost />
 
       {/* Global unlock toast — drops from the top on every screen when a feature
           unlocks; auto-dismisses. Reads the whisperQueue. */}

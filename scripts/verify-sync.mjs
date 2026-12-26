@@ -248,6 +248,43 @@ const past = (n, more) => ({ level: 1, habits: [{ id: 'h', title: 'h', tier: 1, 
   same('and shares it', only(empty), full);
 }
 
+// ── The profile ──
+{
+  const cloud = makeCloud();
+  const a = makePhone(cloud, { profile: { name: 'حامد', color: '#427C80', updatedAt: clock - 5000 } });
+  a.sync.link('u'); await a.go();
+  const row = cloud.tables.profiles.get('me');
+  same('the row has the name, the color and when', [row.display_name, row.avatar_color, row.updated_at], ['حامد', '#427C80', a.state.profile.updatedAt]);
+  const b = makePhone(cloud);
+  tick(); b.sync.link('u'); await b.go();
+  same('a second phone knows who it is', b.state.profile, a.state.profile);
+  same('and has nothing to send', [a.sync.waiting(), b.sync.waiting()], [0, 0]);
+
+  // Changed on both without a connection: the newest one stays, also through a restart.
+  cloud.online = false;
+  tick(); a.set({ profile: { ...a.state.profile, name: 'A', updatedAt: clock } });
+  tick(); b.set({ profile: { ...b.state.profile, name: 'B', updatedAt: clock } });
+  await b.go().catch(() => {});
+  b.restart();
+  same('it waits for the connection', [b.state.profile.name, b.sync.waiting()], ['B', 1]);
+  cloud.online = true;
+  await settle(a, b);
+  same('the newest name is on both', [a.state.profile.name, b.state.profile.name], ['B', 'B']);
+  tick(); a.set({ profile: { color: '#81699B', updatedAt: clock } });
+  await settle(a, b);
+  same('a name taken away is gone on both', [a, b].map((p) => [p.state.profile.name, p.state.profile.color]), [[undefined, '#81699B'], [undefined, '#81699B']]);
+
+  // A phone that belonged to someone else (addThisPhonesData takes the time off its profile).
+  tick(); a.set({ profile: { name: 'Owner', updatedAt: clock } }); await settle(a, b);
+  const other = makePhone(cloud, { profile: { name: 'Guest', updatedAt: undefined } });
+  tick(); other.sync.link('u'); await settle(other, a);
+  same('the account keeps its own name', [other.state.profile.name, a.state.profile.name], ['Owner', 'Owner']);
+  const fresh = makeCloud();
+  const first = makePhone(fresh, { profile: { name: 'Guest', updatedAt: undefined } });
+  first.sync.link('v'); await first.go();
+  same('an account without a name gets the one on the phone', fresh.tables.profiles.get('me').display_name, 'Guest');
+}
+
 // ── What the app does by itself on a phone that was off for days ──
 {
   const roll = (p, from, today) => p.sync.automatic(() => { p.state = { ...p.state, intents: rollIntents({ ...p.state, intentsRolledOn: from }, today, clock) }; p.saved = p.state; });
@@ -400,6 +437,7 @@ for (let seed = 1; seed <= 150; seed++) {
     const list = ['tasks', 'habits', 'notes', 'projects', 'challenges', 'intents', 'stakes'][rnd(7)];
     const pick = p.state[list][rnd(Math.max(1, p.state[list].length))];
     const what = rnd(10);
+    if (rnd(15) === 0) p.set({ profile: { name: `n${n++}`, color: '#427C80', updatedAt: clock } });
     if (rnd(12) === 0 && pick) {
       p.sync.automatic(() => { p.state = { ...p.state, [list]: p.state[list].map((x) => (x === pick ? { ...x, color: `auto${n++}` } : x)) }; p.saved = p.state; });
     } else if (what < 2 || !pick) {
@@ -419,6 +457,7 @@ for (let seed = 1; seed <= 150; seed++) {
   await settle(...phones);
   await settle(...phones);
   const view = (p) => ({
+    profile: p.state.profile ?? null,
     ...Object.fromEntries(['habits', 'projects', 'challenges', 'intents'].map((k) => [k, p.state[k]])),
     tasks: [...p.state.tasks].sort((x, y) => (x.id < y.id ? -1 : 1)),
     stakes: [...p.state.stakes].sort((x, y) => (x.id < y.id ? -1 : 1)), dayLog: p.state.dayLog, pact: p.state.pact ? { ...p.state.pact, history: [...(p.state.pact.history ?? [])].sort((x, y) => (x.endedAt < y.endedAt ? -1 : 1)) } : null, pactHistory: [...(p.state.pactHistory ?? [])].sort((x, y) => (x.endedAt < y.endedAt ? -1 : 1)),

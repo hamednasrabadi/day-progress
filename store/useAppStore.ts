@@ -17,7 +17,7 @@ import { completionsOn } from '../lib/pactRules';
 import { reorderWithin } from '../lib/reorder';
 import { addToLedger, logProgress } from '../lib/challengeLog';
 import { finishTask, reopenTask } from '../lib/taskRules';
-import { sanitizeStateSlice } from '../lib/sanitize';
+import { sanitizeProfile, sanitizeStateSlice } from '../lib/sanitize';
 import { dropAllDrafts } from '../lib/noteDraft';
 import { tr } from '../lib/i18n';
 
@@ -127,6 +127,8 @@ export type Habit = {
 // ─── TASK TYPES ───
 export type Priority = 'Low' | 'Medium' | 'High';
 export type CalendarSystem = 'gregorian' | 'shamsi';
+/** `updatedAt`: when the person last changed it. */
+export type Profile = { name?: string; color?: string; updatedAt?: number };
 export type RecurType = 'none' | 'daily' | 'weekly' | 'monthly' | 'custom';
 export type UrgencyLevel = 'none' | 'low' | 'medium' | 'high' | 'critical' | 'overdue';
 export type TaskStatus = 'active' | 'archived' | 'trash' | 'resting';
@@ -783,6 +785,9 @@ export interface AppState {
   noteAutoSave: boolean;
   // Colours the user mixed, offered after the ready-made ones in every colour picker.
   customColors: string[];
+  // Who uses the app: shown by the avatar, and synced once there is an account.
+  profile?: Profile;
+  setProfile: (part: Pick<Profile, 'name' | 'color'>) => void;
   addCustomColor: (hex: string) => void;
   removeCustomColor: (hex: string) => void;
   // Finished Inbox tasks go to the archive when a new day starts. Off until asked for.
@@ -1283,6 +1288,10 @@ export const useAppStore = create<AppState>()(
       customColors: [],
       addCustomColor: (hex) => set((s) => (s.customColors.includes(hex) ? {} : { customColors: [...s.customColors, hex] })),
       removeCustomColor: (hex) => set((s) => ({ customColors: s.customColors.filter(c => c !== hex) })),
+      setProfile: (part) => set((s) => {
+        const next = sanitizeProfile({ ...s.profile, ...part });
+        return next.name === s.profile?.name && next.color === s.profile?.color ? {} : { profile: { ...next, updatedAt: Date.now() } };
+      }),
       autoSweep: false,
       setAutoSweep: (v) => set({ autoSweep: v }),
       lastSweepDay: null,
