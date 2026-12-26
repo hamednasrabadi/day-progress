@@ -3,13 +3,17 @@
 The code is in `lib/googleSignIn.ts` and `app/account.tsx`. The button appears on Android once a build has
 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. Nothing below is secret except the web client's secret, which only Supabase gets.
 
+**Registered on 26 Dec 2026** in the project `Dawn` (`dawn-518913`), account `contact.hamednasrabadi@gmail.com`. The app is in *Testing*: only the listed test users can sign in. Publishing waits for a home page and a public privacy policy link on the Branding page.
+
 ## 1. Google Cloud Console
 
 One project for all of it: [console.cloud.google.com](https://console.cloud.google.com).
 
-1. **Google Auth Platform > Branding / Audience:** app name Dawn, audience *External*, then **Publish app**. While it is in *Testing*, only the listed test users can sign in. Email and profile need no review by Google.
-2. **Clients > Create client > Web application**, name `Dawn Web (Supabase)`. Authorized redirect URI: `https://vfechzdkkhektcmammkh.supabase.co/auth/v1/callback`. Its client ID is the one the app and Supabase use.
+1. **Google Auth Platform > Branding / Audience:** app name Dawn, audience *External*; home page and privacy policy link on Branding, then **Publish app**. While it is in *Testing*, only the listed test users can sign in. Email and profile need no review by Google.
+2. **Clients > Create client > Web application**, name `Dawn Web (Supabase)`. Authorized redirect URI: `https://vfechzdkkhektcmammkh.supabase.co/auth/v1/callback`. Its client ID is the one the app and Supabase use. Google shows its secret only once.
 3. **Clients > Create client > Android**, one per signing key. Package name for both: `com.the25thdecoy.progress`.
+
+Web client: `278693616065-fi5h6b5rmignj81cgeaeoc1i54kqk1to.apps.googleusercontent.com`.
 
 | Client | SHA-1 | Signs |
 |---|---|---|
@@ -22,14 +26,15 @@ If Dawn goes to Google Play, Play signs it again: add a third Android client wit
 ## 2. Supabase
 
 *Authentication > Sign In / Providers > Google*: turn it on. *Client IDs*: the **web** one first, then the Android ones, with commas between.
+In that order: `278693616065-fi5h6b5rmignj81cgeaeoc1i54kqk1to.apps.googleusercontent.com`, `278693616065-b08fsvumq3ie6l0gm41brpf6fflg7d6d.apps.googleusercontent.com`, `278693616065-focvlebvo2ll3e8ru7lukas9mjs7uton.apps.googleusercontent.com`.
 *Client Secret*: the web client's. It stays in Supabase; never put it in the app or the repo. *Skip nonce checks* stays off.
 
 ## 3. The build
 
-Add to `build.base.env` in `eas.json`, and to `.env.local` for local runs, then make a new build:
+It is in `build.base.env` in `eas.json`; `.env.local` needs it too for local runs. A change needs a new build:
 
 ```json
-"EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "<web client id>.apps.googleusercontent.com"
+"EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "278693616065-fi5h6b5rmignj81cgeaeoc1i54kqk1to.apps.googleusercontent.com"
 ```
 
 ## When it does not work

@@ -7,7 +7,8 @@
     "base": {
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://vfechzdkkhektcmammkh.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_2aYZ3K_CGXCtCULFXi7BRA_B5R3_XPZ"
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_2aYZ3K_CGXCtCULFXi7BRA_B5R3_XPZ",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "278693616065-fi5h6b5rmignj81cgeaeoc1i54kqk1to.apps.googleusercontent.com"
       }
     },
     "development": {
