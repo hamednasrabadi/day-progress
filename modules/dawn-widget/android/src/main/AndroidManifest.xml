@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <receiver
+      android:name=".DayWidget"
+      android:exported="false"
+      android:label="@string/dawn_widget_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        <!-- Another day may have begun, or midnight is now at another moment. -->
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/dawn_widget" />
+    </receiver>
+
+    <!-- The same widget, offered in the picker at one cell: not every launcher can resize. -->
+    <receiver
+      android:name=".SmallDayWidget"
+      android:exported="false"
+      android:label="@string/dawn_widget_name_small">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/dawn_widget_small" />
+    </receiver>
+  </application>
+</manifest>

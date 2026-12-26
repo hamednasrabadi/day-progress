@@ -1453,6 +1453,10 @@ export const fa: Record<string, string> = {
   'Export notes': 'خروجی گرفتن از یادداشت‌ها',
   'Export notes + diary': 'خروجی گرفتن از یادداشت‌ها و روزنوشت',
 
+  // ─── Home screen widget ───
+  'widget|of {total}': 'از {total}',
+  '{done} of {total} done today': 'امروز {done} از {total} انجام شده',
+
   // ─── Challenge presets ───
   'Body': 'بدن',
   'Mind': 'ذهن',

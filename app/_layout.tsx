@@ -36,6 +36,7 @@ import { autoSweep, wakeRestingTasks } from '../lib/taskActions';
 import { watchChallenges } from '../lib/challengeActions';
 import { watchIntents } from '../lib/intentRollover';
 import { watchReminders } from '../lib/reminders';
+import { watchDayWidget } from '../lib/dayWidget';
 import { watchSync } from '../lib/sync';
 import { ProfileHost } from '../components/ProfileSheet';
 import { closeProfile } from '../lib/profileSheet';
@@ -87,6 +88,7 @@ export default function RootLayout() {
   useEffect(() => watchReminders(), []);
   useEffect(() => watchChallenges(), []);
   useEffect(() => watchIntents(), []);
+  useEffect(() => watchDayWidget(), []);
   // Last, so it sees what the ones above make of the data.
   useEffect(() => watchSync(), []);
 

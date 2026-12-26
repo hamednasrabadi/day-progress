@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="dawn_widget_name">Today</string>
+  <string name="dawn_widget_name_small">Today, small</string>
+  <string name="dawn_widget_about">How many of today\'s habits and tasks are done.</string>
+</resources>

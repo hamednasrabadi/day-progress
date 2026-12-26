@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="dawn_widget_name">امروز</string>
+  <string name="dawn_widget_name_small">امروز، کوچک</string>
+  <string name="dawn_widget_about">چند تا از عادت‌ها و کارهای امروز انجام شده.</string>
+</resources>

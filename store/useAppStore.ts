@@ -148,6 +148,7 @@ export type ProjectSection = { id: string; name: string };
 export type Task = {
   id: string; text: string; notes: string; completed: boolean; status?: TaskStatus;
   completedAt?: number; createdAt: number;
+  lastDoneAt?: number; // a repeating task's last tick: it is never `completed`, it moves to its next date
   startDate?: string; deadlineDate: string; deadlineTime: string;
   hasReminder: boolean; reminderTime?: string; reminderOffsetDays?: number;
   reminderAlarm?: boolean; // rings until answered (lib/alarms) instead of a notification

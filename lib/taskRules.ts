@@ -174,7 +174,7 @@ export function finishTask(t: Task, now: number): FinishedTask {
     return {
       keptPromise: false,
       task: {
-        ...t, completed: false, completedAt: undefined, status: undefined, startDate: next, deadlineDate: next, lastTouchedAt: now,
+        ...t, completed: false, completedAt: undefined, status: undefined, startDate: next, deadlineDate: next, lastTouchedAt: now, lastDoneAt: now,
         inToday: undefined, todayOut: undefined, todayRank: undefined,
         subTasks: (t.subTasks || []).map(s => ({ ...s, completed: false })), progress: 0,
       },
