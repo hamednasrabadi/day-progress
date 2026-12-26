@@ -14,14 +14,18 @@ export type NoteFields = {
   videos: VideoClip[];
   /** Diary only. */
   mood: string | null;
+  stickers: string[];
   entryDate: number | null;
 };
+
+/** A day has room for a few. With more, none of them says anything. */
+export const MAX_DIARY_STICKERS = 3;
 
 /** The note being written. The id is fixed when the page opens, so saving twice can never make two notes. */
 export type NoteTarget = { id: string; diary: boolean; locked: boolean; parentId?: string };
 
 export function emptyFields(color: string, group = ''): NoteFields {
-  return { title: '', group, content: '', color, imageUris: [], audio: [], videos: [], mood: null, entryDate: null };
+  return { title: '', group, content: '', color, imageUris: [], audio: [], videos: [], mood: null, stickers: [], entryDate: null };
 }
 
 export function fieldsOf(note: Note): NoteFields {
@@ -34,6 +38,7 @@ export function fieldsOf(note: Note): NoteFields {
     audio: note.audio ?? [],
     videos: note.videos ?? [],
     mood: note.mood ?? null,
+    stickers: note.stickers ?? [],
     entryDate: note.entryDate ?? null,
   };
 }
@@ -58,9 +63,9 @@ export function isWordless(fields: NoteFields): boolean {
   return !fields.title.trim() && !fields.content.trim() && !fields.imageUris.length && !fields.audio.length && !fields.videos.length;
 }
 
-/** Not worth storing. A diary entry can be a mood alone: how a day felt, without a word about it. */
+/** Not worth storing. A diary entry can be a mood or a sticker alone: how a day felt, without a word about it. */
 export function isEmpty(fields: NoteFields): boolean {
-  return isWordless(fields) && !fields.mood;
+  return isWordless(fields) && !fields.mood && !fields.stickers.length;
 }
 
 /**
@@ -101,6 +106,7 @@ export function buildNote(existing: Note | undefined, target: NoteTarget, fields
     unlockOnChallengeId: undefined,
     kind: diary ? 'diary' : existing?.kind,
     mood: diary ? fields.mood ?? undefined : existing?.mood,
+    stickers: diary && fields.stickers.length ? fields.stickers : undefined,
     entryDate: diary ? fields.entryDate ?? existing?.entryDate ?? now : existing?.entryDate,
   };
 }

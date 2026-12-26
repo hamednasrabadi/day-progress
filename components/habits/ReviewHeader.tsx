@@ -7,17 +7,9 @@ import { Text } from '../../lib/typography';
 import { MAX_RATING, RATINGS } from '../../lib/weeklyReview';
 import { useAppStore, type WeeklyReflection } from '../../store/useAppStore';
 import { moodById } from '../notes/shared';
-import { Sticker, leanAt } from './Stickers';
+import { StickerRow } from './Stickers';
 
 type Ink = { textMain: string; textSub: string; border: string };
-
-export function StickerRow({ ids, size = 52 }: { ids: string[]; size?: number }) {
-  return (
-    <View style={{ flexDirection: 'row' }}>
-      {ids.map((id, i) => <View key={`${id}-${i}`} style={{ marginEnd: -size * 0.12, marginTop: i % 2 ? size * 0.1 : 0 }}><Sticker id={id} size={size} lean={leanAt(i)} /></View>)}
-    </View>
-  );
-}
 
 export function ReviewLook({ review, ink, size }: { review: Pick<WeeklyReflection, 'mood' | 'ratings' | 'stickers'>; ink: Ink; size?: number }) {
   const mood = moodById(review.mood);

@@ -15,12 +15,13 @@ import { toggleBlock, toggleInline, type BlockKind, type Selection, type TextEdi
 import { DEFAULT_HIGHLIGHT_COLOR, HIGHLIGHT_ALPHA, HIGHLIGHT_COLORS, HIGHLIGHT_NAMES } from '../../lib/notesRichText';
 import { ColorPicker } from '../ColorPicker';
 import { formatSeconds, hexToRgba, type Theme } from './shared';
+import { StickerIcon } from './StickerIcon';
 
 type Panel = 'color' | 'highlight' | null;
 
 type Tool = { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void };
 
-export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo, media, recordingSeconds }: {
+export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo, media, stickers, recordingSeconds }: {
   theme: Pick<Theme, 'bg' | 'border' | 'textMain' | 'textSub' | 'danger'>;
   /** Text tools and the note's colour. The diary page leaves them out. */
   format?: {
@@ -34,6 +35,8 @@ export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo,
   canUndo: boolean;
   canRedo: boolean;
   media: { photo: () => void; camera: () => void; voice: () => void; videoNote: () => void; video: () => void };
+  /** The diary's stickers; the page shows them itself. */
+  stickers?: { open: boolean; toggle: () => void };
   /** Null while nothing is being recorded. */
   recordingSeconds: number | null;
 }) {
@@ -105,6 +108,11 @@ export function EditorToolbar({ theme, format, onUndo, onRedo, canUndo, canRedo,
           {/* The everyday ones come first: these fit without scrolling. */}
           {format && lines.map(button)}
           {format && divider}
+          {stickers && (
+            <TouchableOpacity onPress={stickers.toggle} accessibilityRole="button" accessibilityLabel={tr('Stickers')} accessibilityState={{ expanded: stickers.open }} style={[s.tool, stickers.open && { backgroundColor: theme.textMain }]}>
+              <StickerIcon size={18} color={stickers.open ? theme.bg : theme.textMain} />
+            </TouchableOpacity>
+          )}
           {mediaTools.map(button)}
           {format && (
             <>

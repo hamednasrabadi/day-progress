@@ -80,6 +80,7 @@ function renderNoteMarkdown(note: Note, within?: Note): string {
   if (note.group) lines.push(`group: ${escapeYaml(note.group)}`);
   if (within) lines.push(`page_of: ${escapeYaml(within.title || isoDate(within.createdAt))}`);
   if (isDiary && note.mood) lines.push(`mood: ${escapeYaml(note.mood)}`);
+  if (isDiary && note.stickers?.length) lines.push(`stickers: [${note.stickers.map(escapeYaml).join(', ')}]`);
   if (note.isPinned) lines.push('pinned: true');
   if (note.isLocked) lines.push('locked: true');
   if (note.isSealed) {

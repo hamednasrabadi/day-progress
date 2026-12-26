@@ -1,8 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as LocalAuthentication from "expo-local-authentication";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useNavigation } from "expo-router";
 import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
 import { DiaryView } from "../../components/notes/DiaryView";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
@@ -13,7 +13,7 @@ import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
 import { pageLabel } from "../../components/notes/PageTabs";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
-import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, type Theme } from "../../components/notes/shared";
+import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
 import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
@@ -25,6 +25,7 @@ import { mediaUris, withoutMedia } from "../../lib/noteMedia";
 import { pagesByNote, rootOf, withoutPages } from "../../lib/notePages";
 import { emptyFields, fieldsOf } from "../../lib/noteFields";
 import { recoverDrafts, saveNote } from "../../lib/noteSave";
+import { useNotesMode } from "../../lib/notesMode";
 import { DEFAULT_COLOR } from "../../lib/palette";
 import { g2j } from "../../lib/shamsi";
 import { REVIEW_GROUP, isReviewNote } from "../../lib/weeklyReview";
@@ -44,7 +45,7 @@ import {
 } from "react-native";
 import { Text, TextInput } from "../../lib/typography";
 import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
-import Animated, { FadeInDown, FadeIn } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeIn, LayoutAnimationConfig, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { FEATURE_IDS, useIsUnlocked } from "../../lib/unlocks";
 
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -335,7 +336,13 @@ export default function NotesScreen() {
   // chronological DiaryView. Diary entries are still notes (Note objects with
   // kind === 'diary'); the toggle just changes what's rendered and how new
   // entries are tagged on save.
-  const [diaryMode, setDiaryMode] = useState(false);
+  const diaryChosen = useNotesMode(s => s.diary);
+  const setDiaryMode = useNotesMode(s => s.setDiary);
+  // The tab turns first and the diary is drawn right behind it. Leaving never waits: a locked
+  // diary has to be gone at once.
+  const diaryDrawn = useDeferredValue(diaryChosen);
+  const diaryMode = diaryChosen && diaryDrawn;
+  const paperIn = useAnimatedStyle(() => ({ opacity: withTiming(diaryMode ? 1 : 0, { duration: 200 }) }));
   // Once the user has authenticated for diary this session, don't re-prompt
   // every time they toggle in/out. Reset on tab/app blur so a phone left
   // unattended doesn't leak diary access.
@@ -359,7 +366,7 @@ export default function NotesScreen() {
       if (useAppStore.getState().diaryLocked) setDiaryMode(false);
     });
     return () => sub.remove();
-  }, []);
+  }, [setDiaryMode]);
 
   // Interaction States
   const [viewingImages, setViewingImages] = useState<ViewedPhotos | null>(null);
@@ -388,6 +395,53 @@ export default function NotesScreen() {
   useFocusEffect(useCallback(() => () => storageSheetRef.current?.dismiss(), []));
   const [sheetIndex, setSheetIndex] = useState(-1);
   const [storageTab, setStorageTab] = useState<"archived" | "trash" | "capsules">("archived");
+
+  // Notes to diary and back: the book in the header, and a tap on this tab while it is open.
+  const asking = useRef(false);
+  const turnDiary = useCallback(async () => {
+    if (asking.current) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const enter = !useNotesMode.getState().diary;
+    // Entering diary mode while a lock is active triggers a biometric (or device-PIN
+    // fallback) prompt. Cached for the session so toggling out and back doesn't re-prompt;
+    // the ref resets when the user leaves the tab. Leaving diary mode never requires auth.
+    if (enter && diaryLocked && !diaryAuthedRef.current) {
+      asking.current = true;
+      try {
+        const hasHardware = await LocalAuthentication.hasHardwareAsync();
+        const enrolled = await LocalAuthentication.isEnrolledAsync();
+        // No hardware/enrollment: silently skip the gate. A "set up Face ID first"
+        // warning here would be friction for a first-time tap.
+        if (hasHardware && enrolled) {
+          const result = await LocalAuthentication.authenticateAsync({
+            promptMessage: tr('Unlock diary'),
+            // Allow device-PIN as fallback so users without Face/Touch ID can still get in.
+            disableDeviceFallback: false,
+          });
+          if (!result.success) {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            return; // bail without flipping the toggle
+          }
+          diaryAuthedRef.current = true;
+        }
+      } catch {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        return;
+      } finally {
+        asking.current = false;
+      }
+    }
+    setDiaryMode(enter);
+  }, [diaryLocked, setDiaryMode]);
+
+  const navigation = useNavigation();
+  useEffect(() => navigation.addListener('tabPress' as never, () => {
+    // The tap that opens the tab only opens it.
+    if (!navigation.isFocused()) return;
+    // With the storage open, the tab goes back to the notes behind it.
+    if (sheetIndex >= 0) { storageSheetRef.current?.dismiss(); return; }
+    if (diaryUnlocked) turnDiary();
+  }), [navigation, sheetIndex, diaryUnlocked, turnDiary]);
 
   // Long-press on a diary entry opens this action sheet — Edit / Delete.
   // Diary entries don't get archived; trashing is the only "remove" path
@@ -457,7 +511,7 @@ export default function NotesScreen() {
       } catch (e) { console.warn('[notes] capsule reconciliation failed', e); }
     })();
     return () => { cancelled = true; resetDiaryAuthOnBlur(); };
-  }, [addOrUpdateNote]));
+  }, [addOrUpdateNote, setDiaryMode]));
 
   useEffect(() => {
     const backAction = () => {
@@ -644,7 +698,7 @@ export default function NotesScreen() {
 
   /** A mood given on a day's page is an entry of its own until words are added to it. */
   const keepMood = (day: number, mood: string | null, entry: Note | null) => {
-    if (entry && !mood) { deleteNotesForever([entry.id]); return; }
+    if (entry && !mood && !entry.stickers?.length) { deleteNotesForever([entry.id]); return; }
     const target = { id: entry?.id ?? Date.now().toString(), diary: true, locked: false };
     saveNote(target, { ...(entry ? fieldsOf(entry) : emptyFields(DEFAULT_COLOR)), mood, entryDate: entry ? entryDateOf(entry) : day });
   };
@@ -744,7 +798,8 @@ export default function NotesScreen() {
     }, [theme, calendarType, updateNoteStatus, toggleNotePin, deleteForever, handleOpenCapsule, handleOpenNote, searchQuery]);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: diaryMode ? (isDarkMode ? '#17130E' : '#F4EEE1') : theme.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: paperOf(isDarkMode).bg }, paperIn]} />
       <BottomSheetModalProvider>
         <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
           
@@ -793,40 +848,7 @@ export default function NotesScreen() {
                   fades in on unlock. */}
               {diaryUnlocked ? (
               <Animated.View entering={FadeIn.duration(300)}>
-              <TouchableOpacity onPress={async () => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                // Entering diary mode while a lock is active triggers a
-                // biometric (or device-PIN fallback) prompt. Cached for the
-                // session so toggling out and back doesn't re-prompt — the
-                // ref resets when the user leaves the tab. Leaving diary
-                // mode never requires auth.
-                if (!diaryMode && diaryLocked && !diaryAuthedRef.current) {
-                  try {
-                    const hasHardware = await LocalAuthentication.hasHardwareAsync();
-                    const enrolled = await LocalAuthentication.isEnrolledAsync();
-                    if (hasHardware && enrolled) {
-                      const result = await LocalAuthentication.authenticateAsync({
-                        promptMessage: tr('Unlock diary'),
-                        // Allow device-PIN as fallback so users without
-                        // Face/Touch ID can still get in.
-                        disableDeviceFallback: false,
-                      });
-                      if (!result.success) {
-                        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                        return; // bail without flipping the toggle
-                      }
-                      diaryAuthedRef.current = true;
-                    }
-                    // No hardware/enrollment → silently skip the gate. We
-                    // could pop a "set up Face ID first" warning here but
-                    // that's friction for a first-time tap.
-                  } catch {
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                    return;
-                  }
-                }
-                setDiaryMode(prev => !prev);
-              }} hitSlop={15}>
+              <TouchableOpacity onPress={turnDiary} hitSlop={15} accessibilityRole="button" accessibilityLabel={diaryMode ? tr('Notes') : tr('Diary')}>
                 <Feather name="book-open" size={20} color={diaryMode ? theme.textMain : theme.textSub} />
               </TouchableOpacity>
               </Animated.View>
@@ -886,7 +908,8 @@ export default function NotesScreen() {
             </View>
           )}
 
-          <View style={{ flex: 1 }}>
+          <LayoutAnimationConfig skipEntering>
+          <Animated.View key={diaryMode ? 'diary' : 'notes'} entering={FadeIn.duration(200)} style={{ flex: 1 }}>
             {diaryMode ? (
               <DiaryView
                 notes={diaryNotes}
@@ -940,7 +963,8 @@ export default function NotesScreen() {
                 contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
               />
             )}
-          </View>
+          </Animated.View>
+          </LayoutAnimationConfig>
 
           {editor && (
             <NoteEditor

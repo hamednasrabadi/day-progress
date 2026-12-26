@@ -286,6 +286,11 @@ check('diary entry', [entry.kind, entry.mood, entry.entryDate], ['diary', 'sun',
 const felt = buildNote(undefined, { ...page, diary: true }, { ...emptyFields('#fff'), mood: 'sun', entryDate: now }, null, now);
 check('a mood alone is a diary entry', [felt.kind, felt.mood, felt.content, isWordless(fieldsOf(felt))], ['diary', 'sun', '', true]);
 check('words added to a mood', buildNote(felt, { ...page, diary: true }, { ...fieldsOf(felt), content: 'hello' }, null, now + 5).createdAt, now);
+const stuck = buildNote(undefined, { ...page, diary: true }, { ...emptyFields('#fff'), stickers: ['sun', 'tea'], entryDate: now }, null, now);
+check('a sticker alone is a diary entry', [stuck.kind, stuck.stickers, isWordless(fieldsOf(stuck))], ['diary', ['sun', 'tea'], true]);
+check('words keep the stickers', buildNote(stuck, { ...page, diary: true }, { ...fieldsOf(stuck), content: 'hello' }, null, now + 5).stickers, ['sun', 'tea']);
+check('another sticker is a change', buildNote(stuck, { ...page, diary: true }, { ...fieldsOf(stuck), stickers: ['sun'] }, null, now + 5).stickers, ['sun']);
+check('stickers taken off leave no list', buildNote(stuck, { ...page, diary: true }, { ...fieldsOf(stuck), content: 'hello', stickers: [] }, null, now + 5).stickers, undefined);
 check('no mood and no words is nothing', buildNote(undefined, { ...page, diary: true }, { ...emptyFields('#fff'), entryDate: now }, null, now), null);
 
 // ─── The diary's days ───

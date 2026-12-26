@@ -1,8 +1,11 @@
 /**
- * The stickers of the weekly review: flat shapes with a white cut edge, on a 64 x 64 field.
- * A review stores their ids, so an id must never change what it shows.
+ * The stickers of the weekly review and the diary: flat shapes with a white cut edge, on a
+ * 64 x 64 field. Their ids are stored, so an id must never change what it shows.
  */
 import React from 'react';
+import { ScrollView, TouchableOpacity, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 import { tr } from '../../lib/i18n';
 
@@ -103,3 +106,50 @@ export const Sticker = React.memo(function Sticker({ id, size, lean = 0 }: { id:
     </Svg>
   );
 });
+
+/** Stickers on a page, each a little over the one before it. With `onRemove` a tap takes one off. */
+export function StickerRow({ ids, size = 52, onRemove }: { ids: string[]; size?: number; onRemove?: (place: number) => void }) {
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      {ids.map((id, i) => {
+        const place = { marginEnd: -size * 0.12, marginTop: i % 2 ? size * 0.1 : 0 };
+        const sticker = <Sticker id={id} size={size} lean={leanAt(i)} />;
+        return onRemove ? (
+          <TouchableOpacity key={`${id}-${i}`} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onRemove(i); }} accessibilityRole="button" accessibilityLabel={tr('Take off: {name}', { name: stickerLabel(id) })} style={place}>
+            <Animated.View entering={ZoomIn.duration(160)}>{sticker}</Animated.View>
+          </TouchableOpacity>
+        ) : <View key={`${id}-${i}`} style={place}>{sticker}</View>;
+      })}
+    </View>
+  );
+}
+
+const HALF = STICKERS.length / 2;
+/** All of them in two rows to scroll through. Once the page is `full` the rest step back. */
+export function StickerTray({ full, chosen, onPick }: {
+  full: boolean;
+  /** Marked as being on the page, and still open to a tap there. */
+  chosen?: string[];
+  onPick: (id: string) => void;
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+      <View>
+        {[STICKER_IDS.slice(0, HALF), STICKER_IDS.slice(HALF)].map((row, i) => (
+          <View key={i} style={{ flexDirection: 'row', gap: 4 }}>
+            {row.map(id => {
+              const on = !!chosen?.includes(id);
+              return (
+                <TouchableOpacity key={id} disabled={full && !on} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onPick(id); }}
+                  accessibilityRole="button" accessibilityLabel={tr(on ? 'Take off: {name}' : 'Stick on: {name}', { name: stickerLabel(id) })}
+                  style={{ padding: 5, borderRadius: 14, backgroundColor: on ? 'rgba(150,150,150,0.22)' : 'transparent', opacity: full && !on ? 0.35 : 1 }}>
+                  <Sticker id={id} size={46} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}

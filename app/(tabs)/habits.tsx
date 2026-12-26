@@ -13,7 +13,7 @@ import { PactCard } from '../../components/habits/PactCard';
 import { PactSheet } from '../../components/habits/PactSheet';
 import { ChainSection, HabitChainSheet } from '../../components/habits/HabitChainSheet';
 import { HabitTemplates } from '../../components/habits/HabitTemplates';
-import { StickerRow } from '../../components/habits/ReviewHeader';
+import { StickerRow } from '../../components/habits/Stickers';
 import { WeeklyReview } from '../../components/habits/WeeklyReview';
 import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
 import { getPactQuestion, getPactStatus } from '../../lib/pactRules';

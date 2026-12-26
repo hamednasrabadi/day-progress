@@ -25,7 +25,7 @@ import { useAppStore, type DayRating, type Note } from '../../store/useAppStore'
 import { EmptyState } from '../EmptyState';
 import { MOOD_OPTIONS, moodById } from '../notes/shared';
 import { ReviewLook } from './ReviewHeader';
-import { STICKER_IDS, Sticker, leanAt, stickerLabel } from './Stickers';
+import { Sticker, StickerTray, leanAt, stickerLabel } from './Stickers';
 
 /** The colours of the day ratings (DayRatingCheckIn). */
 const DAY_COLOR: Record<DayRating, string> = { strong: '#10B981', ok: '#F59E0B', rough: '#F43F5E' };
@@ -185,20 +185,9 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
                         style={[{ minHeight: 110, color: C.textMain, fontSize: 16, lineHeight: 26, padding: 0, textAlignVertical: 'top' }, persianSafeInputStyle, rtlInputStyle(draft.text)]}
                       />
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -24, marginTop: 10, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-                      <View>
-                        {[STICKER_IDS.slice(0, STICKER_IDS.length / 2), STICKER_IDS.slice(STICKER_IDS.length / 2)].map((row, i) => (
-                          <View key={i} style={{ flexDirection: 'row', gap: 4 }}>
-                            {row.map(id => (
-                              <TouchableOpacity key={id} disabled={draft.stickers.length >= MAX_STICKERS} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); change({ stickers: [...draft.stickers, id] }); }}
-                                accessibilityRole="button" accessibilityLabel={tr('Stick on: {name}', { name: stickerLabel(id) })} style={{ padding: 5, opacity: draft.stickers.length >= MAX_STICKERS ? 0.35 : 1 }}>
-                                <Sticker id={id} size={46} />
-                              </TouchableOpacity>
-                            ))}
-                          </View>
-                        ))}
-                      </View>
-                    </ScrollView>
+                    <View style={{ marginHorizontal: -24, marginTop: 10 }}>
+                      <StickerTray full={draft.stickers.length >= MAX_STICKERS} onPick={id => change({ stickers: [...draft.stickers, id] })} />
+                    </View>
 
                     <TouchableOpacity onPress={save} activeOpacity={0.85} accessibilityRole="button" style={{ marginTop: 22, paddingVertical: 16, borderRadius: 14, alignItems: 'center', backgroundColor: C.textMain }}>
                       <Text style={{ color: C.bg, fontSize: 14, fontWeight: '900' }}>{tr('Save to Notes')}</Text>

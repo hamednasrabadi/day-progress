@@ -19,6 +19,7 @@ import { fieldsOf, isWordless } from '../../lib/noteFields';
 import { unplacedMedia } from '../../lib/noteMedia';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { isRtl, textAlignFor } from '../../lib/rtl';
+import { StickerRow } from '../habits/Stickers';
 import { AudioPlayer } from './AudioPlayer';
 import { monthLabel } from './DiaryCalendar';
 import { MarkdownContent } from './MarkdownContent';
@@ -74,11 +75,12 @@ function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
       onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onLongPress(); }}
       delayLongPress={400} style={{ gap: 10 }}
     >
-      {mood || time !== null ? (
+      {mood || time !== null || note.stickers?.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
           {mood ? <Feather name={mood.icon} size={15} color={mood.color} /> : null}
           {mood ? <Text style={{ color: C.sub, fontSize: 13, fontWeight: '700' }}>{mood.label}</Text> : null}
           <View style={{ flex: 1 }} />
+          {note.stickers?.length ? <View style={{ marginEnd: 8 }}><StickerRow ids={note.stickers} size={40} /></View> : null}
           {time !== null ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clockTime(new Date(time), undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}</Text> : null}
         </View>
       ) : null}
@@ -137,6 +139,7 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, player, sea
       {asking ? (
         <View style={{ gap: 18 }}>
           {only ? null : <Text style={{ fontFamily: SERIF, color: C.ink, fontSize: 21, lineHeight: 30 }}>{ago === 0 ? tr('How are you right now?') : tr('How was that day?')}</Text>}
+          {only?.stickers?.length ? <StickerRow ids={only.stickers} size={48} /> : null}
           <MoodRow mood={only?.mood ?? null} paper={C} onPick={(mood) => onMood(mood, only)} />
           <TouchableOpacity onPress={tap(() => (only ? onOpen(only) : onCreate()))} activeOpacity={0.8} accessibilityRole="button" style={{ minHeight: 52, borderRadius: 16, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line }}>
             <Feather name="edit-3" size={16} color={C.accent} />

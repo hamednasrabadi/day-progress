@@ -431,6 +431,7 @@ export const fa: Record<string, string> = {
   'Write here': 'اینجا بنویس',
   'Take off: {name}': 'برداشتن {name}',
   'Stick on: {name}': 'چسباندن {name}',
+  'Stickers': 'برچسب‌ها',
   'No past weeks yet.': 'هنوز هفته‌ای نبستی.',
   'Each week you close is kept here.': 'هر هفته‌ای که ببندی اینجا می‌مونه.',
   'Week to {date}': 'هفته تا {date}',

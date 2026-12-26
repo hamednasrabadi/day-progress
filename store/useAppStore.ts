@@ -266,6 +266,8 @@ export interface Note {
   // "tired"). Renders as a small chip next to the date header in DiaryView.
   // Free-form so users aren't forced into a fixed mood scale.
   mood?: string;
+  /** Diary: up to MAX_DIARY_STICKERS ids of components/habits/Stickers. */
+  stickers?: string[];
   // For diary entries: the date the entry is ABOUT (vs createdAt = when it
   // was written). Defaults to createdAt for new entries; the editor exposes
   // a date picker for backdating. DiaryView sorts and groups by this field

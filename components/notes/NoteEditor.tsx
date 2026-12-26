@@ -31,6 +31,7 @@ import { lineDirectionText } from '../../lib/notesRichText';
 import { pagesByNote } from '../../lib/notePages';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
 import { ReviewHeader } from '../habits/ReviewHeader';
+import { StickerRow } from '../habits/Stickers';
 import { DiaryDatePicker } from './DiaryDatePicker';
 import { EditorToolbar } from './EditorToolbar';
 import { LeaveSheet } from './LeaveSheet';
@@ -110,7 +111,7 @@ function EditorPage({ shown, back, note, draft, parentId, read = false, group, l
   // Undo covers the words and attachments; the settings around them stay as they are.
   const [start] = useState(() => draft?.fields ?? initial);
   const page = useNoteDoc(() => docOf(start));
-  const [settings, setSettings] = useState(() => ({ group: start.group, color: start.color, mood: start.mood, entryDate: start.entryDate }));
+  const [settings, setSettings] = useState(() => ({ group: start.group, color: start.color, mood: start.mood, stickers: start.stickers, entryDate: start.entryDate }));
   const set = (patch: Partial<typeof settings>) => setSettings((prev) => ({ ...prev, ...patch }));
   const { title, content } = page.doc;
   const { color, mood, entryDate } = settings;
@@ -169,7 +170,7 @@ function EditorPage({ shown, back, note, draft, parentId, read = false, group, l
     // An emptied note keeps its old words, so those are shown again.
     const next = isEmpty(last) ? initial : last;
     if (next !== last || how === 'discard' || memo) page.load(docOf(next));
-    if (how === 'discard') { media.dropRecording(); setSettings({ group: next.group, color: next.color, mood: next.mood, entryDate: next.entryDate }); }
+    if (how === 'discard') { media.dropRecording(); setSettings({ group: next.group, color: next.color, mood: next.mood, stickers: next.stickers, entryDate: next.entryDate }); }
     setInitial(next);
     setSealAt(null);
     setTitled(!!next.title.trim());
@@ -331,8 +332,9 @@ function EditorPage({ shown, back, note, draft, parentId, read = false, group, l
                 </View>
               )}
 
-              {/* A weekly review keeps its stickers above the words. */}
+              {/* A weekly review and a diary entry keep their stickers above the words. */}
               {target.id.startsWith('wr_') ? <ReviewHeader noteId={target.id} /> : null}
+              {settings.stickers.length ? <View style={{ flexDirection: 'row', marginBottom: 16 }}><StickerRow ids={settings.stickers} size={60} /></View> : null}
               {writing
                 ? <NoteBody page={page} theme={theme} accent={accent} textStyle={[s.body, { color: theme.focusText }]} minHeight={120} placeholder={tr('Start typing...')} placeholderColor={theme.textSub} player={player} onOpenPhotos={setPhotos} />
                 : <View style={{ paddingBottom: 120 }}><NoteContent note={page.doc} accent={accent} theme={theme} player={player} onOpenPhotos={setPhotos} onToggleCheckbox={tick} onPressText={write} /></View>}
