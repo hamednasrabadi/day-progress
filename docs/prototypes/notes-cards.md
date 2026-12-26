@@ -12,3 +12,11 @@ Same places as today: colour, date, tag and icons, title, text. What changes:
 - **Date and tag:** 11 px at 500 (was 10 px at 800), a fainter tag, no year for this year's notes.
 
 Swipes, long press, search marks and pages go through the same code. Time capsules are untouched.
+
+## The colour, softer (three to choose from)
+
+The refined card with only its colour changed. `globalThis.__card`:
+
+- **`'glow'` (A):** no line. The colour is light from the top corner where reading starts, 15% at the corner, gone before the far side. Small text is a step darker so it keeps 4.5:1 over the light.
+- **`'pill'` (B):** a straight 4 x 18 capsule beside the title, 9 px or more from the edge, on the side the title starts from. Without a title it sits beside the first line, without words beside the date.
+- **`'paper'` (C):** no line. The whole card in 5% of the colour. On white, pale colours take their full hue first: the default blue would otherwise be the page's own grey.
