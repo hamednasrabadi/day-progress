@@ -6,17 +6,15 @@ import { useFocusEffect, useNavigation } from "expo-router";
 import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
 import { DiaryView } from "../../components/notes/DiaryView";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
+import { ColorPill, NoteCardFace, cardFill } from "../../components/notes/NoteCardFace";
 import { NoteContent } from "../../components/notes/NoteContent";
 import { EmptyState } from '../../components/EmptyState';
 import { NoteEditor, type NextPage } from "../../components/notes/NoteEditor";
 import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
-import { pageLabel } from "../../components/notes/PageTabs";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
-import { PinIcon } from "../../components/notes/PinIcon";
-import { RefinedCard, refined } from "../../components/notes/prototype/RefinedCard";
 import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
-import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
-import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
+import { rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon } from "../../lib/rtl";
+import { stripAllMarkdown } from "../../lib/notesRichText";
 import { exportNotesAsMarkdown } from "../../lib/notesExport";
 import { getUnlockMoment } from "../../lib/capsule";
 import { compareEntries, entryDateOf, toYmd } from "../../lib/diaryDate";
@@ -53,7 +51,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
 import { Note, NoteStatus, storage, useAppStore } from "../../store/useAppStore";
-import { num, tr } from '../../lib/i18n';
+import { IS_RTL, tr } from '../../lib/i18n';
 import { SHAMSI_MONTHS_SHORT, WEEKDAYS, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -187,15 +185,6 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
   const renderLeft = useMemo(() => makeLeftActions(theme, note.status), [theme, note.status]);
   const renderRight = useMemo(() => makeRightActions(theme, note.status), [theme, note.status]);
 
-  const dateStr = formatDisplayDate(note.createdAt, calSystem);
-  const editedStr = note.updatedAt ? formatDisplayDate(note.updatedAt, calSystem) : null;
-  // Direction detection deliberately uses the markdown-stripped + highlight-
-  // sanitized text so a line like `==hello== چیزی` reads RTL (the Persian
-  // outside the highlight is dominant) instead of LTR (which the raw `h` in
-  // `==hello==` would otherwise force via the first-strong rule).
-  const titleClean = stripInlineMarkdown(note.title || '');
-  const titleIsRtl = isRtl(titleClean);
-
   return (
     <View style={{ marginBottom: 12 }}>
       <Swipeable activeOffsetX={[-40, 40]} renderLeftActions={renderLeft} renderRightActions={renderRight} onSwipeableOpen={(dir) => {
@@ -203,85 +192,8 @@ const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, 
         else if (dir === "right") { if (note.status === "trash") onDeleteForever(note.id); else onStatusChange(note.id, "trash"); }
       }}>
         <TouchableOpacity activeOpacity={0.7} onPress={() => onOpen(hit ?? note)} onLongPress={() => onPin(note.id)} delayLongPress={400}>
-          {refined() ? (
-            <RefinedCard note={note} hit={hit} pageCount={pageCount} theme={theme} calSystem={calSystem}
-              mark={searchQuery ? (text, style) => <HighlightText text={text} highlight={searchQuery} theme={theme} style={style} /> : undefined} />
-          ) : (
-          <View style={{ backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: 4, borderColor: theme.border, borderLeftColor: note.color, padding: 20 }}>
-            {/* Header row */}
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: note.title ? 8 : 4 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", flex: 1, paddingRight: 8 }}>
-                <Text style={{ fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, color: theme.textSub }}>
-                  {dateStr}{editedStr ? ` ${tr('• Edited')}` : ""}
-                </Text>
-                {note.group && <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: theme.border }}><Text style={{ fontSize: 10, fontWeight: "800", color: theme.textSub, textTransform: "capitalize" }}>{groupLabel(note.group)}</Text></View>}
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                {pageCount > 0 && (
-                  <View accessible accessibilityLabel={tr('{count} pages', { count: pageCount })} style={{ flexDirection: "row", alignItems: "center", gap: 3, opacity: 0.6 }}>
-                    <Feather name="layers" size={12} color={theme.textSub} />
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: "800" }}>{num(pageCount)}</Text>
-                  </View>
-                )}
-                {note.videos && note.videos.length > 0 && <Feather name="video" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                {note.imageUris && note.imageUris.length > 0 && <Feather name="image" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                {note.audio && note.audio.length > 0 && <Feather name="mic" size={12} color={theme.textSub} style={{ opacity: 0.5 }} />}
-                {note.isPinned && <PinIcon size={13} color={theme.textMain} filled />}
-              </View>
-            </View>
-
-            {/* Title — same markdown-strip rationale as the preview below.
-                Search-match highlighting still works because we strip BEFORE
-                feeding the text to HighlightText. */}
-            {note.title ? (
-              searchQuery ? (
-                <HighlightText text={titleClean} highlight={searchQuery} theme={theme} style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 6, letterSpacing: -0.5, textAlign: textAlignFor(titleIsRtl), writingDirection: titleIsRtl ? "rtl" : "ltr" }} />
-              ) : (
-                <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 6, letterSpacing: -0.5, textAlign: textAlignFor(titleIsRtl), writingDirection: titleIsRtl ? "rtl" : "ltr" }} numberOfLines={1}>{titleClean}</Text>
-              )
-            ) : null}
-
-            {/* Preview — first 3 non-empty paragraphs, each rendered with
-                its own direction. Mirrors the reader's per-line model so a
-                mixed-language note doesn't get pulled into one direction
-                because of its first line. ALL markdown stripped here
-                (inline + block) because the preview is a glanceable
-                summary; checkboxes become unicode glyphs (✓/○) so the
-                preview still hints at their structure without showing `[ ]`. */}
-            {(() => {
-              const previewLines = stripAllMarkdown(note.content || '')
-                .split('\n')
-                .filter(l => l.trim().length > 0)
-                .slice(0, 3);
-              return previewLines.map((line, i) => {
-                const lineRtl = isRtl(lineDirectionText(line));
-                return (
-                  <Text
-                    key={i}
-                    numberOfLines={1}
-                    style={{
-                      color: theme.textSub,
-                      fontSize: 14,
-                      fontWeight: "500",
-                      lineHeight: 22,
-                      textAlign: textAlignFor(lineRtl),
-                      writingDirection: lineRtl ? "rtl" : "ltr",
-                    }}
-                  >
-                    {line}
-                  </Text>
-                );
-              });
-            })()}
-            {/* The search found its words in a page of this note; a tap opens that page. */}
-            {hit ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
-                <Feather name="layers" size={12} color={theme.textMain} />
-                <Text numberOfLines={1} style={{ flex: 1, color: theme.textMain, fontSize: 13, fontWeight: "800" }}>{pageLabel(hit)}</Text>
-              </View>
-            ) : null}
-          </View>
-          )}
+          <NoteCardFace note={note} hit={hit} pageCount={pageCount} theme={theme} calSystem={calSystem}
+            mark={searchQuery ? (text, style) => <HighlightText text={text} highlight={searchQuery} theme={theme} style={style} /> : undefined} />
         </TouchableOpacity>
       </Swipeable>
     </View>
@@ -1291,10 +1203,12 @@ export default function NotesScreen() {
                 }
 
                 return (
-                  <View key={n.id} style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: theme.border, borderLeftWidth: 4, borderLeftColor: n.color, flexDirection: "row", alignItems: "center" }}>
-                    <View style={{ flex: 1, paddingRight: 16 }}>
-                      <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "800" }} numberOfLines={1}>{n.title || tr('Untitled Thought')}</Text>
-                      <Text style={{ color: theme.textSub, fontSize: 12, marginTop: 4 }} numberOfLines={1}>{withoutMedia(n.content)}</Text>
+                  <View key={n.id} style={{ backgroundColor: cardFill(theme), borderRadius: 16, paddingVertical: 16, paddingLeft: 24, paddingRight: 16, marginBottom: 12, flexDirection: "row", alignItems: "center" }}>
+                    <View style={{ flex: 1, marginRight: 16 }}>
+                      {/* The buttons have the far side, so colour and text keep to the near one ("left" is mirrored) in any language. */}
+                      <ColorPill color={n.color} lineHeight={24} rtl={IS_RTL} />
+                      <Text style={{ color: theme.textMain, fontSize: 16, lineHeight: 24, fontWeight: "700", textAlign: "left" }} numberOfLines={1}>{n.title || tr('Untitled Thought')}</Text>
+                      <Text style={{ color: theme.textSub, fontSize: 12, marginTop: 4, textAlign: "left" }} numberOfLines={1}>{withoutMedia(n.content)}</Text>
                     </View>
                     <View style={{ flexDirection: "row", gap: 12 }}>
                       <TouchableOpacity onPress={() => updateNoteStatus(n.id, "active")} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="refresh-ccw" size={16} color={theme.success} /></TouchableOpacity>
