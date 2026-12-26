@@ -21,6 +21,7 @@ import React, { useState } from 'react';
 import { Modal, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Text } from '../lib/typography';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { Theme } from '../lib/timelineTheme';
@@ -32,6 +33,9 @@ import { videosLeftOutText } from '../lib/noteFiles';
 import { playSfx } from '../lib/sounds';
 import { LANG, errorText, setLanguage, tr } from '../lib/i18n';
 import { dirIcon } from '../lib/rtl';
+import { supabase } from '../lib/supabase';
+import { useSyncStatus } from '../lib/sync';
+import { useSyncLine } from '../lib/sync/line';
 
 export function SettingsSheet({
   visible, onClose, theme, insetsBottom,
@@ -57,6 +61,9 @@ export function SettingsSheet({
   const setNoteAutoSave           = useAppStore(s => s.setNoteAutoSave);
   const autoSweep                 = useAppStore(s => s.autoSweep);
   const setAutoSweep              = useAppStore(s => s.setAutoSweep);
+
+  const user = useSyncStatus(s => s.user);
+  const syncLine = useSyncLine();
 
   const daysSinceInstall = useDaysSinceInstall();
   // Whether anything is still locked. The depth-map row hides once there's nothing
@@ -269,6 +276,25 @@ export function SettingsSheet({
                 );
               })}
             </View>
+
+            {/* ACCOUNT — a screen of its own (app/account.tsx): a form does not fit in this sheet. */}
+            {supabase ? (
+              <>
+                <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('ACCOUNT')}</Text>
+                <TouchableOpacity
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onClose(); router.push('/account'); }}
+                  accessibilityRole="button"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.bg, borderRadius: 14, padding: 16, marginBottom: 24 }}
+                >
+                  <Feather name="user" size={16} color={theme.textMain} />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={{ color: theme.textMain, fontWeight: '700', fontSize: 14 }}>{user ? user.email : tr('Sign in or create an account')}</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '500', marginTop: 2 }}>{user ? syncLine : tr('Keeps your data in your account and brings it to a new phone.')}</Text>
+                  </View>
+                  <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
+                </TouchableOpacity>
+              </>
+            ) : null}
 
             {/* BACKUP — one-tap full export / import (the per-tab picker is gone). */}
             <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 }}>{tr('BACKUP')}</Text>

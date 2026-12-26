@@ -4,11 +4,19 @@
     "appVersionSource": "local"
   },
   "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://vfechzdkkhektcmammkh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_2aYZ3K_CGXCtCULFXi7BRA_B5R3_XPZ"
+      }
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
+      "extends": "base",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
@@ -21,6 +29,8 @@
       "extends": "preview",
       "env": { "ARM64_ONLY": "1" }
     },
-    "production": {}
+    "production": {
+      "extends": "base"
+    }
   }
 }

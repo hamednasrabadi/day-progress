@@ -36,6 +36,7 @@ import { autoSweep, wakeRestingTasks } from '../lib/taskActions';
 import { watchChallenges } from '../lib/challengeActions';
 import { watchIntents } from '../lib/intentRollover';
 import { watchReminders } from '../lib/reminders';
+import { watchSync } from '../lib/sync';
 import { syncLayoutDirection } from '../lib/i18n';
 
 // ── Notification foreground behaviour ──────────────────────────────────────
@@ -83,6 +84,8 @@ export default function RootLayout() {
   useEffect(() => watchReminders(), []);
   useEffect(() => watchChallenges(), []);
   useEffect(() => watchIntents(), []);
+  // Last, so it sees what the ones above make of the data.
+  useEffect(() => watchSync(), []);
 
   // Android may end the app as soon as it is out of sight: nothing may be left to save.
   useEffect(() => {

@@ -4,7 +4,7 @@
 
 > **Status:** Beta - actively developing.
 >
-> **Offline-first.** The current build runs entirely on-device. No backend, no network calls. Online sync, multi-device support, and a web companion are on the roadmap for a later release.
+> **Offline-first.** Everything is stored on your phone and works without a connection. An account is optional: with one, tasks, habits, notes, challenges and settings sync between phones through Supabase (`lib/sync`, `supabase/migrations`). Photos, voice memos and videos stay on the phone. Synced data is not end-to-end encrypted. A web companion is on the roadmap.
 
 ## Try it (Android)
 

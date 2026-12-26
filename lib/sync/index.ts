@@ -1,0 +1,105 @@
+/** Runs the sync (./engine.ts) for the real store while the app is open. */
+import { AppState } from 'react-native';
+import { createMMKV } from 'react-native-mmkv';
+import { create } from 'zustand';
+import { flushStore, useAppStore } from '../../store/useAppStore';
+import { keepSessionFresh, supabase } from '../supabase';
+import { createSync } from './engine';
+import { supabaseRemote } from './remote';
+
+type SyncStatus = {
+  /** null: signed out. undefined: not known yet. */
+  user: { id: string; email: string } | null | undefined;
+  /** What is on this phone belongs to another account, so nothing syncs until the person decides. */
+  otherOwner: boolean;
+  state: 'idle' | 'syncing' | 'offline' | 'failed';
+  syncedAt?: number;
+  waiting: number;
+  refused: number;
+};
+export const useSyncStatus = create<SyncStatus>(() => ({ user: undefined, otherOwner: false, state: 'idle', waiting: 0, refused: 0 }));
+
+const LOOK_MS = 60; // before the store writes itself to disk (SAVE_DELAY_MS), so the queue is never behind it
+const SEND_MS = 4000; // a burst of taps goes out together
+const EVERY_MS = 60000;
+const IDLE_MS = 5 * 60000;
+
+const sync = createSync({
+  storage: createMMKV({ id: 'dawn-sync' }),
+  getState: useAppStore.getState,
+  setState: (part) => useAppStore.setState(part),
+  saveStore: flushStore,
+  remote: supabaseRemote(supabase!), // only used once someone is signed in
+});
+const report = (part: Partial<SyncStatus> = {}) => useSyncStatus.setState({ waiting: sync.waiting(), refused: sync.refused(), syncedAt: sync.syncedAt(), ...part });
+const mayRun = () => { const { user } = useSyncStatus.getState(); return !!user && sync.owner() === user.id; };
+
+export async function syncNow(): Promise<void> {
+  if (!mayRun()) return;
+  sync.capture();
+  report({ state: 'syncing' });
+  try {
+    await sync.sync();
+    report({ state: 'idle' });
+  } catch (error: any) {
+    // supabase-js hands a failed request on as an error without a code.
+    const offline = !error?.code && /network|fetch|abort|timed? ?out/i.test(`${error?.name} ${error?.message} ${error?.details}`);
+    if (!offline) console.warn('[sync]', error?.code, error?.message);
+    report({ state: offline ? 'offline' : 'failed' });
+  }
+}
+
+/** Put what is on this phone into the account that is signed in now. */
+export function addThisPhonesData(): void {
+  const { user } = useSyncStatus.getState();
+  if (!user) return;
+  sync.link(user.id);
+  report({ otherOwner: false });
+  void syncNow();
+}
+
+function signedInAs(user: SyncStatus['user']) {
+  if (user?.id === useSyncStatus.getState().user?.id && useSyncStatus.getState().user !== undefined) return;
+  useSyncStatus.setState({ user, otherOwner: !!user && !!sync.owner() && sync.owner() !== user.id, state: 'idle' });
+  if (user && !sync.owner()) sync.link(user.id);
+  report();
+  void syncNow();
+}
+
+/** From the start of the app, once the store is loaded. Returns how to stop. */
+export function watchSync(): () => void {
+  if (!supabase) return () => {};
+  const stopRefresh = keepSessionFresh();
+  let look: ReturnType<typeof setTimeout> | null = null;
+  let send: ReturnType<typeof setTimeout> | null = null;
+  const lookNow = () => {
+    if (look) clearTimeout(look);
+    look = null;
+    sync.capture();
+    if (sync.waiting() !== useSyncStatus.getState().waiting) report();
+    if (sync.waiting() && mayRun()) { if (send) clearTimeout(send); send = setTimeout(syncNow, SEND_MS); }
+  };
+  const stopStore = useAppStore.subscribe(() => { look ??= setTimeout(lookNow, LOOK_MS); });
+
+  // Reading everything once takes a moment on an old phone; the first screen goes first.
+  let stopAuth = () => {};
+  const begin = setTimeout(() => {
+    sync.start();
+    // No Supabase calls inside this callback: it holds the lock they would wait for.
+    const { data } = supabase!.auth.onAuthStateChange((_, session) => {
+      const user = session ? { id: session.user.id, email: session.user.email ?? '' } : null;
+      setTimeout(() => signedInAs(user), 0);
+    });
+    stopAuth = () => data.subscription.unsubscribe();
+  }, 1000);
+
+  const app = AppState.addEventListener('change', (state) => {
+    if (look) lookNow();
+    // Also when leaving: what was just ticked should not wait for the next visit.
+    if (state === 'active' || sync.waiting()) void syncNow();
+  });
+  const timer = setInterval(() => {
+    if (sync.waiting() || Date.now() - (sync.syncedAt() ?? 0) > IDLE_MS) void syncNow();
+  }, EVERY_MS);
+  return () => { stopRefresh(); stopStore(); stopAuth(); app.remove(); clearInterval(timer); for (const t of [look, send, begin]) if (t) clearTimeout(t); };
+}

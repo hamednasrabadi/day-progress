@@ -33,6 +33,10 @@ yarn-error.*
 # local env files
 .env*.local
 
+# Supabase command line
+supabase/.temp/
+supabase/.branches/
+
 # editor / tooling
 .vscode/
 .idea/

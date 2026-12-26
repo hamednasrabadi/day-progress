@@ -10,7 +10,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "verify": "node scripts/verify-persist-migration.mjs && node scripts/verify-recurrence.mjs && node scripts/verify-habit-score.mjs && node scripts/verify-habits.mjs && node scripts/verify-notes.mjs && node scripts/verify-tasks.mjs && node scripts/verify-challenges.mjs && node scripts/verify-notifications.mjs && node scripts/verify-i18n.mjs"
+    "verify": "node scripts/verify-persist-migration.mjs && node scripts/verify-recurrence.mjs && node scripts/verify-habit-score.mjs && node scripts/verify-habits.mjs && node scripts/verify-notes.mjs && node scripts/verify-tasks.mjs && node scripts/verify-challenges.mjs && node scripts/verify-notifications.mjs && node scripts/verify-sync.mjs && node scripts/verify-i18n.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -23,12 +23,14 @@
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
     "@shopify/flash-list": "2.0.2",
+    "@supabase/supabase-js": "^2.121.0",
     "expo": "~54.0.33",
     "expo-av": "~16.0.8",
     "expo-blur": "~15.0.8",
     "expo-camera": "~17.0.10",
     "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.13",
+    "expo-crypto": "~15.0.9",
     "expo-dev-client": "~6.0.20",
     "expo-document-picker": "~14.0.8",
     "expo-file-system": "~19.0.21",
