@@ -13,6 +13,7 @@ import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
 import { pageLabel } from "../../components/notes/PageTabs";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { PinIcon } from "../../components/notes/PinIcon";
+import { StyledRow, listStyle, sheetOf } from "../../components/notes/prototype/ListStyles";
 import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
 import { isRtl, rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon, textAlignFor } from "../../lib/rtl";
 import { stripInlineMarkdown, stripAllMarkdown, lineDirectionText } from "../../lib/notesRichText";
@@ -776,8 +777,10 @@ export default function NotesScreen() {
     },
   });
 
-  const renderItem = useCallback(({ item }: { item: { note: Note; hit?: Note; pageCount: number; isFirst: boolean; isLast: boolean } }) => {
+  const look = listStyle();
+  const renderItem = useCallback(({ item, index }: { index: number; item: { note: Note; hit?: Note; pageCount: number; isFirst: boolean; isLast: boolean } }) => {
       const { note } = item;
+      if (look && !note.isSealed) return <StyledRow look={look} note={note} before={feedData[index - 1]?.note} after={feedData[index + 1]?.note} pageCount={item.pageCount} theme={theme} calSystem={calendarType} onOpen={handleOpenNote} />;
       if (note.isSealed) {
         return (
           <CapsuleCard
@@ -795,10 +798,10 @@ export default function NotesScreen() {
           searchQuery={searchQuery}
         />
       );
-    }, [theme, calendarType, updateNoteStatus, toggleNotePin, deleteForever, handleOpenCapsule, handleOpenNote, searchQuery]);
+    }, [theme, calendarType, updateNoteStatus, toggleNotePin, deleteForever, handleOpenCapsule, handleOpenNote, searchQuery, look, feedData]);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: look === 'C' ? sheetOf(isDarkMode) : theme.bg }}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: paperOf(isDarkMode).bg }, paperIn]} />
       <BottomSheetModalProvider>
         <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
@@ -960,7 +963,7 @@ export default function NotesScreen() {
                 renderItem={renderItem}
                 // @ts-ignore
                 estimatedItemSize={150}
-                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
+                contentContainerStyle={{ paddingHorizontal: look ? 0 : 20, paddingTop: look ? 14 : 0, paddingBottom: 120 }}
               />
             )}
           </Animated.View>
