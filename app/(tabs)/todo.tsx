@@ -249,7 +249,15 @@ export default function TodoScreen() {
   useTappedItem('/todo', (id) => {
     if (id === NEW_TASK) { setSpace('personal'); setEditor(e => ({ opened: e.opened + 1, visible: true, forToday: true })); return; }
     const task = useAppStore.getState().tasks.find(t => t.id === id);
-    if (!task) return;
+    if (!task) {
+      // A task given to me in a circle: the Personal list, where it stands.
+      setSpace('personal');
+      setTimeout(() => {
+        const row = latestFeed.current.rows.findIndex(r => r.type === 'shared_task' && r.item.id === id);
+        if (row >= 0) listRef.current?.scrollToIndex({ index: row, viewPosition: 0.2, animated: true });
+      }, 350);
+      return;
+    }
     setSpace('personal');
     setEditor(e => ({ ...e, visible: false }));
     if (task.projectId) { autoExpanded.current = true; setExpandedProjectId(task.projectId); }

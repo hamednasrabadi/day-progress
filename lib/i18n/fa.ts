@@ -1701,7 +1701,7 @@ export const fa: Record<string, string> = {
   'No separator': 'بدون جداکننده',
   'Pick a date': 'انتخاب تاریخ',
   'Opens the project': 'پروژه را باز می‌کند',
-  'Given to you: {task}': 'به تو سپرده شد: {task}',
+  'Given to you': 'به تو سپرده شد',
   '{count} tasks were given to you': '{count} کار به تو سپرده شد',
   'Due tomorrow': 'مهلت: فردا',
   'No date': 'بدون تاریخ',

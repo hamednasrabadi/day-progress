@@ -148,6 +148,8 @@ check('undo of the trash keeps what was written since', (({ deadState, deletedAt
 // ─── Where a notification leads ───
 check('each to its place', ['habit_reminder_h1', 'habit_streak_warn_20261224', 'habit_pact_deadline_20261224', 'task_179_180_ab', 'ch-expiry-9', 'capsule-unlock-n1', 'dw_end_1', 'dw_hour_1_2'].map(notificationTarget),
   ['/habits', '/habits', '/habits', '/todo', '/challenges', '/notes', 'deep-work', 'deep-work']);
+const U1 = '3f2c1b2a-1111-4222-8333-444455556666';
+check('what is given to me in a circle opens Tasks', [`shared_${U1}_2027-01-02_eve_x1`, `given_${U1}_1798400000000`, 'given_many_1798400000000'].map(notificationTarget), ['/todo', '/todo', '/todo']);
 check('an unknown one only opens the app', [notificationTarget('0f8c-uuid'), notificationTarget(undefined)], [null, null]);
 
 // ─── Colours ───

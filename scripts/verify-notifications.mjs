@@ -356,6 +356,8 @@ stopChallenges();
   const rows = plan({ shared });
   check('the evening before and that morning, for what is open and has a date', rows.map(([id]) => id.replace(/_[a-z0-9]+$/, '')).sort(), [`shared_a_${day(3)}_day`, `shared_a_${day(3)}_eve`]);
   check('they say what and where', rows.map(([, r]) => [r.kind, r.title, new Date(r.at).getHours()]).sort(), [['task', 'do a', 18], ['task', 'do a', 9]].sort());
+  const U1 = '3f2c1b2a-1111-4222-8333-444455556666';
+  check('each leads to its task, and a notification said at once does too', [...plan({ shared: [given(U1, day(3))] }).map(([id]) => notificationItem(id)), notificationItem(`given_${U1}_1798400000000`), notificationItem('given_many_1798400000000')], [U1, U1, U1, null]);
   check('without them nothing changes', plan({}).length, plan({ shared: [] }).length);
   check('due today at nine: still ahead at eight, gone at ten', [plan({ shared: [given('t', TODAY)] }, NOON - 4 * 3600000).length, plan({ shared: [given('t', TODAY)] }, NOON + 3600000).length], [1, 0]);
 }

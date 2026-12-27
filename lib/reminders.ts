@@ -48,6 +48,19 @@ const cancel = async (ids: string[]) => {
   else await Promise.all(ids.map(id => Notifications.cancelScheduledNotificationAsync(id)));
 };
 
+/** Says something now, as a notification, to the phone that is running this: what the app has just learnt and no reminder planned. */
+export async function notifyNow(id: string, title: string, body: string): Promise<void> {
+  try {
+    if (!(await notificationsAllowed())) return;
+    await ensureAppChannels();
+    if (ANDROID) {
+      await notifee.displayNotification({ id, title, body, android: { channelId: TASK_CHANNEL_ID, smallIcon: SMALL_ICON, pressAction: { id: 'default' } } });
+    } else {
+      await Notifications.scheduleNotificationAsync({ identifier: id, content: { title, body, sound: true }, trigger: null });
+    }
+  } catch (e) { console.warn('A notification could not be shown', e); }
+}
+
 /** Whether notifications may be shown at all. */
 export const notificationsAllowed = async () => (await Notifications.getPermissionsAsync()).granted;
 

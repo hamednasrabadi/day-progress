@@ -7,6 +7,8 @@ export type NotificationTarget = '/habits' | '/todo' | '/challenges' | '/notes' 
 const PREFIXES: [string, NotificationTarget][] = [
   ['habit_', '/habits'], // reminders, the evening nudge, the Pact
   ['task_', '/todo'],
+  ['shared_', '/todo'], // a task given to me in a circle that is due
+  ['given_', '/todo'], // a task that was just given to me
   ['ch-', '/challenges'],
   ['capsule-unlock-', '/notes'],
   ['dw_', 'deep-work'],
@@ -17,6 +19,8 @@ const ITEMS: RegExp[] = [
   /^habit_day_(.+)_\d{4}-\d\d-\d\d_[^_]+$/,
   /^habit_(pact)_deadline_/,
   /^task_(.+)_\d+_[^_]+$/,
+  /^shared_([0-9a-f-]{36})_/,
+  /^given_([0-9a-f-]{36})_\d+$/,
   /^ch-(?:3d|1d|expiry)-(.+)_\d+_[^_]+$/,
 ];
 
