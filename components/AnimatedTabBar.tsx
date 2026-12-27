@@ -31,7 +31,7 @@ import { StyleSheet, View, Pressable, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
-import Animated, { useSharedValue, useDerivedValue, useAnimatedStyle, useAnimatedReaction, withSequence, withSpring, withTiming, interpolate, type SharedValue } from 'react-native-reanimated';
+import Animated, { useSharedValue, useDerivedValue, useAnimatedStyle, useAnimatedReaction, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { FEATURE_IDS, useIsUnlocked, useIsNew, useDaysSinceInstall } from '../lib/unlocks';
 import { useAppStore } from '../store/useAppStore';
@@ -74,7 +74,7 @@ const TabButton = React.memo(function TabButton({ index, active, name, showLabel
   useAnimatedReaction(() => (active.value === index ? (turned ? 2 : 1) : 0), (now, before) => {
     if (now && before !== null && now !== before) hop.value = withSequence(withTiming(1, { duration: 110 }), withSpring(0, BOUNCE));
   }, [index, turned]);
-  const iconWrap = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(progress.value, [0, 1], [1, 1.1]) + hop.value * 0.12 - held.value * 0.12 }, { translateY: interpolate(progress.value, [0, 1], [0, -2]) - hop.value * 5 }] }));
+  const iconWrap = useAnimatedStyle(() => ({ transform: [{ scale: 1 + hop.value * 0.12 - held.value * 0.12 }, { translateY: -hop.value * 5 }] }));
   const grey = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
   const on = useAnimatedStyle(() => ({ opacity: progress.value }));
   const labelS = useAnimatedStyle(() => ({ opacity: showLabel ? progress.value : 0 }));

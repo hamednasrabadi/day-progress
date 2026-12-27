@@ -25,7 +25,7 @@ import { CompletionSpark } from './CompletionSpark';
 const makeLeftActions = (theme: any) => (p: any, d: RNAnimated.AnimatedInterpolation<any>) => {
   const s = d.interpolate({ inputRange: [0, 100], outputRange: [0.5, 1], extrapolate: 'clamp' });
   return (
-    <View style={{ justifyContent: 'center', width: '100%', borderRadius: 16, backgroundColor: theme.textMain, paddingHorizontal: 24, alignItems: PHYSICAL_LEFT, marginBottom: 12 }}>
+    <View style={{ justifyContent: 'center', width: '100%', borderRadius: 16, backgroundColor: theme.textMain, paddingHorizontal: 24, alignItems: PHYSICAL_LEFT, marginBottom: 8 }}>
       <RNAnimated.View style={{ transform: [{ scale: s }] }}><Feather name="archive" size={20} color={theme.bg} /></RNAnimated.View>
     </View>
   );
@@ -33,7 +33,7 @@ const makeLeftActions = (theme: any) => (p: any, d: RNAnimated.AnimatedInterpola
 
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
 const makeRightActions = (theme: any, habitId: string, selectedDateStr: string, onAction: any, locked: boolean) => () => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 10, gap: 10, width: 140, marginBottom: 12, opacity: locked ? 0.3 : 1 }}>
+  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 10, gap: 10, width: 140, marginBottom: 8, opacity: locked ? 0.3 : 1 }}>
     <Pressable onPress={() => { if (locked) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAction(habitId, 'rest', selectedDateStr); }} style={{ backgroundColor: theme.freeze, padding: 12, borderRadius: 12 }}><Feather name="coffee" size={18} color="#FFF" /></Pressable>
     <Pressable onPress={() => { if (locked) return; Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); onAction(habitId, 'skipped', selectedDateStr); }} style={{ backgroundColor: theme.danger, padding: 12, borderRadius: 12 }}><Feather name="x" size={18} color="#FFF" /></Pressable>
   </View>
@@ -57,8 +57,8 @@ const MonthDots = React.memo(function MonthDots({ history, restDays, skippedDays
   );
 });
 
-/** Where the title and the icon stand in the card, for the page it opens into: 4 edge + 20 padding, then a 28 circle and 16 of room. */
-export const CARD_SPOTS = { icon: { start: 24, size: 28 }, title: { start: 68, top: 21, fontSize: 16 } };
+/** Where the title and the icon stand in the card, for the page it opens into: 4 edge + 20 padding (15 above), then a 28 circle and 16 of room. */
+export const CARD_SPOTS = { icon: { start: 24, size: 28 }, title: { start: 68, top: 16, fontSize: 16 } };
 
 // ─── MEMOIZED HABIT CARD ───
 // `chain`: its place among the linked habits of the day, "2/3"; `isNext`: the one before it is done, so it
@@ -283,10 +283,10 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
         onSwipeableOpen={(direction) => { if (direction === 'left') handleArchive(); }}
         containerStyle={{ overflow: 'visible' }} childrenContainerStyle={{ overflow: 'visible' }}
       >
-        <Animated.View ref={cardRef} style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 12, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle]}>
+        <Animated.View ref={cardRef} style={[{ backgroundColor: theme.surface, borderWidth: 1, borderRadius: 16, marginBottom: 8, padding: 0, overflow: 'hidden', borderLeftWidth: 4, borderLeftColor: currentStatus === 'rest' ? theme.freeze : currentStatus === 'skipped' ? theme.danger : habit.color }, cardStyle]}>
           {currentStatus === 'pending' && <Animated.View style={[{ position: 'absolute', bottom: 0, left: 0, height: 4 }, sweepStyle]} />}
           
-          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 20, flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 15, paddingHorizontal: 20, flex: 1 }}>
             <TouchableOpacity 
               hitSlop={15}
               onPress={handleToggle}
@@ -326,11 +326,11 @@ export const HabitCard = React.memo(function HabitCard({ habit, selectedDateStr,
           </View>
         </Animated.View>
         {/* Above the card, which clips its content and fades once done. 38 = border 4 + padding 20 + half the circle. */}
-        <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 12, left: 38, justifyContent: 'center' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 8, left: 38, justifyContent: 'center' }}>
           <CompletionSpark color={habit.color} progress={spark} />
         </View>
         {/* The link to the next step, in the space between the two cards. */}
-        {joinsNext && <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: 36.5, width: 3, height: 12, backgroundColor: currentStatus === 'pending' ? theme.border : habit.color }} />}
+        {joinsNext && <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: 36.5, width: 3, height: 8, backgroundColor: currentStatus === 'pending' ? theme.border : habit.color }} />}
       </Swipeable>
     </Animated.View>
   );

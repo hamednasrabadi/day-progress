@@ -645,10 +645,10 @@ export default function HabitsScreen() {
           </Modal>
 
           <View style={{ flex: 1 }}>
-            <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
+                  <Text style={{ fontSize: 32, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
                   {!inCircles && (selectedDateStr !== todayStr || !todayVisible) && (
                     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
                       <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
@@ -711,7 +711,7 @@ export default function HabitsScreen() {
                 estimatedItemSize={100}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
+                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
                 ListHeaderComponent={
                   <>
                     {notifCompromised && (
@@ -785,7 +785,7 @@ export default function HabitsScreen() {
                   // Timeline. A footer so it reads as the day's closing bookend,
                   // after the habits. Today only (you rate the day you're in).
                   selectedDateStr === todayStr ? (
-                    <View style={{ marginTop: 28 }}>
+                    <View style={{ marginTop: 20 }}>
                       <DayRatingCheckIn theme={theme} isDarkMode={isDarkMode} todayStr={todayStr} />
                     </View>
                   ) : null

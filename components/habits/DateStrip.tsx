@@ -139,7 +139,7 @@ export const DateStrip = React.memo(function DateStrip({ ref, selected, today, c
 
   return (
     <View
-      style={{ marginBottom: 15, minHeight: 48 }}
+      style={{ marginBottom: 10, minHeight: 48 }}
       // Out of sight it measures 0: keep the last real width.
       onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width > 0) setChip(chipWidth(nativeEvent.layout.width)); }}
     >
