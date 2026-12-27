@@ -43,4 +43,4 @@ Run `npm run verify`, `npx tsc --noEmit` and `npm run lint`. Added regressions c
 
 On a physical phone, try ticking habits rapidly and holding/swiping a card, opening a personal/shared folder and editing a task, taking a widget tick back while the app is closed, and typing in Profile/Settings. Check on both refresh rates on a build with the same device settings, and use Android FrameTimeline or Instruments for a frame-time distribution. A simulator or browser run cannot establish locked 60/120 fps or zero drops across devices.
 
-Known issue left unchanged: Challenges trash advertises 30-day auto-purge but no automatic deletion path was found. No destructive retention change was made as part of this pass.
+Fixed afterwards (27 Dec 2026): the Challenges trash now empties itself after 30 days, as it says (`lib/challengeState.ts`).

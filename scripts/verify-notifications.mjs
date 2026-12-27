@@ -85,7 +85,7 @@ const { addDays, dayToDate, getFormatDateStr } = await load('lib/days.ts');
 const { joinLength, joinTime, minutesOf, momentOf, readTime, splitTime } = await load('lib/clockTime.ts');
 const { planReminders, stillOwed, DAYS_PLANNED } = await load('lib/reminderPlan.ts');
 const { calculateStreak } = await load('lib/habitScore.ts');
-const { settleChallenges } = await load('lib/challengeState.ts');
+const { settleChallenges, trashDaysLeft } = await load('lib/challengeState.ts');
 const { watchChallenges } = await load('lib/challengeActions.ts');
 const { habitRemindersBroken, syncReminders, watchReminders } = await load('lib/reminders.ts');
 const notifeeStandIn = (await import('@notifee/react-native')).default;
@@ -314,6 +314,14 @@ const states = (list) => settleChallenges(list, Date.now()).map((c) => c.deadSta
 check('failed, won, or left alone', states([challenge('a', late), challenge('b', { ...late, current: 10 }), challenge('c'), challenge('d', { ...late, deadState: 'buried' }), challenge('e', { ...late, deadState: 'trash' })]), ['dead', 'achieved', 'active', 'buried', 'trash']);
 const calm = [challenge('c')];
 check('nothing to do changes nothing', settleChallenges(calm, Date.now()) === calm, true);
+const DAY = 86400000;
+const T0 = Date.now();
+const binned = (id, days, more) => challenge(id, { deadState: 'trash', deletedAt: T0 - days * DAY, ...more });
+check('the trash keeps a challenge for 30 days', settleChallenges([binned('new', 0), binned('last', 29.99), binned('over', 30), binned('old', 400), challenge('c')], T0).map((c) => c.id), ['new', 'last', 'c']);
+check('the days it shows', [0, 0.5, 1, 29.99, 30, 400, -5].map((n) => trashDaysLeft(binned('x', n), T0)), [30, 30, 29, 1, 0, 0, 30]);
+const undated = settleChallenges([challenge('u', { deadState: 'trash' })], T0);
+check('one without a date starts its 30 days now', [undated.length, undated[0].deletedAt === T0, settleChallenges(undated, T0 + 29 * DAY) === undated, settleChallenges(undated, T0 + 30 * DAY).length], [1, true, true, 0]);
+check('only the trash is emptied', settleChallenges(['buried', 'dead', 'achieved', 'active'].map((deadState) => challenge(deadState, { deadState, deletedAt: T0 - 90 * DAY, ...(deadState === 'achieved' ? { achievedAt: 1 } : {}) })), T0).length, 4);
 useAppStore.setState({
   challenges: [challenge('late', late), challenge('goal', { current: 9, intentIncrement: 1, linkedCapsuleNoteId: 'n' })], notes: [note({ isSealed: true, unlockOnChallengeId: 'goal' })],
   habits: [habit('h', { targetCount: 2 })], intents: [{ id: 'i', date: NOW, label: '', completed: false, sourceType: 'challenge', sourceId: 'goal', pushCount: 0, createdAt: 1 }],

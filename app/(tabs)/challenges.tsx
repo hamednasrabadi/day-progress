@@ -44,7 +44,7 @@ import { SHEET } from '../../lib/springs';
 import { Expand, PagePart, placeOf, type ExpandHandle, type Place } from '../../components/motion/Expand';
 import { GlidePills } from '../../components/motion/GlidePills';
 import { Sheet, SheetPull, SheetScroll, useTallSheetTop } from '../../components/motion/Sheet';
-import { settleChallenge } from '../../lib/challengeState';
+import { settleChallenge, trashDaysLeft } from '../../lib/challengeState';
 import { byItself } from '../../lib/sync/byItself';
 import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
 import { DOT, IS_FA, IS_RTL, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
@@ -4113,7 +4113,7 @@ export default function ChallengesScreen() {
               {trashChallenges.length === 0 ? (
                 <EmptyState scene="bin" title={tr('Trash is empty.')} body={tr('A challenge you remove waits here for 30 days.')} theme={theme} />
               ) : trashChallenges.map(c => {
-                const dl = c.deletedAt ? Math.max(0, 30 - Math.floor((Date.now() - c.deletedAt) / 86400000)) : 30;
+                const dl = trashDaysLeft(c, Date.now());
                 return (
                   <View key={c.id} style={{ padding: 16, borderRadius: 14, borderWidth: 1, borderColor: hexToRgba('#F59E0B', 0.15), backgroundColor: theme.surface, marginBottom: 10 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>

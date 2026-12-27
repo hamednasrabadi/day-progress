@@ -317,6 +317,26 @@ const past = (n, more) => ({ level: 1, habits: [{ id: 'h', title: 'h', tier: 1, 
   same('an account without a name gets the one on the phone', fresh.tables.profiles.get('me').display_name, 'Guest');
 }
 
+// ── The trash empties itself after 30 days, but not over a person who took something back ──
+{
+  const DAY = 86400000;
+  const start = clock;
+  const empty = (p) => p.sync.automatic(() => { p.state = { ...p.state, challenges: settleChallenges(p.state.challenges, clock) }; p.saved = p.state; });
+  const binned = (id) => ({ id, title: id, current: 1, target: 5, deadState: 'trash', deletedAt: clock, createdAt: 1 });
+  const cloud = makeCloud();
+  const a = makePhone(cloud, { challenges: [binned('gone'), binned('back')] });
+  const b = makePhone(cloud);
+  a.sync.link('u'); b.sync.link('u'); await settle(a, b);
+  tick(29 * DAY); a.edit('challenges', 'back', { deadState: 'active', deletedAt: undefined }); // restored on a, which is offline
+  tick(2 * DAY); empty(b);
+  same('after 30 days the other phone empties its trash', b.state.challenges.length, 0);
+  await b.go(); empty(a); await settle(a, b); empty(a); empty(b); await settle(a, b);
+  for (const p of [a, b]) same('restored stays, on both; the rest is gone', p.state.challenges.map((c) => [c.id, c.deadState]), [['back', 'active']]);
+  a.restart(); b.restart(); await settle(a, b);
+  same('and nothing returns after a restart', [a, b].map((p) => p.state.challenges.map((c) => c.id)), [['back'], ['back']]);
+  clock = start;
+}
+
 // ── What the app does by itself on a phone that was off for days ──
 {
   const roll = (p, from, today) => p.sync.automatic(() => { p.state = { ...p.state, intents: rollIntents({ ...p.state, intentsRolledOn: from }, today, clock) }; p.saved = p.state; });
