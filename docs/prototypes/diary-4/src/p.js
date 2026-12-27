@@ -145,13 +145,14 @@ function tonight(){const lkd=st.seal==='on'&&!st.unl;const c=false,tm=st.time,mo
  const say=`<div class="sayw"><div class="say"><button class="ib" id="cam" aria-label="عکس">${ic('camera',22)}</button><div class="in" contenteditable="true" id="line" data-ph="${tm==='day'?'یه خط از الان…':'یه خط برای امشب…'}">${st.line}</div><button class="ib mic ${st.rec?'on':''}" id="mic" aria-label="${st.rec?'توقف ضبط':'ضبط صدا'}">${ic(st.rec?'pause':'mic',22)}</button><button class="ib" id="more" aria-label="بنویس بیشتر" title="بنویس بیشتر">${ic('maximize-2',20)}</button></div>${chips()}</div>`;
  const q0=it==='done'?`نیتت انجام شد: «${IT}». چی کمک کرد؟`:it==='skipped'?'نیتت امروز پیش نرفت، و اشکالی نداره. چی سر راهش بود؟':it==='open'?`نیت امروز «${IT}» بود. چطور شد؟`:ASKG[0];
  const qtext=st.q===0?q0:ASKG[st.q%ASKG.length];
- const ask=`<div class="ask"><p id="qt">${qtext}</p><button class="swap" id="swap" aria-label="یکی دیگر" title="یکی دیگر">${ic('refresh-cw',16)}</button></div>`;
+ const ia=it==='open'?`<div class="ia"><button data-mk="done" class="pri">${ic('check',14)}انجام شد</button><button data-mk="skipped">نشد</button></div>`:'';
+ const ask=`<div class="ask"><p id="qt">${qtext}</p><span class="tools">${it==='done'||it==='skipped'?`<button class="swap" data-mk="open" aria-label="برگرداندن نیت" title="برگرداندن نیت">${ic('rotate-ccw',15)}</button>`:''}<button class="swap" id="swap" aria-label="سؤال دیگر" title="سؤال دیگر">${ic('refresh-cw',15)}</button></span></div>`;
  const yest=st.ymood?`<div class="echo yd"><div style="width:44px;flex:none">${sky({k:-1,mood:st.ymood})}</div><div><span class="lbl">دیروز${at(-1)?'، '+fa(dd(at(-1)))+' '+mo(at(-1)):''}</span><p>${M[st.ymood]}. ثبت شد.</p></div></div>`
   :`<div class="yest"><span class="lbl">دیروز${at(-1)?'، '+fa(dd(at(-1)))+' '+mo(at(-1)):''}</span><p>دیروز چه‌جوری بود؟</p><div class="ytiles">${MOODS.map(k=>`<button data-y="${k}"><div class="yt">${sky({k:-5,mood:k})}</div>${M[k]}</button>`).join('')}</div></div>`;
  let intent='',mid='';
  if(tm==='morning'){mid=`${yest}${it==='none'?iin:ichip(true)}<div class="fine" style="text-align:start;margin-top:14px">هر وقت خواستی، حال امروز را ثبت کن.</div>`}
  else if(tm==='day'){mid=`${ichip(true)||iin}${dial}${say}${saved}`}
- else{mid=`${it==='none'?'':ichip(false)}${dial}${ask}${say}${saved}`}
+ else{mid=`${dial}<div class="wcard">${ask}${ia}${say}</div>${saved}`}
  const capsule=`<div class="echo lock"><span class="lk">${ic('lock',22)}</span><div style="flex:1"><span class="lbl">نامه به خودت</span><p style="font-size:15px;margin:0">${st.user==='new'?'یک نامه بنویس که ۳۰ روز دیگر باز شود.':'نامه‌ای که ۱ آذر به خودت نوشتی. باز می‌شود ۱۵ دی، '+fa(9)+' روز دیگر.'}</p></div>${st.user==='new'?`<button class="swap2">بنویس</button>`:''}</div>`;
  const nuN=NN(),firstw=`<div class="sec"><h2>تا روز ${fa(21)}</h2></div><div class="first"><div class="fh"><b>روز ${fa(nuN)} از ${fa(21)}</b><span>${fa(keptN())} آسمان نگه داشتی</span></div><div class="fstrip">${Array.from({length:21},(_,j)=>{const kk=-(nuN-1)+j,x=kk<=0?at(kk):null;return x?sky(x,kk===0?'today':''):'<i class="tile future"></i>'}).join('')}</div><p>بعد از سه هفته، اینجا یک روز از گذشته‌ات برمی‌گردد.</p></div>`;
  const back=st.user==='new'&&nuN<30?(nuN<=21?firstw:'')+capsule:`<div class="sec"><h2>برمی‌گردد به تو</h2></div>

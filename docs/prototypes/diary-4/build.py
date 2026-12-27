@@ -5,6 +5,7 @@ def uri(p, mime): return f"data:{mime};base64,{base64.b64encode(open(f'{H}/{p}',
 css = ''.join(f"@font-face{{font-family:Dawn;font-weight:{w};src:url({uri(f'fonts/dawn-{w}.woff2', 'font/woff2')})}}" for w in (300, 400, 500, 600, 700, 800)) + rd('src/p.css')
 icons = json.loads(rd('src/icons.json'))
 icons['refresh-cw'] = '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'
+icons['rotate-ccw'] = '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>'
 icons['lock'] = '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
 icons['grid'] = '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>'
 icons['maximize-2'] = '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'

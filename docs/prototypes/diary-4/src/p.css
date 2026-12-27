@@ -318,3 +318,16 @@ mark{background:var(--soft);color:var(--acc);border-radius:4px;padding:0 2px}
 .lockscr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:0 40px}
 .lk2{width:72px;height:72px;border-radius:24px;background:var(--soft);color:var(--acc);display:grid;place-items:center}.lockscr h2{font-size:24px;font-weight:300}.lockscr p{font-size:15px;line-height:1.8;color:var(--sub);font-weight:600}
 .cta2{height:48px;padding:0 34px;border-radius:24px;background:var(--acc);color:var(--accT);font-size:16px;font-weight:700;margin-top:6px}
+
+/* Today, evening: mood on one line, then one card holding question, intent answer and writing */
+.dialw.done .lbl{display:none}.dialw.done .dialtop .rt{flex:1;justify-content:space-between}
+.wcard{margin:12px 22px 0;background:var(--surf);border-radius:22px;box-shadow:0 0 0 1px var(--line);padding:14px 6px 4px}
+.wcard .ask{margin:0 12px;gap:8px}.wcard .ask p{font-size:17px;font-weight:400;line-height:1.65;color:var(--ink)}
+.wcard .tools{display:flex;gap:0;flex:none;margin-top:-2px}.wcard .swap{margin:0;padding:6px;color:var(--faint)}
+.wcard .ia{display:flex;gap:8px;margin:10px 12px 0}.wcard .ia button{height:34px;padding:0 16px;border-radius:17px;box-shadow:0 0 0 1px var(--line);font-size:13.5px;font-weight:700;color:var(--sub);display:flex;align-items:center;gap:5px}.wcard .ia .pri{background:var(--soft);color:var(--acc);box-shadow:none}
+.wcard .sayw{margin:8px 0 0}.wcard .say{background:transparent;box-shadow:none;border-radius:0;border-top:1px solid var(--line);padding:4px 2px;min-height:52px}
+.wcard .chips{margin:0 10px 8px}
+
+.dialw.done{margin-top:6px}.dialw.done .dialtop .v{min-height:30px}
+.wcard{margin-top:8px;padding-top:12px}.wcard .ia{margin-top:8px}.wcard .sayw{margin-top:6px}.wcard .say{min-height:46px}.wcard .say .ib{width:40px;height:40px}
+.fine4{margin-top:8px}
