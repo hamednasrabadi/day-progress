@@ -159,3 +159,19 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outli
 
 .star{position:absolute;left:20%;top:30px;width:16px;height:16px;opacity:var(--so,0);pointer-events:none;transition:opacity .3s}.card.unset .star{display:none}
 .rf-road .rf{display:block;left:50%;width:calc(var(--sr)*2.2);margin-left:calc(var(--sr)*-1.1);top:0;height:84px;clip-path:polygon(34% 0,66% 0,100% 100%,0 100%);background:linear-gradient(rgba(var(--rc),var(--ro)),rgba(var(--rc),0))}
+
+.proto{margin:0 16px 12px;padding:9px 10px;border:1px dashed var(--line);border-radius:14px;font-size:12px;display:flex;flex-direction:column;gap:7px;color:var(--faint);font-weight:600}
+.proto>span{font-size:11px}.proto div{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.proto b{font-weight:800;width:38px;color:var(--sub)}
+.proto button{padding:5px 11px;border-radius:99px;box-shadow:0 0 0 1px var(--line);font-weight:700;color:var(--sub)}.proto button.on{background:var(--ink);color:var(--bg)}
+.tk{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--faint);display:grid;place-items:center;flex:none;color:transparent;transition:background .15s,color .15s}
+.tk.on{background:var(--acc);box-shadow:none;color:var(--accT)}.tk.off{width:18px;height:18px;box-shadow:inset 0 0 0 1.8px var(--faint)}
+.intent.tick{width:calc(100% - 44px);text-align:start;min-height:44px}.res{font-style:normal;color:var(--sub);font-weight:600}
+.saved{margin:16px 22px 0;text-align:center;font-size:13.5px;font-weight:600;color:var(--sub);display:flex;gap:6px;justify-content:center;align-items:center;min-height:22px}.saved .ic{color:var(--acc)}
+.saved.flash{animation:sv .5s ease-out}@keyframes sv{from{opacity:.2;transform:translateY(3px)}to{opacity:1;transform:none}}
+.yest{margin:16px 22px 0;background:var(--surf);border-radius:22px;padding:16px 14px 14px;box-shadow:0 0 0 1px var(--line)}.yest .lbl{padding:0 4px}.yest p{font-size:21px;font-weight:300;margin:2px 4px 14px}
+.ytiles{display:flex;gap:8px}.ytiles button{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--sub);min-height:44px}.ytiles .yt{width:100%;aspect-ratio:1}.ytiles .yt .tile{width:100%;height:100%}
+.echo.yd{align-items:center}.intentin0{margin-top:0}
+
+.shot .proto{display:none}
+
+.yest,.echo.yd{margin-top:16px}.echo.yd{margin-bottom:4px}
