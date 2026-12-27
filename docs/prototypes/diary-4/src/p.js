@@ -19,20 +19,25 @@ const R=rng(1405),days=[];
  out.reverse();const pick=()=>{const x=R()*100;return x<12?'heart':x<38?'sun':x<66?'cloud':x<82?'cloud-rain':'moon'};
  let mi=2;const walk=()=>{const x=R();mi=x<.5?mi:x<.72?Math.min(4,mi+1):x<.94?Math.max(0,mi-1):Math.floor(R()*5);return MOODS[mi]};
  out.forEach((o,i)=>{const k=out.length-1-i,kept=R()<.74;o.k=-k;o.p=.25+R()*.75;o.mood=kept?walk():null;o.has=kept||R()<.5;o.text=kept&&R()<.38?LINES[Math.floor(R()*LINES.length)]:'';o.tasks=Math.round(R()*5);o.habits=Math.round(R()*5);o.deep=Math.round(R()*140);days.push(o)})})();
-const N=days.length,at=k=>k>0?null:days[N-1+k];
-Object.assign(at(0),{mood:null,has:true,p:.8,tasks:3,habits:4,deep:100,text:''});
-Object.assign(at(-1),{mood:'cloud',has:true,p:.7,text:'به یه دوست قدیمی زنگ زدم. قرار بود پنج دقیقه باشه، نیم ساعت شد.',tasks:2,habits:4,deep:70});
-Object.assign(at(-2),{mood:'cloud-rain',has:true,p:.45,text:'روز شلوغی بود. شب با بابا چای خوردیم و همون کافی بود.',tasks:1,habits:2,deep:0});
-Object.assign(at(-3),{mood:'sun',has:true,p:.9,text:'بالاخره فصل سه رو تموم کردم.',tasks:4,habits:5,deep:150});
-Object.assign(at(-30),{mood:'heart',has:true,p:.85,text:'کلاس نیم‌ساعت زودتر تموم شد و تا غروب قدم زدم.',tasks:3,habits:4,deep:60});
+const N=days.length,DAY=k=>days[N-1+k];
+const NN=()=>st.user==='new'?Math.max(2,Math.min(st.ud,N)):N,at=k=>k>0||k<=-NN()?null:days[N-1+k];
+Object.assign(DAY(0),{mood:null,has:true,p:.8,tasks:3,habits:4,deep:100,text:''});
+Object.assign(DAY(-1),{mood:'cloud',has:true,p:.7,text:'به یه دوست قدیمی زنگ زدم. قرار بود پنج دقیقه باشه، نیم ساعت شد.',tasks:2,habits:4,deep:70});
+Object.assign(DAY(-2),{mood:'cloud-rain',has:true,p:.45,text:'روز شلوغی بود. شب با بابا چای خوردیم و همون کافی بود.',tasks:1,habits:2,deep:0});
+Object.assign(DAY(-3),{mood:'sun',has:true,p:.9,text:'بالاخره فصل سه رو تموم کردم.',tasks:4,habits:5,deep:150});
+Object.assign(DAY(-30),{mood:'heart',has:true,p:.85,text:'کلاس نیم‌ساعت زودتر تموم شد و تا غروب قدم زدم.',tasks:3,habits:4,deep:60});
 days.forEach((o,i)=>{if(o.k<0&&!o.mood&&o.has&&i%3===0&&!o.text)o.text=LINES[i%LINES.length];if(o.text&&o.k<0){const h=(i*7)%10;o.media=h<2?['photo']:h===2?['voice']:h===3?['photo','voice']:h===4?['video']:h===5?['photo','photo']:[]}});
-Object.assign(at(-1),{media:['photo','voice']});Object.assign(at(-3),{media:['photo']});Object.assign(at(-30),{media:['voice']});
-const kept=days.filter(x=>x.mood).length;
-const dlabel=x=>`${WD[x.w]} ${fa(x.d)} ${MN[x.m]}`,foot=x=>[x.tasks?`${fa(x.tasks)} کار`:'',x.habits?`${fa(x.habits)} عادت`:'',x.deep?`${fa(Math.floor(x.deep/60))}:${fa(String(x.deep%60).padStart(2,'0'))} تمرکز`:''].filter(Boolean).map(t=>`<span style="margin-inline-end:12px;display:inline-block">${t}</span>`).join('')+(x.media&&x.media.length?`<span class="mi">${x.media.map(m=>ic(m==='photo'?'image':m==='voice'?'mic':'video',13)).join('')}</span>`:'');
+Object.assign(DAY(-1),{media:['photo','voice']});Object.assign(DAY(-3),{media:['photo']});Object.assign(DAY(-30),{media:['voice']});
+days.forEach((o,i)=>{const t=new Date(Date.UTC(2026,2,21+i));o.g={y:t.getUTCFullYear(),m:t.getUTCMonth(),d:t.getUTCDate()}});
+const keptN=()=>days.slice(N-NN()).filter(x=>x.mood).length;
+const MG=['ژانویه','فوریه','مارس','آوریل','مه','ژوئن','ژوئیه','اوت','سپتامبر','اکتبر','نوامبر','دسامبر'],MGS=['ژان','فور','مار','آور','مه','ژون','ژوی','اوت','سپت','اکت','نوا','دسا'],MLG=[31,28,31,30,31,30,31,31,30,31,30,31];
+const cg=()=>st.cal==='g',mo=x=>cg()?MG[x.g.m]:MN[x.m],dd=x=>cg()?x.g.d:x.d,yr=()=>fa(cg()?2026:1405),mkey=x=>cg()?x.g.m:x.m;
+const dlabel=x=>`${WD[x.w]} ${fa(dd(x))} ${mo(x)}`,foot=x=>[x.tasks?`${fa(x.tasks)} کار`:'',x.habits?`${fa(x.habits)} عادت`:'',x.deep?`${fa(Math.floor(x.deep/60))}:${fa(String(x.deep%60).padStart(2,'0'))} تمرکز`:''].filter(Boolean).map(t=>`<span style="margin-inline-end:12px;display:inline-block">${t}</span>`).join('')+(x.media&&x.media.length?`<span class="mi">${x.media.map(m=>ic(m==='photo'?'image':m==='voice'?'mic':'video',13)).join('')}</span>`:'');
 /* ---- the sky of a day: the app's own icon, made small. sky = mood, sun = how much got done, sea = navy ---- */
 const wdot=t=>(t.text||(t.k===0&&(st.line||st.media.length)))?'<circle class="wd" cx="33.5" cy="6.5" r="3"/>':'';
 function sky(x,cls=''){const t=x&&x.k===0&&!x.mood&&st.time!=='morning'&&st.mood?{...x,mood:st.mood}:x;
  if(!t)return`<i class="tile future ${cls}"></i>`;
+ if(t.mood==='neutral')return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#A5B1BF"/><circle cx="20" cy="26" r="10" fill="#fff"/><rect y="26" width="40" height="14" fill="#6F7D8E"/></svg></i>`;
  if(!t.mood)return`<i class="tile empty ${cls}"><svg viewBox="0 0 40 40"><rect class="es" width="40" height="40"/><circle class="eu" cx="20" cy="26" r="10"/><rect class="ee" y="26" width="40" height="14"/>${wdot(t)}</svg></i>`;
  const m=t.mood,s=specOf(m),[r,cy]=SUN[m];let a='',z='';
  if(s.glow)a+=`<circle cx="20" cy="${cy}" r="${(r*s.glow[0]).toFixed(1)}" fill="url(#r-${m})"/>`;
@@ -79,7 +84,7 @@ const labbar=()=>`<div class="lab">${[['sun','سرحال'],['heart','دلگرم'
 const TABS=()=>`<nav class="tabs"><span>${ic('repeat',22)}</span><span>${ic('check-square',22)}</span><span>${ic('award',22)}</span><span class="on">${ic('file-text',22)}یادداشت‌ها</span></nav>`;
 const DOC='به یه دوست قدیمی زنگ زدم. قرار بود پنج دقیقه باشه، نیم ساعت شد.\nاز وقتی رفته بود شهر دیگه، این اولین باره که این‌طور بی‌هدف حرف می‌زنیم. چیزهایی یادم اومد که فکر می‌کردم یادم رفته.\nشب با چای نشستم و یه ویس برای خودم گذاشتم که یادم بمونه.';
 const STK={sun:'<svg viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="6" fill="#E8B24A"/></svg>',star:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2Q12 12 22 12Q12 12 12 22Q12 12 2 12Q12 12 12 2Z" fill="#5B93EA"/></svg>',heart:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 21S3 14.5 3 8.5A4.5 4.5 0 0 1 12 6a4.5 4.5 0 0 1 9 2.5C21 14.5 12 21 12 21Z" fill="#D58BB0"/></svg>',cloud:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M7 18a4.5 4.5 0 1 1 1-8.9A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18Z" fill="#9CC4FF"/></svg>',moon:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" fill="#7A8798"/></svg>'};
-const st={s:(Q.get('s')==='closed'?'tonight':Q.get('s'))||'tonight',time:Q.get('t')||'evening',intent:Q.get('i')||'open',itext:'',edit:Q.has('e'),dk:Q.has('k')?+Q.get('k'):-1,dedit:Q.has('de'),wk:0,hist:[],rec:0,y:{view:Q.get('yv')||'grid',f:Q.get('yf')||'all',q:Q.get('q')||'',search:Q.has('q')},media:Q.get('d')==='1'?[{t:'photo'},{t:'voice',d:'۰:۴۲'}]:[],doc:Q.get('d')==='1'?DOC:'',lock:Q.get('lk')==='1',tray:Q.get('tray')==='1',ymood:Q.get('y')||null,dark:Q.get('dark')==='1',mood:Q.has('m')?(Q.get('m')||null):(LAB?'sun':null),q:0,line:Q.get('line')||'',closed:false,sel:Q.has('sheet')?+Q.get('sheet'):null};
+const st={s:(Q.get('s')==='closed'?'tonight':Q.get('s'))||'tonight',time:Q.get('t')||'evening',intent:Q.get('i')||'open',itext:'',edit:Q.has('e'),seal:Q.get('seal')==='1'?'on':'off',unl:false,pl:Q.get('pl')==='1',pw:Q.get('pw')==='1',cal:Q.get('cal')||'j',user:Q.get('u')||'old',ud:+Q.get('ud')||4,dk:Q.has('k')?+Q.get('k'):-1,dedit:Q.has('de'),wk:0,hist:[],rec:0,y:{view:Q.get('yv')||'grid',f:Q.get('yf')||'all',q:Q.get('q')||'',search:Q.has('q')},media:Q.get('d')==='1'?[{t:'photo'},{t:'voice',d:'۰:۴۲'}]:[],doc:Q.get('d')==='1'?DOC:'',lock:Q.get('lk')==='1',tray:Q.get('tray')==='1',ymood:Q.get('y')||null,dark:Q.get('dark')==='1',mood:Q.has('m')?(Q.get('m')||null):(LAB?'sun':null),q:0,line:Q.get('line')||'',closed:false,sel:Q.has('sheet')?+Q.get('sheet'):null};
 const T0=at(0);if(st.mood)at(0).mood=st.mood;
 const SKYH=128,U=SKYH/26;
 const sunAt=t=>{const i=Math.max(0,Math.min(3,Math.floor(t))),f=t-i,a=SUN[MOODS[i]],b=SUN[MOODS[i+1]];return{sr:(a[0]+(b[0]-a[0])*f),sh:(26-(a[1]+(b[1]-a[1])*f)),hl:0}};
@@ -98,38 +103,39 @@ const autoOf=x=>`<i title="کار">${ic('check-square',15)}${fa(x.tasks)}</i><i 
 const relDay=k=>k===0?'امروز':k===-1?'دیروز':`${fa(-k)} روز پیش`;
 function dayScr(){const k=st.dk,x=at(k);if(!x){st.s='tonight';return tonight()}
  const mood=x.mood,done=!!mood&&!st.dedit,t=mood?MOODS.indexOf(mood):2,wk0=k-x.w;
- const first=at(Math.max(wk0,1-N)),last=at(Math.min(wk0+6,0)),wlab=first.m===last.m?`${fa(first.d)} تا ${fa(last.d)} ${MN[last.m]}`:`${fa(first.d)} ${MN[first.m]} تا ${fa(last.d)} ${MN[last.m]}`;
- let logged=0,cnt=0;const strip=[0,1,2,3,4,5,6].map(j=>{const kk=wk0+j,y=kk>0||kk<1-N?null:at(kk);if(y){cnt++;if(y.mood)logged++}return`<button class="wcell ${kk===k?'cur':''}" ${y?`data-day="${kk}"`:'disabled'} aria-label="${y?dlabel(y):''}"><span>${WI[j]}</span><div class="wt">${sky(y?(kk===0?{...y,k:0}:y):null)}</div><em>${y?fa(y.d):''}</em></button>`}).join('');
- const card=`<div class="card ${mood?'m-'+mood+' '+rfClass(mood):'unset'} ${done?'done':''}" id="card" style="${sunVars(t)};${specStyle(mood||'cloud')}"><div class="sky">${LAYERS}</div><div class="sea"><div class="rf"><i></i><i></i><i></i><i></i></div><div class="dt"><b>${fa(x.d)} ${MN[x.m]}</b><span>${WD[x.w]}</span></div><div class="auto">${autoOf(x)}</div></div></div>`;
+ const first=at(Math.max(wk0,1-NN())),last=at(Math.min(wk0+6,0)),wlab=mkey(first)===mkey(last)?`${fa(dd(first))} تا ${fa(dd(last))} ${mo(last)}`:`${fa(dd(first))} ${mo(first)} تا ${fa(dd(last))} ${mo(last)}`;
+ let logged=0,cnt=0;const strip=[0,1,2,3,4,5,6].map(j=>{const kk=wk0+j,y=kk>0||kk<1-NN()?null:at(kk);if(y){cnt++;if(y.mood)logged++}return`<button class="wcell ${kk===k?'cur':''}" ${y?`data-day="${kk}"`:'disabled'} aria-label="${y?dlabel(y):''}"><span>${WI[j]}</span><div class="wt">${sky(y?(kk===0?{...y,k:0}:y):null)}</div><em>${y?fa(y.d):''}</em></button>`}).join('');
+ const card=`<div class="card ${mood?'m-'+mood+' '+rfClass(mood):'unset'} ${done?'done':''}" id="card" style="${sunVars(t)};${specStyle(mood||'cloud')}"><div class="sky">${LAYERS}</div><div class="sea"><div class="rf"><i></i><i></i><i></i><i></i></div><div class="dt"><b>${fa(dd(x))} ${mo(x)}</b><span>${WD[x.w]}</span></div><div class="auto">${autoOf(x)}</div></div></div>`;
  const dial=mkDial(mood?'آن روز چه‌جوری بود؟':'این روز را چه‌جوری یادت می‌آید؟',mood,done);
  const med=(x.media||[]).map(m=>`<span class="chip ro">${ic(m==='photo'?'image':m==='voice'?'mic':'video',15)}<em>${m==='photo'?'عکس':m==='voice'?'ویس':'ویدیو'}</em></span>`).join('');
  const body=`<div class="dbody">${x.text?`<p class="dtx">${x.text}</p>`:`<p class="dtx ghost">${mood||x.has?'برای این روز چیزی ننوشتی.':'این روز خالی مانده.'}</p>`}<div class="dfoot">${med?`<div class="chips">${med}</div>`:'<span></span>'}<button class="swap2" data-edit="${k}">${ic('edit-3',15)}${x.text?'ویرایش':'بنویس'}</button></div></div>`;
- const prevOk=k>1-N,anim=st.anim||'';st.anim='';
- return`<div class="scr"><div class="dhd"><button class="ib" data-nb aria-label="برگشت">${ic('x',22)}</button><div class="dnavw"><button class="ib sm" data-step="-1" ${prevOk?'':'disabled'} aria-label="روز قبل">${ic('chevron-right',20)}</button><div class="dtitle"><b>${WD[x.w]} ${fa(x.d)} ${MN[x.m]}</b><span>${relDay(k)}</span></div><button class="ib sm" data-step="1" aria-label="روز بعد">${ic('chevron-left',20)}</button></div><button class="pill2" data-open="0">امروز</button></div>
- <div class="wkh"><button class="ib sm" data-wkstep="-7" ${wk0>1-N?'':'disabled'} aria-label="هفتهٔ قبل">${ic('chevron-right',18)}</button><div><b>هفتهٔ ${wlab}</b><span>${fa(logged)} از ${fa(cnt)} آسمان</span></div><button class="ib sm" data-wkstep="7" ${wk0+7<=0?'':'disabled'} aria-label="هفتهٔ بعد">${ic('chevron-left',18)}</button></div><div class="wstrip">${strip}</div>
+ const prevOk=k>1-NN(),anim=st.anim||'';st.anim='';
+ return`<div class="scr"><div class="dhd"><button class="ib" data-nb aria-label="برگشت">${ic('x',22)}</button><div class="dnavw"><button class="ib sm" data-step="-1" ${prevOk?'':'disabled'} aria-label="روز قبل">${ic('chevron-right',20)}</button><div class="dtitle"><b>${dlabel(x)}</b><span>${relDay(k)}</span></div><button class="ib sm" data-step="1" aria-label="روز بعد">${ic('chevron-left',20)}</button></div><button class="pill2" data-open="0">امروز</button></div>
+ <div class="wkh"><button class="ib sm" data-wkstep="-7" ${wk0>1-NN()?'':'disabled'} aria-label="هفتهٔ قبل">${ic('chevron-right',18)}</button><div><b>هفتهٔ ${wlab}</b><span>${fa(logged)} از ${fa(cnt)} آسمان</span></div><button class="ib sm" data-wkstep="7" ${wk0+7<=0?'':'disabled'} aria-label="هفتهٔ بعد">${ic('chevron-left',18)}</button></div><div class="wstrip">${strip}</div>
  <div class="scroll" id="dsc"><div class="dayc ${anim}">${card}${dial}${body}</div></div></div>`}
 function wireDay(r){const k=st.dk;
- const go=(nk,anim)=>{if(nk>0||nk<1-N)return;if(nk===0){st.s='tonight';draw();return}st.dk=nk;st.dedit=false;st.anim=anim;draw()};
+ const go=(nk,anim)=>{if(nk>0||nk<1-NN())return;if(nk===0){st.s='tonight';draw();return}st.dk=nk;st.dedit=false;st.anim=anim;draw()};
  $$('[data-step]',r).forEach(b=>b.onclick=()=>go(k+ +b.dataset.step,+b.dataset.step<0?'fr':'fl'));
  $$('[data-day]',r).forEach(b=>b.onclick=()=>{const nk=+b.dataset.day;go(nk,nk<k?'fr':'fl')});
- $$('[data-wkstep]',r).forEach(b=>b.onclick=()=>{const d=+b.dataset.wkstep;go(Math.min(0,Math.max(1-N,k+d)),d<0?'fr':'fl')});
+ $$('[data-wkstep]',r).forEach(b=>b.onclick=()=>{const d=+b.dataset.wkstep;go(Math.min(0,Math.max(1-NN(),k+d)),d<0?'fr':'fl')});
  $$('[data-edit]',r).forEach(b=>b.onclick=()=>nav('write',{wk:+b.dataset.edit}));
  const sc=$('#dsc',r);if(sc){let sx=null,sy=0;sc.onpointerdown=e=>{if(e.target.closest('.sl,button,.wstrip'))return;sx=e.clientX;sy=e.clientY};sc.onpointerup=e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.6)go(k+(dx<0?-1:1),dx<0?'fr':'fl')}}
  wireDial(r,{get:()=>at(k).mood,set:m=>{at(k).mood=m},key:'dedit',after:()=>{const c=$('.wcell.cur .wt',r);if(c)c.innerHTML=sky(at(k))}})}
-if(!window.__dayKeys){window.__dayKeys=1;document.addEventListener('keydown',e=>{if(st.s!=='day'||e.target.closest('input,[contenteditable],.sl'))return;const d=e.key==='ArrowRight'?-1:e.key==='ArrowLeft'?1:0;if(!d)return;const nk=st.dk+d;if(nk>0||nk<1-N)return;if(nk===0){st.s='tonight';draw();return}st.dk=nk;st.dedit=false;st.anim=d<0?'fr':'fl';draw()})}
+if(!window.__dayKeys){window.__dayKeys=1;document.addEventListener('keydown',e=>{if(st.s!=='day'||e.target.closest('input,[contenteditable],.sl'))return;const d=e.key==='ArrowRight'?-1:e.key==='ArrowLeft'?1:0;if(!d)return;const nk=st.dk+d;if(nk>0||nk<1-NN())return;if(nk===0){st.s='tonight';draw();return}st.dk=nk;st.dedit=false;st.anim=d<0?'fr':'fl';draw()})}
 /* ---- 1. tonight ---- */
-function wkgrid(){let h=WI.map(x=>`<div class="h">${x}</div>`).join('');for(let k=-29;k<=5;k++){const x=at(k);h+=x?`<button class="wkb" data-open="${k}" aria-label="${dlabel(x)}">${sky(x,k===0?'today':'')}</button>`:sky(x,'')}return`<div class="wk">${h}</div>`}
-const INTENT='فرستادن نمونه‌کار',Y0=at(-1).mood;
+function wkgrid(){let h=WI.map(x=>`<div class="h">${x}</div>`).join('');const nu=st.user==='new';let k0=-29;if(nu){k0=Math.max(-29,-(NN()-1)-DAY(-(NN()-1)).w)}
+ for(let k=k0;k<=5;k++){const x=at(k);h+=x?`<button class="wkb" data-open="${k}" aria-label="${dlabel(x)}">${sky(x,k===0?'today':'')}</button>`:(k<0?'<i class="tile before"></i>':sky(null,''))}return`<div class="wk">${h}</div>`}
+const INTENT='فرستادن نمونه‌کار',Y0=DAY(-1).mood;
 const TIMES={morning:{n:'صبح',h:'۸:۳۰'},day:{n:'ظهر',h:'۱۴:۰۰'},evening:{n:'شب',h:'۲۱:۴۰'}};
 const ASKG=['اگه امروز یه تیتر داشت، چی بود؟','کجای امروز یه نفس راحت کشیدی؟','یه چیز کوچیک که امروز توجهت رو جلب کرد؟','چی رو دلت می‌خواد فردا هم داشته باشی؟'];
 const AUTO={morning:`<i title="کار">${ic('check-square',15)}${fa(3)}</i><i title="عادت">${ic('repeat',15)}${fa(5)}</i>`,day:`<i title="کار">${ic('check-square',15)}${fa(1)}/${fa(3)}</i><i title="عادت">${ic('repeat',15)}${fa(2)}/${fa(5)}</i><i title="تمرکز">${ic('clock',15)}۰:${fa(40)}</i>`,evening:`<i title="کار">${ic('check-square',15)}${fa(3)}/${fa(3)}</i><i title="عادت">${ic('repeat',15)}${fa(4)}/${fa(5)}</i><i title="تمرکز">${ic('clock',15)}${fa(1)}:${fa(40)}</i>`};
-const proto=()=>`<span>فقط در این نمونه</span><div><b>ساعت</b>${Object.keys(TIMES).map(k=>`<button data-tm="${k}" class="${st.time===k?'on':''}">${TIMES[k].n} ${TIMES[k].h}</button>`).join('')}</div><div><b>نیت</b>${[['open','علامت نخورده'],['done','انجام شد'],['skipped','نشد'],['none','ندارم']].map(([k,n])=>`<button data-it="${k}" class="${st.intent===k?'on':''}">${n}</button>`).join('')}</div>`;
-function tonight(){const c=false,tm=st.time,mood=tm==='morning'?null:st.mood,i=MOODS.indexOf(mood),t=i<0?2:i;at(-1).mood=tm==='morning'?st.ymood:Y0;
+const proto=()=>`<span>فقط در این نمونه</span><div><b>تقویم</b>${[['j','شمسی'],['g','میلادی']].map(([k,n])=>`<button data-cal="${k}" class="${st.cal===k?'on':''}">${n}</button>`).join('')}</div><div><b>کاربر</b>${[['old',0,'قدیمی'],['new',4,'روز ۴'],['new',18,'روز ۱۸'],['new',60,'روز ۶۰']].map(([u,n,l])=>`<button data-us="${u}:${n}" class="${st.user===u&&(u==='old'||st.ud===n)?'on':''}">${l}</button>`).join('')}</div><div><b>قفل دفتر</b>${[['off','باز'],['on','قفل']].map(([k,n])=>`<button data-seal="${k}" class="${st.seal===k?'on':''}">${n}</button>`).join('')}</div>${st.s==='tonight'?`<div><b>ساعت</b>${Object.keys(TIMES).map(k=>`<button data-tm="${k}" class="${st.time===k?'on':''}">${TIMES[k].n} ${TIMES[k].h}</button>`).join('')}</div><div><b>نیت</b>${[['open','علامت نخورده'],['done','انجام شد'],['skipped','نشد'],['none','ندارم']].map(([k,n])=>`<button data-it="${k}" class="${st.intent===k?'on':''}">${n}</button>`).join('')}</div>`:''}`;
+function tonight(){const lkd=st.seal==='on'&&!st.unl;const c=false,tm=st.time,mood=tm==='morning'?null:st.mood,i=MOODS.indexOf(mood),t=i<0?2:i;if(at(-1))at(-1).mood=tm==='morning'?st.ymood:Y0;
  const done=!!mood&&!st.edit&&tm!=='morning';const dial=`<div class="dialw ${done?'done':''}" id="dialw"><div class="dialtop"><span class="lbl">${tm==='day'?'الان حالت چطوره؟':'امروز چه‌جوری بود؟'}</span><span class="rt"><span class="v" id="mv">${mood?M[mood]+`<small class="ok">${ic('check',13)}ثبت شد</small>`:'خورشید را جابه‌جا کن'}</span><button class="chg" id="chg">تغییر</button></span></div><div class="dialbody">
   <div class="sl ${mood?'':'idle'}" id="dial" role="slider" tabindex="0" aria-label="حال امشب" aria-valuemin="0" aria-valuemax="4" aria-valuenow="${t}" aria-valuetext="${mood?M[mood]:''}" style="${sunVars(t)};--kc:${mood?MC[mood]:'#B6C2D0'}"><div class="rail"></div><div class="fill"></div>${MOODS.map((k,j)=>`<i class="dt2 ${j<=i?'on':''}" style="right:${10+20*j}%"></i>`).join('')}<div class="knob" id="knob"><b></b></div></div>
   <div class="dnames" id="dn">${MOODS.map((k,j)=>`<button data-i="${j}" class="${j===i?'on':''}">${M[k]}</button>`).join('')}</div></div></div>`;
  const cm=mood||'cloud',card=`<div class="card ${mood?'m-'+mood+' '+rfClass(mood):''} ${mood||c?'':'unset'} ${done?'done':''}" id="card" style="${sunVars(t)};${specStyle(cm)}"><div class="sky"><button class="cnav" data-open="-1">${ic('chevron-right',14)}دیروز</button><div class="glow"></div><svg class="star" viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-9Q0 0 9 0Q0 0 0 9Q0 0-9 0Q0 0 0-9Z" fill="#fff"/></svg><div class="rings"></div><svg class="rays" viewBox="-100 -100 200 200" aria-hidden="true">${Array.from({length:11},(_,i)=>{const a=Math.PI*(1+i/10),c=Math.cos(a),s=Math.sin(a);return`<line x1="${(c*79).toFixed(1)}" y1="${(s*79).toFixed(1)}" x2="${(c*97).toFixed(1)}" y2="${(s*97).toFixed(1)}" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>`}).join('')}</svg><div class="sun" id="sun"></div>${c?`<div class="closedtag">${ic('check',14)}بسته شد</div>`:''}</div>
-  <div class="sea"><div class="rf"><i></i><i></i><i></i><i></i></div><div class="dt"><b>${fa(6)} دی</b><span>یکشنبه</span></div><div class="auto">${AUTO[tm]}</div></div></div>`;
+  <div class="sea"><div class="rf"><i></i><i></i><i></i><i></i></div><div class="dt"><b>${fa(dd(at(0)))} ${mo(at(0))}</b><span>${WD[at(0).w]}</span></div><div class="auto">${AUTO[tm]}</div></div></div>`;
  const IT=st.itext||INTENT,it=st.intent;
  const ichip=(tick)=>it==='none'?'':tick?`<button class="intent tick" id="tick"><span class="tk ${it==='done'?'on':''}">${ic('check',14)}</span><span>نیت امروز: <b>${IT}</b></span></button>`:`<div class="intent ev"><span class="tk ${it==='done'?'on':''}">${it==='done'?ic('check',14):''}</span><span>نیت امروز: <b>${IT}</b>${it==='open'?'':`<em class="res">${it==='done'?'، انجام شد':'، نشد'}</em>`}</span>${it==='open'?`<span class="mk"><button data-mk="done">انجام شد</button><button data-mk="skipped">نشد</button></span>`:`<button class="undo" data-mk="open">تغییر</button>`}</div>`;
  const iin=`<div class="say intentin"><div class="in" contenteditable="true" id="intl" data-ph="${tm==='morning'?'امروز چی مهمه؟ یه خط':'هنوز نیتی نگذاشتی. اگه خواستی بنویس'}"></div></div>`;
@@ -140,21 +146,25 @@ function tonight(){const c=false,tm=st.time,mood=tm==='morning'?null:st.mood,i=M
  const q0=it==='done'?`نیتت انجام شد: «${IT}». چی کمک کرد؟`:it==='skipped'?'نیتت امروز پیش نرفت، و اشکالی نداره. چی سر راهش بود؟':it==='open'?`نیت امروز «${IT}» بود. چطور شد؟`:ASKG[0];
  const qtext=st.q===0?q0:ASKG[st.q%ASKG.length];
  const ask=`<div class="ask"><p id="qt">${qtext}</p><button class="swap" id="swap" aria-label="یکی دیگر" title="یکی دیگر">${ic('refresh-cw',16)}</button></div>`;
- const yest=st.ymood?`<div class="echo yd"><div style="width:44px;flex:none">${sky({k:-1,mood:st.ymood})}</div><div><span class="lbl">دیروز، ${fa(5)} دی</span><p>${M[st.ymood]}. ثبت شد.</p></div></div>`
-  :`<div class="yest"><span class="lbl">دیروز، ${fa(5)} دی</span><p>دیروز چه‌جوری بود؟</p><div class="ytiles">${MOODS.map(k=>`<button data-y="${k}"><div class="yt">${sky({k:-5,mood:k})}</div>${M[k]}</button>`).join('')}</div></div>`;
+ const yest=st.ymood?`<div class="echo yd"><div style="width:44px;flex:none">${sky({k:-1,mood:st.ymood})}</div><div><span class="lbl">دیروز${at(-1)?'، '+fa(dd(at(-1)))+' '+mo(at(-1)):''}</span><p>${M[st.ymood]}. ثبت شد.</p></div></div>`
+  :`<div class="yest"><span class="lbl">دیروز${at(-1)?'، '+fa(dd(at(-1)))+' '+mo(at(-1)):''}</span><p>دیروز چه‌جوری بود؟</p><div class="ytiles">${MOODS.map(k=>`<button data-y="${k}"><div class="yt">${sky({k:-5,mood:k})}</div>${M[k]}</button>`).join('')}</div></div>`;
  let intent='',mid='';
  if(tm==='morning'){mid=`${yest}${it==='none'?iin:ichip(true)}<div class="fine" style="text-align:start;margin-top:14px">هر وقت خواستی، حال امروز را ثبت کن.</div>`}
  else if(tm==='day'){mid=`${ichip(true)||iin}${dial}${say}${saved}`}
  else{mid=`${it==='none'?'':ichip(false)}${dial}${ask}${say}${saved}`}
- const rows=[-1,-2,-3,-4,-5].map(k=>{const x=at(k);return`<div class="row" data-open="${k}">${sky(x)}<div class="t"><div class="d">${dlabel(x)}، ${M[x.mood]||''}</div><p>${x.text||'<span style="color:var(--faint)">بی‌کلام</span>'}</p><div class="f">${foot(x)}</div></div></div>`}).join('');
+ const capsule=`<div class="echo lock"><span class="lk">${ic('lock',22)}</span><div style="flex:1"><span class="lbl">نامه به خودت</span><p style="font-size:15px;margin:0">${st.user==='new'?'یک نامه بنویس که ۳۰ روز دیگر باز شود.':'نامه‌ای که ۱ آذر به خودت نوشتی. باز می‌شود ۱۵ دی، '+fa(9)+' روز دیگر.'}</p></div>${st.user==='new'?`<button class="swap2">بنویس</button>`:''}</div>`;
+ const nuN=NN(),firstw=`<div class="sec"><h2>تا روز ${fa(21)}</h2></div><div class="first"><div class="fh"><b>روز ${fa(nuN)} از ${fa(21)}</b><span>${fa(keptN())} آسمان نگه داشتی</span></div><div class="fstrip">${Array.from({length:21},(_,j)=>{const kk=-(nuN-1)+j,x=kk<=0?at(kk):null;return x?sky(x,kk===0?'today':''):'<i class="tile future"></i>'}).join('')}</div><p>بعد از سه هفته، اینجا یک روز از گذشته‌ات برمی‌گردد.</p></div>`;
+ const back=st.user==='new'&&nuN<30?(nuN<=21?firstw:'')+capsule:`<div class="sec"><h2>برمی‌گردد به تو</h2></div>
+ <div class="echo" data-open="-30">${sky(at(-30))}<div><span class="lbl">۳۰ روز پیش، ${fa(dd(at(-30)))} ${mo(at(-30))}</span><p>${at(-30).text}</p></div></div>
+ ${capsule}`;
+ const rows=[-1,-2,-3,-4,-5].filter(k=>at(k)).map(k=>{const x=at(k);return`<div class="row" data-open="${k}">${sky(x)}<div class="t"><div class="d">${dlabel(x)}، ${M[x.mood]||''}</div><p>${x.text||'<span style="color:var(--faint)">بی‌کلام</span>'}</p><div class="f">${foot(x)}</div></div></div>`}).join('');
  return`<div class="scr"><div class="scroll"><div class="hd"><h1>روزنوشت</h1><button class="ib" data-ys="1" aria-label="جستجو">${ic('search',22)}</button><button class="ib" data-go="year" aria-label="آسمان‌های سال">${ic('grid',22)}</button></div>
  ${LAB?labbar():''}${card}${intent}${mid}
- <div class="sec"><h2>پنج هفتهٔ اخیر</h2><button data-go="year">سال${ic('chevron-left',16)}</button></div>${wkgrid()}
+ ${lkd?`<div class="sealbar">${ic('lock',18)}<span>دفتر قفل است</span><button id="unl">باز کردن</button></div>`:''}<div class="${lkd?'priv':''}">
+ <div class="sec"><h2>${st.user==='new'?(NN()<=21?'سه هفتهٔ اول':'از روز اول'):'پنج هفتهٔ اخیر'}</h2><button data-go="year">سال${ic('chevron-left',16)}</button></div>${wkgrid()}
  ${legend()}
- <div class="sec"><h2>برمی‌گردد به تو</h2></div>
- <div class="echo" data-open="-30">${sky(at(-30))}<div><span class="lbl">۳۰ روز پیش، ${fa(6)} آذر</span><p>${at(-30).text}</p></div></div>
- <div class="echo lock"><span class="lk">${ic('lock',22)}</span><div><span class="lbl">نامه‌ای که ۱ آذر به خودت نوشتی</span><p style="font-size:15px;margin:0">باز می‌شود ۱۵ دی، ${fa(9)} روز دیگر.</p></div></div>
- <div class="sec"><h2>روزهای قبل</h2></div>${rows}<div style="height:36px"></div></div>${TABS()}</div>`}
+ ${back}
+ <div class="sec"><h2>روزهای قبل</h2></div>${rows}<div style="height:36px"></div></div></div>${TABS()}</div>`}
 function wireDial(r,o){const dial=$('#dial',r),card=$('#card',r),dw=$('#dialw',r);
  if(dial){let ct=null;const collapse=()=>{clearTimeout(ct);ct=setTimeout(()=>{st[o.key]=false;card.classList.add('done');dw.classList.add('done')},850)},expand=()=>{clearTimeout(ct);st[o.key]=true;card.classList.remove('done');dw.classList.remove('done')};
   const chg=$('#chg',r);if(chg)chg.onclick=expand;const skyEl=$('.sky',card);if(skyEl)skyEl.onclick=()=>{if(card.classList.contains('done'))expand()};let t=o.get()?MOODS.indexOf(o.get()):2,down=false;
@@ -183,7 +193,8 @@ function wireTonight(r){
  const tk=$('#tick',r);if(tk)tk.onclick=()=>{st.intent=st.intent==='done'?'open':'done';draw()};
  const il=$('#intl',r);if(il)il.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const v=il.textContent.trim();if(v){st.itext=v;st.intent='open';draw()}}};
  $$('[data-lv]',r).forEach(b=>b.onclick=()=>{const[m,v]=b.dataset.lv.split(':');VAR[m]=v;st.mood=m;at(0).mood=m;draw()});
- wireDial(r,{get:()=>st.mood,set:m=>{st.mood=m;at(0).mood=m},key:'edit',after:()=>{const tl=$$('.wk .tile',r)[29];if(tl){const n=document.createElement('div');n.innerHTML=sky(at(0),'today');tl.replaceWith(n.firstChild)}}});
+ wireDial(r,{get:()=>st.mood,set:m=>{st.mood=m;at(0).mood=m},key:'edit',after:()=>{const tl=$('.wk .tile.today',r);if(tl){const n=document.createElement('div');n.innerHTML=sky(at(0),'today');tl.replaceWith(n.firstChild)}}});
+ const un=$('#unl',r);if(un)un.onclick=()=>{st.unl=true;draw()};
  const sw=$('#swap',r);if(sw)sw.onclick=()=>{st.q=(st.q+1)%(ASKG.length+1);draw()};
  const ln=$('#line',r);if(ln)ln.oninput=()=>st.line=ln.textContent.trim();
 }
@@ -212,17 +223,23 @@ function wireWrite(r){const rt2=$('#rt2',r);if(st.rec&&rt2){clearInterval(window
 const FIL=[['all','همه'],...MOODS.map(k=>[k,M[k]]),['words','نوشته دارد'],['media','عکس و صدا'],['empty','بدون ثبت']];
 const ymatch=x=>{const y=st.y;let ok=true;if(y.f==='words')ok=!!x.text;else if(y.f==='media')ok=!!(x.media&&x.media.length);else if(y.f==='empty')ok=!x.mood;else if(y.f!=='all')ok=x.mood===y.f;if(ok&&y.q)ok=(x.text||'').includes(y.q);return ok};
 const yfilt=()=>st.y.f!=='all'||!!st.y.q;
-const ycount=()=>{if(!yfilt())return`${fa(kept)} آسمان نگه داشتی، از ${fa(N)} روزی که گذشته.`;const n=days.filter(ymatch).length;return n?`${fa(n)} روز پیدا شد.`:'چیزی پیدا نشد.'};
+const ycount=()=>{if(!yfilt())return`${fa(keptN())} آسمان نگه داشتی، از ${fa(NN())} روزی که گذشته.`;const n=days.slice(N-NN()).filter(ymatch).length;return n?`${fa(n)} روز پیدا شد.`:'چیزی پیدا نشد.'};
 const hl=t=>{const q=st.y.q;return q&&t?t.split(q).join(`<mark>${q}</mark>`):t};
-function gridHtml(){let g=`<div class="ygrid"><div></div>`+MN.map(n=>`<div class="mh">${n.slice(0,2)}</div>`).join('');const f=yfilt();
- for(let d=1;d<=31;d++){g+=`<div class="dn">${fa(d)}</div>`;for(let m=0;m<12;m++){const x=days.find(y=>y.m===m&&y.d===d);g+=(d>ML[m])?'<i></i>':x?`<span data-k="${x.k}" class="yc ${f&&!ymatch(x)?'dim':''}">${sky(x,st.sel===x.k?'sel':'')}</span>`:`<i class="tile future"></i>`}}
+function gridHtml(){const f=yfilt(),pool=days.slice(N-NN());
+ if(st.user==='new'&&NN()<=90){const w0=pool[0].w,rows=Math.ceil((w0+NN())/7);let g=`<div class="ygrid wks"><div></div>${WI.map(x=>`<div class="mh">${x}</div>`).join('')}`;
+  for(let r=0;r<rows;r++){const first=pool[Math.max(0,r*7-w0)],lab=pool.slice(Math.max(0,r*7-w0),Math.max(0,r*7-w0)+7).find(x=>dd(x)===1)||(r===0?first:null);g+=`<div class="dn wl">${lab?(cg()?MGS[lab.g.m]:MN[lab.m].slice(0,3)):''}</div>`;
+   for(let j=0;j<7;j++){const idx=r*7+j-w0,x=idx>=0&&idx<NN()?pool[idx]:null;g+=x?`<span data-k="${x.k}" class="yc ${f&&!ymatch(x)?'dim':''}">${sky(x,st.sel===x.k?'sel':'')}<em>${fa(dd(x))}</em></span>`:`<i class="tile ${idx<0?'before':'future'}"></i>`}}
+  return g+`</div><p class="yfoot">سال تو از روز اول تو شروع می‌شود، نه از اول ${cg()?'ژانویه':'فروردین'}.</p>`}
+ const m0=mkey(pool[0]),cols=[];for(let m=m0;m<12;m++)cols.push(m);
+ let g=`<div class="ygrid" style="grid-template-columns:22px repeat(${cols.length},1fr)"><div></div>`+cols.map(m=>`<div class="mh">${cg()?MGS[m]:MN[m].slice(0,2)}</div>`).join('');
+ for(let d=1;d<=31;d++){g+=`<div class="dn">${fa(d)}</div>`;for(const m of cols){const len=cg()?MLG[m]:ML[m];if(d>len){g+='<i></i>';continue}const x=pool.find(y=>mkey(y)===m&&dd(y)===d);g+=x?`<span data-k="${x.k}" class="yc ${f&&!ymatch(x)?'dim':''}">${sky(x,st.sel===x.k?'sel':'')}</span>`:`<i class="tile ${x===undefined&&(cg()?new Date(Date.UTC(2026,m,d))<new Date(Date.UTC(2026,2,21)):false)?'before':'future'}"></i>`}}
  return g+'</div>'}
-function listHtml(){let out='',cur=-1,n=0;for(let i=N-1;i>=0;i--){const x=days[i];if(!ymatch(x))continue;n++;if(x.m!==cur){cur=x.m;out+=`<div class="mon">${MN[x.m]} ${fa(1405)}</div>`}
+function listHtml(){let out='',cur=-1,n=0;for(let i=N-1;i>=N-NN();i--){const x=days[i];if(!ymatch(x))continue;n++;if(mkey(x)!==cur){cur=mkey(x);out+=`<div class="mon">${mo(x)} ${yr()}</div>`}
   out+=`<div class="row" data-open="${x.k}">${sky(x)}<div class="t"><div class="d">${dlabel(x)}، ${M[x.mood]||'بدون حال'}</div><p>${x.text?hl(x.text):'<span style="color:var(--faint)">بی‌کلام</span>'}</p><div class="f">${foot(x)}</div></div></div>`}
  return n?out:`<div class="none">چیزی پیدا نشد.<br><span>فیلتر یا کلمه را عوض کن.</span></div>`}
 const yearBody=()=>st.y.view==='list'?listHtml():gridHtml();
 function year(){const list=st.y.view==='list',sel=!list&&st.sel!==null?at(st.sel):null;
- return`<div class="scr"><div class="scroll" id="ysc"><div class="yh2"><h1>${fa(1405)}</h1><button class="ib" id="ysb" aria-label="جستجو">${ic('search',22)}</button><button class="ib" data-nb aria-label="بستن">${ic('x',22)}</button></div>
+ return`<div class="scr"><div class="scroll" id="ysc"><div class="yh2"><h1>${yr()}</h1><button class="ib" id="ysb" aria-label="جستجو">${ic('search',22)}</button><button class="ib" data-nb aria-label="بستن">${ic('x',22)}</button></div>
  <div class="seg"><button data-yv="grid" class="${list?'':'on'}">آسمان‌ها</button><button data-yv="list" class="${list?'on':''}">فهرست</button></div>
  ${st.y.search?`<div class="sbar">${ic('search',18)}<input id="yq" value="${st.y.q}" placeholder="جستجو در نوشته‌ها" autocomplete="off"><button id="yqx" aria-label="پاک کردن">${ic('x',16)}</button></div>`:''}
  <div class="fchips">${FIL.map(([k,n])=>`<button data-yf="${k}" class="${st.y.f===k?'on':''}">${MOODS.includes(k)?`<span class="ft">${sky({mood:k,has:true,k:-5})}</span>`:''}${n}</button>`).join('')}</div>
@@ -252,18 +269,22 @@ function wireYear(r){
 /* ---- 3. what brings you back ---- */
 function touch(){const rate=st.rate||'';
  return`<div class="scr"><div class="scroll"><div class="hd" style="padding-bottom:0"><h1>چه چیزی برمی‌گرداند</h1></div>
+ <div class="pvc"><h4>چه چیزی بیرون از برنامه دیده شود</h4>
+  <div class="pr"><span>متن روی قفل صفحه<small>${st.pl?'شمار کار و عادت هم نوشته می‌شود.':'فقط «چه‌جوری بود؟»'}</small></span><button class="tg ${st.pl?'on':''}" data-pv="pl" role="switch" aria-checked="${st.pl}" aria-label="متن روی قفل صفحه"><i></i></button></div>
+  <div class="pr"><span>حال امروز روی ویجت<small>${st.pw?'رنگ آسمان امروز دیده می‌شود.':'ویجت بی‌رنگ می‌ماند.'}</small></span><button class="tg ${st.pw?'on':''}" data-pv="pw" role="switch" aria-checked="${st.pw}" aria-label="حال امروز روی ویجت"><i></i></button></div></div>
  <div class="cap">۱ · شب، روی قفل صفحه. بی‌آنکه برنامه را باز کنی</div>
  <div class="lock"><div class="clock">${fa('21:00')}</div><div class="dd">یکشنبه ۶ دی</div><div class="notif"><div class="ap"><i><svg viewBox="0 0 40 40" width="18" height="18"><rect width="40" height="40" fill="#3B82F6"/><path d="M12 26A8 8 0 0 1 28 26Z" fill="#fff"/><rect y="26" width="40" height="14" fill="#0B1A2B"/></svg></i>Dawn، الان</div>
-  <b id="nt">${rate?'ثبت شد، '+M[rate]:'امروز'}</b><p id="np">${rate?'آسمان امشب ساخته شد. اگه خواستی، خورشید را جابه‌جا کن یا یه خط بنویس.':`${fa(3)} کار و ${fa(4)} عادت انجام شد. چه‌جوری بود؟`}</p>
+  <b id="nt">${rate?(st.pl?'ثبت شد، '+M[rate]:'ثبت شد'):'امروز'}</b><p id="np">${rate?'برای دیدنش یا نوشتن یک خط، برنامه را باز کن.':(st.pl?`${fa(3)} کار و ${fa(4)} عادت انجام شد. چه‌جوری بود؟`:'چه‌جوری بود؟')}</p>
   <div class="acts">${[['cloud-rain','سخت'],['cloud','معمولی'],['sun','خوب']].map(([k,l])=>`<button data-r="${k}" class="${rate===k?'on':''}">${l}</button>`).join('')}</div></div></div>
  <div class="cap">۲ · روی صفحهٔ اصلی گوشی</div>
- <div class="wall"><div class="w1">${sky({...T0,mood:st.wm||'cloud',has:true})}<span>امشب؟</span></div>
-  <div class="w2"><div class="q">امشب چه‌جوری بود؟</div><div class="r">${MOODS.map(k=>`<button data-w="${k}" class="${st.wm===k?'on':''}">${sky({...T0,mood:k,has:true,p:.7})}${M[k]}</button>`).join('')}</div></div></div>
+ <div class="wall"><div class="w1">${sky(st.wm?{...T0,mood:st.pw?st.wm:'neutral',has:true}:{...T0,mood:null,has:true,text:''})}<span>${st.wm?(st.pw?M[st.wm]:'ثبت شد'):'امشب؟'}</span></div>
+  <div class="w2"><div class="q">امشب چه‌جوری بود؟</div><div class="r">${MOODS.map(k=>`<button data-w="${k}" class="${st.pw&&st.wm===k?'on':''}">${sky({...T0,mood:k,has:true,p:.7})}${M[k]}</button>`).join('')}</div></div></div>
  <div class="cap">۳ · صبح، بالای صفحهٔ عادت‌ها</div>
  <div class="morn" id="morn"><div class="top">${sky(at(-1))}<div><h4>دیروز را ببند</h4><div class="s">${fa(2)} کار و ${fa(4)} عادت. دیروز را خودِ برنامه نوشته.</div></div></div>
   <div class="pick">${MOODS.map(k=>`<button data-p="${k}" class="${st.pm===k?'on':''}">${sky({...at(-1),mood:k})}${M[k]}</button>`).join('')}</div><button class="later">بعداً</button></div>
  <div style="height:40px"></div></div></div>`}
 function wireTouch(r){
+ $$('[data-pv]',r).forEach(b=>b.onclick=()=>{const k=b.dataset.pv;st[k]=!st[k];const s=$('.scroll',r).scrollTop;draw();$('.scroll',$('#phone')).scrollTop=s});
  $$('[data-r]',r).forEach(b=>b.onclick=()=>{st.rate=b.dataset.r;draw()});
  $$('[data-w]',r).forEach(b=>b.onclick=()=>{st.wm=b.dataset.w;const s=$('.scroll',r).scrollTop;draw();$('.scroll',$('#phone')).scrollTop=s});
  $$('[data-p]',r).forEach(b=>b.onclick=()=>{st.pm=b.dataset.p;const s=$('.scroll',r).scrollTop;draw();$('.scroll',$('#phone')).scrollTop=s})}
@@ -292,10 +313,12 @@ function chapter(){const az=days.filter(x=>x.m===8),cnt={};MOODS.forEach(k=>cnt[
  <p class="pat">«گرفته»ترین روزهایت <b>چهارشنبه‌ها</b> بود.</p>
  <div class="note3">الگوها از ۲۱ روز نوشتن به بعد پیدا می‌شوند و فقط روی گوشی حساب می‌شوند.</div><div style="height:40px"></div></div>${TABS()}</div>`}
 const S={tonight:{n:'امروز',r:tonight,w:wireTonight},day:{n:'روز',r:dayScr,w:wireDay},write:{n:'نوشتن',r:write,w:wireWrite},year:{n:'آسمان‌های سال',r:year,w:wireYear},touch:{n:'برگرداننده‌ها',r:touch,w:wireTouch},away:{n:'بعد از غیبت',r:away,w:wireAway},chapter:{n:'فصلِ ماه',r:chapter,w:wireTouch}};
-function drawProto(){const b=$('#protoBox');if(!b)return;b.innerHTML=st.s==='tonight'?proto():'';b.hidden=st.s!=='tonight';$$('[data-tm]',b).forEach(x=>x.onclick=()=>{st.time=x.dataset.tm;st.q=0;draw()});$$('[data-it]',b).forEach(x=>x.onclick=()=>{st.intent=x.dataset.it;st.q=0;draw()})}
+function drawProto(){const b=$('#protoBox');if(!b)return;b.innerHTML=proto();b.hidden=false;$$('[data-tm]',b).forEach(x=>x.onclick=()=>{st.time=x.dataset.tm;st.q=0;draw()});$$('[data-it]',b).forEach(x=>x.onclick=()=>{st.intent=x.dataset.it;st.q=0;draw()});$$('[data-seal]',b).forEach(x=>x.onclick=()=>{st.seal=x.dataset.seal;st.unl=false;draw()});$$('[data-cal]',b).forEach(x=>x.onclick=()=>{st.cal=x.dataset.cal;draw()});$$('[data-us]',b).forEach(x=>x.onclick=()=>{const[u,n]=x.dataset.us.split(':');st.user=u;if(u==='new')st.ud=+n;st.sel=null;st.dk=Math.max(st.dk,1-NN());st.hist=[];if(st.s==='day'&&!at(st.dk))st.s='tonight';draw()})}
+const lockScr=()=>`<div class="scr"><div class="lockscr"><div class="lk2">${ic('lock',34)}</div><h2>دفتر قفل است</h2><p>آسمان‌ها و نوشته‌هایت پنهان‌اند. با اثر انگشت یا رمز باز می‌شود.</p><button class="cta2" id="unl">باز کردن</button><button class="swap2" data-nb>برگشت</button></div></div>`;
+function wireLock(r){const u=$('#unl',r);if(u)u.onclick=()=>{st.unl=true;draw()}}
 function draw(){document.documentElement.classList.toggle('dark',st.dark);if(SHOT)document.documentElement.classList.add('shot');
  if(st.s==='tonight'&&Q.get('s')==='closed'&&false)st.closed=false;
- const r=$('#phone'),s=S[st.s];r.innerHTML=defs()+s.r();s.w(r);wireNav(r);drawProto();
+ const r=$('#phone'),s=S[st.s],lk=st.seal==='on'&&!st.unl&&['year','day','write'].includes(st.s);r.innerHTML=defs()+(lk?lockScr():s.r());if(lk)wireLock(r);else s.w(r);wireNav(r);drawProto();
  $('#sw').innerHTML=Object.keys(S).map(k=>`<button data-s="${k}" class="${k===st.s?'on':''}">${S[k].n}</button>`).join('')+`<button id="dk" aria-label="تیره یا روشن">${ic(st.dark?'sun':'moon',18)}</button>`}
 $('#sw').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s){st.s=b.dataset.s;}if(b.id==='dk')st.dark=!st.dark;draw()};
 draw();document.fonts.ready.then(()=>document.documentElement.dataset.ready=1);
