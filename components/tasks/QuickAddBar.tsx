@@ -1,7 +1,7 @@
 /** The line at the bottom of the tab: type a task, press enter. */
 import React, { useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';

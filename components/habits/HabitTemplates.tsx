@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { ScrollView } from 'react-native-gesture-handler';
 import { DOT, num, tr } from '../../lib/i18n';
 import { scheduleText } from '../../lib/habitText';

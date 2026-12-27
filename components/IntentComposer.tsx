@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from '../lib/typography';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import type { Theme } from '../lib/timelineTheme';
 import { hexToRgba } from '../lib/timelineTheme';
 import { rtlInputStyle, rtlTextStyle, persianSafeInputStyle } from '../lib/rtl';

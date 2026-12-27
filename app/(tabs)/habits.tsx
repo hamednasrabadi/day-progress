@@ -30,7 +30,9 @@ import { openProfile } from '../../lib/profileSheet';
 import { WhisperToast } from '../../components/WhisperToast';
 import { CirclesView, SpaceSwitch, type Space } from '../../components/circles/CirclesView';
 import type { StartMode } from '../../components/circles/StartSheet';
-import { hasCircles, isSignedOut, useInvite } from '../../lib/circles';
+import { isSignedOut } from '../../lib/circles';
+import { useInvite } from '../../lib/circles/invite';
+import { hasCloud } from '../../lib/cloud';
 import { type ExpandHandle, type Place } from '../../components/motion/Expand';
 import { Sheet } from '../../components/motion/Sheet';
 import { LEAVE, SHEET } from '../../lib/springs';
@@ -40,7 +42,7 @@ import { whisper, whisperOnce } from '../../lib/whisper';
 import { useTappedItem } from '../../lib/tappedItem';
 import notifee from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
@@ -612,7 +614,7 @@ export default function HabitsScreen() {
   const [startingCircle, setStartingCircle] = useState<StartMode | null>(null);
   const inCircles = space === 'circles';
   const invited = useInvite(s => s.code !== null);
-  useEffect(() => { if (invited && hasCircles) setSpace('circles'); }, [invited]);
+  useEffect(() => { if (invited && hasCloud) setSpace('circles'); }, [invited]);
   const newCircle = () => { if (isSignedOut()) openProfile('profile'); else setStartingCircle('create'); };
 
   const tappedRows = useRef(flashListData);
@@ -697,7 +699,7 @@ export default function HabitsScreen() {
               </View>
             </View>
 
-            {hasCircles && <SpaceSwitch value={space} onChange={setSpace} theme={theme} />}
+            {hasCloud && <SpaceSwitch value={space} onChange={setSpace} theme={theme} />}
             <View style={{ flex: 1 }}>
               <FlashList
                 ref={listRef}

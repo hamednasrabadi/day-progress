@@ -1,7 +1,7 @@
 /** The Notes tab's yes / no question. Render it only while there is one to ask. */
 import React from 'react';
 import { Modal, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { artAccent, hexToRgba, type Theme } from './shared';

@@ -1,7 +1,7 @@
 /** A session that is on while its timer is out of sight: a strip above the tab bar. Tap to go back. */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { clockFace, elapsedMs } from '../../lib/deepWork';
 import { num, tr } from '../../lib/i18n';
 import { dirIcon, rtlTextStyle } from '../../lib/rtl';

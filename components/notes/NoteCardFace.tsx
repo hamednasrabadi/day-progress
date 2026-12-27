@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { tintOver } from '../../lib/color';

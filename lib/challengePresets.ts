@@ -22,7 +22,7 @@
  *      streak.
  */
 
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { tr } from './i18n';
 
 export type PresetCategory =

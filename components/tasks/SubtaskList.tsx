@@ -1,7 +1,7 @@
 /** The steps of an open task: tap a step to tick it, write the next one in place. */
 import React, { useRef, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { inkOn } from '../../lib/color';
 import { tr } from '../../lib/i18n';
 import { Text, TextInput } from '../../lib/typography';

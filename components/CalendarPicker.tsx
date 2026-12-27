@@ -11,7 +11,7 @@
 import React, { useState } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Text } from '../lib/typography';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { num } from '../lib/i18n';
 import { GREGORIAN_MONTHS, SHAMSI_MONTHS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY } from '../lib/i18n/dates';

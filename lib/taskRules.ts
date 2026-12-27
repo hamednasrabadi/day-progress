@@ -27,7 +27,16 @@ export const deadlineMs = (t: Task): number | null => {
   return Number.isNaN(ms) ? null : ms;
 };
 
+// The list asks the same thing about a task several times for the same moment.
+const lastUrgency = new WeakMap<Task, { now: number; urgency: UrgencyLevel }>();
 export function getUrgency(t: Task, now: number = Date.now()): UrgencyLevel {
+  const last = lastUrgency.get(t);
+  if (last?.now === now) return last.urgency;
+  const urgency = urgencyAt(t, now);
+  lastUrgency.set(t, { now, urgency });
+  return urgency;
+}
+function urgencyAt(t: Task, now: number): UrgencyLevel {
   const due = t.completed ? null : deadlineMs(t);
   if (due === null) return 'none';
   if (due < now) return 'overdue';
@@ -117,17 +126,35 @@ export const canSweep = (t: Task, before?: string) =>
 
 export type ChainPlace = { pos: number; total: number; waitsFor?: string };
 
+const inChain = (t: Task) => t.status !== 'trash' && (t.status !== 'archived' || t.completed);
+
 /** The tasks of a chain, in order. A deleted one leaves it; an archived one counts only if it was done. */
 export const chainMembers = (tasks: Task[], chainId: string) =>
-  tasks.filter(t => t.chainId === chainId && t.status !== 'trash' && (t.status !== 'archived' || t.completed)).sort(byChain);
+  tasks.filter(t => t.chainId === chainId && inChain(t)).sort(byChain);
+
+/** The members of every chain, in one pass over the tasks. */
+export function allChains(tasks: Task[]): Map<string, Task[]> {
+  const chains = new Map<string, Task[]>();
+  for (const t of tasks) {
+    if (!t.chainId) continue;
+    let members = chains.get(t.chainId);
+    if (!members) chains.set(t.chainId, members = []);
+    if (inChain(t)) members.push(t);
+  }
+  for (const members of chains.values()) members.sort(byChain);
+  return chains;
+}
 
 /** Each chained task's place, and the one it waits for: the first before it that is still open. */
-export function chainPlaces(tasks: Task[]): Map<string, ChainPlace> {
+export function chainPlaces(tasks: Task[], chains = allChains(tasks)): Map<string, ChainPlace> {
   const places = new Map<string, ChainPlace>();
-  for (const id of new Set(tasks.map(t => t.chainId))) {
-    const members = id ? chainMembers(tasks, id) : [];
+  for (const members of chains.values()) {
     if (members.length < 2) continue;
-    members.forEach((t, i) => places.set(t.id, { pos: i + 1, total: members.length, waitsFor: t.completed ? undefined : members.slice(0, i).find(m => !m.completed)?.text }));
+    let open: Task | undefined;
+    members.forEach((t, i) => {
+      places.set(t.id, { pos: i + 1, total: members.length, waitsFor: t.completed ? undefined : open?.text });
+      if (!t.completed) open ??= t;
+    });
   }
   return places;
 }

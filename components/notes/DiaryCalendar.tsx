@@ -6,7 +6,7 @@
 import React from 'react';
 import { LayoutAnimation, TouchableOpacity, View } from 'react-native';
 import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import type { CalendarSystem } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';

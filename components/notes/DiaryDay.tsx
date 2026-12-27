@@ -7,7 +7,7 @@ import React from 'react';
 import { Pressable, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { num, tr } from '../../lib/i18n';

@@ -21,7 +21,7 @@ if (!process.env.VERIFY_CHALLENGES_ZONE) {
 const STAND_INS = {
   'react-native-mmkv': 'export const createMMKV = () => { const m = new Map(); return { getAllKeys: () => [...m.keys()], getString: (k) => m.get(k), set: (k, v) => m.set(k, v), remove: (k) => m.delete(k), trim() {} }; };',
   'react-native': 'export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false };',
-  '@expo/vector-icons': 'export const Feather = {};',
+  '@expo/vector-icons/Feather': 'export default {};',
   expo: 'export const reloadAppAsync = async () => {};',
 };
 registerHooks({

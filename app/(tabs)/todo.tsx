@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, TouchableOpacity, View, type ScrollView, type ScrollViewProps } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
@@ -42,7 +42,8 @@ import { NEW_TASK, useTappedItem } from '../../lib/tappedItem';
 import { TO_ARCHIVE, TO_TRASH, offerUndo } from '../../lib/undo';
 import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
-import { hasCircles, isSignedOut } from '../../lib/circles';
+import { isSignedOut } from '../../lib/circles';
+import { hasCloud } from '../../lib/cloud';
 import { completionsOn } from '../../lib/pactRules';
 import { getFormatDateStr } from '../../lib/days';
 import { isHabitScheduledOn } from '../../lib/habitScore';
@@ -334,7 +335,7 @@ export default function TodoScreen() {
             </View>
           </View>
 
-          {hasCircles ? <SpaceSwitch value={space} onChange={(id) => { Keyboard.dismiss(); setSpace(id); }} theme={theme} /> : null}
+          {hasCloud ? <SpaceSwitch value={space} onChange={(id) => { Keyboard.dismiss(); setSpace(id); }} theme={theme} /> : null}
           <View style={{ flex: 1 }}>
             <FlashList
               ref={listRef}

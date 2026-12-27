@@ -1,7 +1,7 @@
 /** How the strength numbers come about (lib/habitScore), and what helps right now. A page of the strength sheet. */
 import React, { useMemo } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { getFormatDateStr } from '../../lib/days';
 import { strengthLines, strengthTips, type StrengthTip } from '../../lib/habitScore';
 import { num, percentText, tr } from '../../lib/i18n';

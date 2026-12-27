@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { AppState, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { ALARMS, alarmAccess, openAlarmSettings, type AlarmAccess } from '../lib/alarms';
 import { tr } from '../lib/i18n';

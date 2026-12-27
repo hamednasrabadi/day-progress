@@ -1,7 +1,7 @@
 /** The running session, full screen. Going back leaves it running in the strip. */
 import React from 'react';
 import { Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { clockFace, elapsedMs } from '../../lib/deepWork';
 import { num, tr } from '../../lib/i18n';

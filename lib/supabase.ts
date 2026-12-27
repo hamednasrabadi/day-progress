@@ -1,15 +1,12 @@
 /**
- * The Supabase client. The address and the publishable key come from the build (.env.local here,
- * eas.json for builds). Both are public by design and end up in every APK; what protects the data
- * is row level security (supabase/migrations). A build without them has no accounts and no sync.
+ * The Supabase client. It is made when this file is first used, a moment after the first screen
+ * (lib/sync/index.ts). To know whether there are accounts at all, ask lib/cloud.ts instead.
  */
 import { AppState, Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { createMMKV } from 'react-native-mmkv';
 import { createClient, processLock } from '@supabase/supabase-js';
-
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key = process.env.EXPO_PUBLIC_SUPABASE_KEY;
+import { CLOUD_KEY, CLOUD_URL, hasCloud } from './cloud';
 
 // React Native has no web crypto. Supabase's sign-in needs real random numbers and SHA-256.
 if (Platform.OS !== 'web' && !globalThis.crypto?.subtle) {
@@ -37,10 +34,7 @@ const timedFetch: typeof fetch = async (input, init) => {
   }
 };
 
-// The static web export runs this file in Node, where storage throws.
-const hasStorage = Platform.OS !== 'web' || typeof window !== 'undefined';
-
-export const supabase = url && key && hasStorage ? createClient(url, key, {
+export const supabase = hasCloud ? createClient(CLOUD_URL!, CLOUD_KEY!, {
   auth: {
     storage: { getItem: (k) => session.getString(k) ?? null, setItem: (k, v) => session.set(k, v), removeItem: (k) => { session.remove(k); } },
     flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock: processLock,

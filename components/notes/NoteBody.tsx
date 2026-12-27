@@ -7,7 +7,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import type { TextInput } from '../../lib/typography';

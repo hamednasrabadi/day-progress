@@ -13,7 +13,7 @@ const disk = globalThis.disk = { data: new Map(), writes: 0 };
 const STAND_INS = {
   'react-native-mmkv': 'export const createMMKV = () => ({ getAllKeys: () => [...disk.data.keys()], getString: (k) => disk.data.get(k), set: (k, v) => { disk.writes++; disk.data.set(k, v); }, remove: (k) => disk.data.delete(k), trim() {} });',
   'react-native': 'export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false }; export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };',
-  '@expo/vector-icons': 'export const Feather = {};',
+  '@expo/vector-icons/Feather': 'export default {};',
   expo: 'export const reloadAppAsync = async () => {}; export const requireOptionalNativeModule = () => null;',
 };
 registerHooks({

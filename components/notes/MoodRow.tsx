@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { Text } from '../../lib/typography';
 import { MOOD_OPTIONS, hexToRgba, type Paper } from './shared';

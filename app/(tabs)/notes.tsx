@@ -1,4 +1,4 @@
-import { Feather } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
 import * as Haptics from "expo-haptics";
 import * as LocalAuthentication from "expo-local-authentication";
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -6,10 +6,11 @@ import { useFocusEffect, useNavigation } from "expo-router";
 import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
 import { DiaryView } from "../../components/notes/DiaryView";
 import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
-import { ColorPill, NoteCardFace, cardFill } from "../../components/notes/NoteCardFace";
+import { NoteCardFace } from "../../components/notes/NoteCardFace";
 import { NoteContent } from "../../components/notes/NoteContent";
 import { EmptyState } from '../../components/EmptyState';
 import { NoteEditor, type NextPage } from "../../components/notes/NoteEditor";
+import { NoteStorage, type NoteStorageTab } from "../../components/notes/NoteStorage";
 import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
 import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
 import { WhisperToast } from "../../components/WhisperToast";
@@ -57,10 +58,10 @@ import Animated, { FadeIn, LayoutAnimationConfig, useAnimatedStyle, withTiming }
 import { FEATURE_IDS, useIsUnlocked } from "../../lib/unlocks";
 
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
 import { Note, NoteStatus, storage, useAppStore } from "../../store/useAppStore";
-import { IS_FA, IS_RTL, tr } from '../../lib/i18n';
+import { IS_FA, tr } from '../../lib/i18n';
 import { SHAMSI_MONTHS_SHORT, WEEKDAYS_SHORT, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -295,7 +296,6 @@ export default function NotesScreen() {
   const calendarType = useAppStore(s => s.calendarType);
   const toggleCalendar = useAppStore(s => s.toggleCalendar);
   const addOrUpdateNote = useAppStore(s => s.addOrUpdateNote);
-  const updateNoteStatus = useAppStore(s => s.updateNoteStatus);
   const toggleNotePin = useAppStore(s => s.toggleNotePin);
   const themeMode = useAppStore(s => s.themeMode);
   const theme = useMemo(() => getTheme(themeMode), [themeMode]);
@@ -372,7 +372,7 @@ export default function NotesScreen() {
   // a tab switch. useFocusEffect's cleanup runs on blur.
   useFocusEffect(useCallback(() => () => storageSheetRef.current?.dismiss(), []));
   const [sheetIndex, setSheetIndex] = useState(-1);
-  const [storageTab, setStorageTab] = useState<"archived" | "trash" | "capsules">("archived");
+  const [storageTab, setStorageTab] = useState<NoteStorageTab>("archived");
 
   // Notes to diary and back: the book in the header, and a tap on this tab while it is open.
   const asking = useRef(false);
@@ -478,12 +478,6 @@ export default function NotesScreen() {
     [notes]
   );
 
-  // Storage Data
-  const archivedNotes = useMemo(() => ownNotes.filter((n) => n.status === "archived" && n.group !== '$SYS_OPENED_CAPSULE' && n.kind !== 'diary'), [ownNotes]);
-  // A page thrown away on its own is here too, unless its whole note is.
-  const trashNotes = useMemo(() => notes.filter((n) => n.status === "trash" && (rootOf(notes, n) === n || rootOf(notes, n).status !== "trash")), [notes]);
-  const storageCapsules = useMemo(() => notes.filter((n) => n.group === '$SYS_OPENED_CAPSULE' && n.status !== 'trash'), [notes]);
-
   // Capsules that have unlocked but haven't been opened yet — still sealed
   // (the user hasn't read them), unlock moment passed, and not an event-locked
   // capsule still waiting on its challenge. Drives the purple "you have a
@@ -568,6 +562,14 @@ export default function NotesScreen() {
   const deleteForever = useCallback((id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setConfirmModal({ title: tr('Obliterate Note'), message: tr('This cannot be undone. Are you sure?'), label: tr('Obliterate'), onConfirm: () => {
+      deleteNotesForever([id]);
+      setConfirmModal(null);
+    } });
+  }, []);
+
+  const forgetCapsule = useCallback((id: string) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    setConfirmModal({ title: tr('Obliterate Memory'), message: tr('Permanently delete this consumed Time Capsule? This action cannot be undone.'), label: tr('Obliterate'), onConfirm: () => {
       deleteNotesForever([id]);
       setConfirmModal(null);
     } });
@@ -870,8 +872,8 @@ export default function NotesScreen() {
                 data={feedData}
                 keyExtractor={(item) => item.note.id}
                 renderItem={renderItem}
-                // @ts-ignore
-                estimatedItemSize={150}
+                // A sealed one is another kind of card: a cell keeps to its kind, or it would be built anew.
+                getItemType={({ note }) => (note.isSealed ? "capsule" : "note")}
                 contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
               />
             )}
@@ -1131,95 +1133,10 @@ export default function NotesScreen() {
           {confirmModal && <ConfirmModal {...confirmModal} theme={theme} onCancel={() => setConfirmModal(null)} />}
 
           <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} snapPoints={["100%"]} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
-            <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ fontSize: 28, fontWeight: "900", color: theme.textMain, letterSpacing: -1 }}>{tr('Storage.')}</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-                {storageTab === "trash" && trashNotes.length > 0 && (<TouchableOpacity onPress={emptyTrash} hitSlop={10}><Text style={{ color: theme.danger, fontWeight: "800", fontSize: 14 }}>{tr('Purge all')}</Text></TouchableOpacity>)}
-                <TouchableOpacity onPress={() => storageSheetRef.current?.dismiss()} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={24} color={theme.textMain} /></TouchableOpacity>
-              </View>
-            </View>
-            <View style={{ paddingHorizontal: 24, marginBottom: 20 }}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <GlidePills
-                  ids={["archived", "trash", "capsules"] as const} value={storageTab} onPress={setStorageTab} style={{ gap: 10 }}
-                  chip={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1 }} off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
-                >
-                  {(t, on) => <Text style={{ color: on ? theme.bg : theme.textSub, fontWeight: "800", fontSize: 13, textTransform: "capitalize" }}>{tr(t)}</Text>}
-                </GlidePills>
-              </ScrollView>
-            </View>
-            <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-              {storageTab === "trash" && trashNotes.length === 0 ? (
-                <EmptyState scene="bin" title={tr('Trash is empty.')} body={tr('Your deleted notes will appear here.')} theme={theme} />
-              ) : null}
-              {storageTab === "archived" && archivedNotes.length === 0 ? (
-                <EmptyState scene="box" title={tr('Archive is empty.')} body={tr('Notes you tuck away for later will live here.')} theme={theme} />
-              ) : null}
-              {storageTab === "capsules" && storageCapsules.length === 0 ? (
-                <EmptyState scene="openLetter" title={tr('No consumed memories yet.')} body={tr('A capsule you have opened is kept here.')} theme={theme} />
-              ) : null}
-
-              {/* Render Standard Archived/Trash Notes (Protecting Sealed Items) */}
-              {(storageTab === "trash" ? trashNotes : storageTab === "archived" ? archivedNotes : []).map((n: Note) => {
-                if (n.isSealed) {
-                    return (
-                      <View key={n.id} style={{ backgroundColor: theme.bg, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: hexToRgba(artAccent, 0.4), flexDirection: "row", alignItems: "center" }}>
-                        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: hexToRgba(artAccent, 0.15), justifyContent: 'center', alignItems: 'center', marginRight: 16 }}>
-                          <Feather name="lock" size={18} color={artAccent} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: "900", letterSpacing: -0.5 }}>{tr('Sealed Object')}</Text>
-                          <Text style={{ color: artAccent, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginTop: 4 }}>{tr('ENCRYPTED')}</Text>
-                        </View>
-                        <View style={{ flexDirection: "row", gap: 12 }}>
-                          <TouchableOpacity onPress={() => updateNoteStatus(n.id, "active")} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.surface, borderRadius: 8 }}><Feather name="refresh-ccw" size={16} color={theme.success} /></TouchableOpacity>
-                          <TouchableOpacity onPress={() => deleteForever(n.id)} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.surface, borderRadius: 8 }}><Feather name="x" size={16} color={theme.danger} /></TouchableOpacity>
-                        </View>
-                      </View>
-                    );
-                }
-
-                return (
-                  <View key={n.id} style={{ backgroundColor: cardFill(theme), borderRadius: 16, paddingVertical: 16, paddingLeft: 24, paddingRight: 16, marginBottom: 12, flexDirection: "row", alignItems: "center" }}>
-                    <View style={{ flex: 1, marginRight: 16 }}>
-                      {/* The buttons have the far side, so colour and text keep to the near one ("left" is mirrored) in any language. */}
-                      <ColorPill color={n.color} lineHeight={24} rtl={IS_RTL} />
-                      <Text style={{ color: theme.textMain, fontSize: 16, lineHeight: 24, fontWeight: "700", textAlign: "left" }} numberOfLines={1}>{n.title || tr('Untitled Thought')}</Text>
-                      <Text style={{ color: theme.textSub, fontSize: 12, marginTop: 4, textAlign: "left" }} numberOfLines={1}>{withoutMedia(n.content)}</Text>
-                    </View>
-                    <View style={{ flexDirection: "row", gap: 12 }}>
-                      <TouchableOpacity onPress={() => updateNoteStatus(n.id, "active")} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="refresh-ccw" size={16} color={theme.success} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => deleteForever(n.id)} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} style={{ padding: 8, backgroundColor: theme.bg, borderRadius: 8 }}><Feather name="x" size={16} color={theme.danger} /></TouchableOpacity>
-                    </View>
-                  </View>
-                );
-              })}
-
-              {/* Render Consumed Capsules with Invisible Long-Press Delete */}
-              {storageTab === "capsules" && storageCapsules.map((n: Note) => (
-                <TouchableOpacity 
-                  key={n.id} 
-                  onPress={() => setReadingCapsule(n)} 
-                  onLongPress={() => {
-                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                      setConfirmModal({ 
-                          title: tr('Obliterate Memory'), 
-                          message: tr('Permanently delete this consumed Time Capsule? This action cannot be undone.'), 
-                          label: tr('Obliterate'), 
-                          onConfirm: () => { deleteNotesForever([n.id]); setConfirmModal(null); } 
-                      });
-                  }}
-                  delayLongPress={2000}
-                  style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 20, marginBottom: 12, borderWidth: 1, borderColor: theme.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
-                >
-                   <View style={{ flex: 1 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>{tr('ARCHIVED MEMORY')}</Text>
-                      <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", letterSpacing: -0.5 }} numberOfLines={1}>{n.title}</Text>
-                   </View>
-                   <Feather name="book-open" size={20} color={theme.textSub} />
-                </TouchableOpacity>
-              ))}
-            </BottomSheetScrollView>
+            <NoteStorage
+              tab={storageTab} onTab={setStorageTab} theme={theme} onClose={() => storageSheetRef.current?.dismiss()}
+              onRead={setReadingCapsule} onDelete={deleteForever} onForget={forgetCapsule} onEmptyTrash={emptyTrash}
+            />
           </BottomSheetModal>
         </SafeAreaView>
       </BottomSheetModalProvider>

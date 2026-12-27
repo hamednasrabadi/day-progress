@@ -1,7 +1,7 @@
 /** A project of a circle, new or changed: its name, icon and colour, and for a new one the circle it belongs to. Works offline. */
 import React, { useRef, useState } from 'react';
 import { Keyboard, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { circles as engine } from '../../lib/circles';

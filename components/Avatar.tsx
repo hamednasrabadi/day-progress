@@ -1,7 +1,7 @@
 /** The person as a circle: the first letter of their name. */
 import React from 'react';
 import { View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { AVATAR_COLOR } from '../lib/palette';
 import type { Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';

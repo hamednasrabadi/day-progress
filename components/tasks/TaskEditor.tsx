@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { LayoutAnimation, Pressable, Switch, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView, KeyboardProvider } from 'react-native-keyboard-controller';

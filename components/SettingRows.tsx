@@ -1,7 +1,7 @@
 /** The rows of the profile sheet: a small label over a card, and in it one line for each thing. */
 import React from 'react';
 import { ActivityIndicator, Switch, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import type { Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';

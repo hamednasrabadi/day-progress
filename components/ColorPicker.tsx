@@ -22,7 +22,7 @@
  */
 import React, { useState } from 'react';
 import { View, ScrollView, TouchableOpacity, ViewStyle, LayoutChangeEvent } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { parseHex } from '../lib/color';
 import { tr } from '../lib/i18n';

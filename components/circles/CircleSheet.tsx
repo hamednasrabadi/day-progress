@@ -1,7 +1,7 @@
 /** A circle from the inside: everyone's day, the invite, and the log with short messages in it. */
 import React, { useMemo, useRef, useState } from 'react';
 import { Keyboard, ScrollView, Share, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

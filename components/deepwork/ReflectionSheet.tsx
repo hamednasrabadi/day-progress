@@ -1,7 +1,7 @@
 /** After a session: how it went, and whether it finished its target. Mount it with a new `key` for every session. */
 import React, { useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { completionsOn } from '../../lib/pactRules';
 import { getFormatDateStr } from '../../lib/days';

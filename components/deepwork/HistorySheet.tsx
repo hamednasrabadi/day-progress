@@ -1,7 +1,7 @@
 /** Every kept session, newest first. Mount it only while it is open. */
 import React, { useRef, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DOT, IS_FA, num, tr } from '../../lib/i18n';

@@ -8,7 +8,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Modal, View, TouchableOpacity, Linking } from 'react-native';
 import { Text } from '../lib/typography';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { type Theme, hexToRgba } from '../lib/timelineTheme';
 import { checkForUpdate, getDismissedVersion, setDismissedVersion, type UpdateStatus } from '../lib/updateCheck';
 import { num, tr } from '../lib/i18n';

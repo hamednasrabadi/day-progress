@@ -16,7 +16,7 @@ import { Text } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { tr } from '../../lib/i18n';
 import { DEFAULT_COLOR } from '../../lib/palette';

@@ -4,7 +4,7 @@ import { useFocusEffect, Redirect } from 'expo-router';
 import { FEATURE_IDS, useIsUnlocked, useIsNew, useDaysSinceInstall } from '../../lib/unlocks';
 import { getTheme } from '../../lib/timelineTheme';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import {
   StyleSheet, View, ScrollView, TouchableOpacity, Pressable, Dimensions,
   Platform, Modal, Animated, Easing, Keyboard,

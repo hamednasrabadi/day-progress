@@ -21,7 +21,7 @@ if (!process.env.VERIFY_TASKS_ZONE) {
 const STAND_INS = {
   'react-native-mmkv': 'export const createMMKV = () => { const m = new Map(); return { getAllKeys: () => [...m.keys()], getString: (k) => m.get(k), set: (k, v) => m.set(k, v), remove: (k) => m.delete(k), trim() {} }; };',
   'react-native': 'export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false };',
-  '@expo/vector-icons': 'export const Feather = {};',
+  '@expo/vector-icons/Feather': 'export default {};',
   expo: 'export const reloadAppAsync = async () => {};',
 };
 registerHooks({
@@ -286,6 +286,18 @@ const { FOLDER_ICONS, folderIconName } = await load('lib/folderIcon.ts');
 const glyphs = createRequire(import.meta.url)('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Feather.json');
 check('every folder icon is in the line icon font', [...FOLDER_ICONS, folderIconName()].filter((name) => !(name in glyphs)), []);
 check('a line icon, or the plain folder: never an emoji', ['home', '🎓', undefined, 5].map(folderIconName), ['home', 'folder', 'folder', 'folder']);
+
+// ─── Archived folders in the storage ───
+const { archivedFolderRows } = await load('lib/taskStorage.ts');
+const put = (id) => ({ ...folder, id, name: id, status: 'archived' });
+const kept = (projectId, id, completed, extra = {}) => task(id, { projectId, completed, ...extra });
+const storageRows = (projects, tasks, open = null) => archivedFolderRows(projects, tasks, open)
+  .map((r) => r.type === 'label' ? `${r.isDone ? 'done' : 'pending'}(${r.count})` : r.type === 'folder' ? `${r.id} ${r.done}/${r.total}${r.isOpen ? ' open' : ''}` : `${r.isFirst ? '[' : ''}${r.task.id}${r.isLast ? ']' : ''}`).join(' ');
+const stored = [kept('x', 'x1', true), kept('y', 'y1', false), kept('x', 'x2', true), kept('y', 'gone', true, { status: 'trash' }), kept('y', 'y2', true, { status: 'archived' })];
+check('unfinished folders first, each kind under its line', storageRows([put('x'), put('y')], stored), 'pending(1) y 1/2 done(1) x 2/2');
+check('one kind needs no line; an empty folder is not finished', storageRows([put('e'), put('y'), folder], stored), 'e 0/0 y 1/2');
+check('an open one shows its tasks as one panel', storageRows([put('x'), put('y')], stored, 'x'), 'pending(1) y 1/2 done(1) x 2/2 open [x1 x2]');
+check('none', storageRows([folder], stored), '');
 
 // ─── Sweep ───
 const finished = (id, n, extra = {}) => task(id, { completed: true, completedAt: local(day(n)), progress: 100, ...extra });

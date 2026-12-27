@@ -5,7 +5,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import type { CalendarSystem } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';

@@ -24,7 +24,7 @@ import React from 'react';
 import { Modal, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Text } from '../lib/typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useAppStore } from '../store/useAppStore';
 import { DEPTH_MAP_ORDER, FEATURE_META } from '../lib/unlocks';
 import type { Theme } from '../lib/timelineTheme';

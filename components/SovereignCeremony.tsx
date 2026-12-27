@@ -12,7 +12,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, View, Modal, StatusBar } from 'react-native';
 import { Text } from '../lib/typography';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { tr } from '../lib/i18n';
 import { getTheme } from '../lib/timelineTheme';
 

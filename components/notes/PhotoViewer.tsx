@@ -1,7 +1,7 @@
 /** Full-screen photos with zoom and swipe. */
 import React from 'react';
 import { Modal, TouchableOpacity } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import ImageViewer from 'react-native-image-zoom-viewer';
 import { Text } from '../../lib/typography';
 import { ratio } from '../../lib/i18n';

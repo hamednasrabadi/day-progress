@@ -2,7 +2,7 @@
 import React from 'react';
 import { Share, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Clipboard from 'expo-clipboard';
 import { deleteAsync, documentDirectory, writeAsStringAsync } from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';

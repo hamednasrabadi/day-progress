@@ -1,7 +1,7 @@
 /** Deleting a project asks what happens to its tasks. Mount it only while it asks. */
 import React, { useState } from 'react';
 import { Modal, Switch, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { tr } from '../../lib/i18n';
 import { removeProject } from '../../lib/taskActions';

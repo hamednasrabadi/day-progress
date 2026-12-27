@@ -13,7 +13,7 @@
 import React, { useRef } from 'react';
 import { Linking, TouchableOpacity, View, type GestureResponderEvent, type TextLayoutEvent } from 'react-native';
 import { Text } from '../../lib/typography';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HIGHLIGHT_ALPHA, INLINE, resolveHighlightColor, lineDirectionText, tapOffset, type DrawnRow } from '../../lib/notesRichText';
 import { isRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { isMediaLine } from '../../lib/noteMedia';

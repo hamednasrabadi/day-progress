@@ -6,7 +6,7 @@
 import React, { useMemo, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { addDays, getFormatDateStr } from '../../lib/days';
 import { calculateGlobalStrength, MAX_EXTRA, calculateStrengthScore, strengthLines } from '../../lib/habitScore';
 import { decimal, percentText, signed, tr } from '../../lib/i18n';

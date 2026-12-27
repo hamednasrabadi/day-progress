@@ -4,7 +4,7 @@
  */
 import React, { useMemo } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { getFormatDateStr } from '../../lib/days';
 import { targetGroups, type Target, type TargetGroup } from '../../lib/deepWorkTargets';

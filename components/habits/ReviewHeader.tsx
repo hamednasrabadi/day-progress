@@ -1,7 +1,7 @@
 /** A weekly review as it is read: in the past weeks, and as a note. */
 import React from 'react';
 import { View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { hexToRgba } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { MAX_RATING, RATINGS } from '../../lib/weeklyReview';

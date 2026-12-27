@@ -18,7 +18,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../lib/typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useAppStore } from '../store/useAppStore';
 import { FEATURE_META } from '../lib/unlocks';

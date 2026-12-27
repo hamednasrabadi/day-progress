@@ -5,7 +5,7 @@
  */
 import React, { useState } from 'react';
 import { LayoutAnimation, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Text } from '../../lib/typography';

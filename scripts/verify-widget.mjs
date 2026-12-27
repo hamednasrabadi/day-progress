@@ -2,7 +2,8 @@
  * Checks for the home screen widgets: what counts toward a day (lib/dayProgress.ts), what each
  * lists (lib/widgetLists.ts), that the phone is told after every change (lib/dayWidget.ts) and
  * that a tick made there reaches the store once (lib/widgetTicks.ts). Runs the real code and
- * store against a stand-in phone, in three time zones.
+ * store against a stand-in phone, in three time zones: one that takes the lists in parts
+ * (lib/widgetParts.ts), and one from before that, which takes everything at once.
  *
  * Run: node scripts/verify-widget.mjs   (Node with native TS imports)
  * Exits 0 on PASS, 1 on FAIL.
@@ -13,21 +14,42 @@ import { fileURLToPath } from 'node:url';
 
 const ZONES = ['Asia/Tehran', 'America/Los_Angeles', 'Pacific/Auckland'];
 if (!process.env.VERIFY_WIDGET_ZONE) {
-  const failed = ZONES.filter((zone) =>
-    spawnSync(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, TZ: zone, VERIFY_WIDGET_ZONE: zone } }).status !== 0);
+  const failed = ZONES.flatMap((zone) => ['parts', 'whole'].map((phone) => [zone, phone])).filter(([zone, phone]) =>
+    spawnSync(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, TZ: zone, VERIFY_WIDGET_ZONE: zone, VERIFY_WIDGET_PHONE: phone } }).status !== 0);
   console.log(failed.length ? `FAIL — widget (${failed.join(', ')})` : `PASS — widget in ${ZONES.join(', ')}.`);
   process.exit(failed.length ? 1 : 0);
 }
 
-const phone = globalThis.phone = { shown: [], appState: 'active', listeners: new Set(), broken: false, ticks: [], lastTick: 0 };
+const phone = globalThis.phone = { shown: [], appState: 'active', listeners: new Set(), broken: false, ticks: [], lastTick: 0, takesParts: process.env.VERIFY_WIDGET_PHONE === 'parts', parts: {}, version: null, sent: [] };
+/** The lists as they are read from the parts (Day.kt), in the form the whole text has. */
+phone.read = () => {
+  const { look, ...kinds } = Object.fromEntries(Object.entries(phone.parts).map(([part, text]) => [part, JSON.parse(text)]));
+  const whole = { days: {}, ...look };
+  const FULL = { plan: [0], tasks: [0, '', 0, 0, 0], habits: [0, 0, 0] };
+  for (const [kind, { texts, items, rows, days }] of Object.entries(kinds)) {
+    whole[kind] = Object.fromEntries(items.map(([id, name, ...more]) => [id, [name < 0 ? null : texts[name], ...more]]));
+    for (const [day, on] of Object.entries(days)) (whole.days[day] ??= {})[kind] = (on ? on.split(',') : []).map((at) => {
+      const [item, ...state] = rows[at].split(',').map(Number);
+      return [items[item][0], ...FULL[kind].map((empty, i) => (typeof empty === 'string' ? (state[i] ? texts[state[i] - 1] : '') : state[i] ?? 0))];
+    });
+  }
+  return whole;
+};
 const STAND_INS = {
   'react-native-mmkv': 'export const createMMKV = () => { const m = new Map(); return { getAllKeys: () => [...m.keys()], getString: (k) => m.get(k), set: (k, v) => m.set(k, v), remove: (k) => m.delete(k), trim() {} }; };',
   'react-native': `export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false };
     export const AppState = { get currentState() { return phone.appState; }, addEventListener: (_, fn) => { phone.listeners.add(fn); return { remove: () => phone.listeners.delete(fn) }; } };`,
-  '@expo/vector-icons': 'export const Feather = { glyphMap: { x: 61974 } };',
+  '@expo/vector-icons/Feather': 'export default { glyphMap: { x: 61974 } };',
   expo: `export const reloadAppAsync = async () => {};
     export const requireOptionalNativeModule = () => ({
       show: async (data, seen) => { if (phone.broken) throw new Error('no'); phone.shown.push(JSON.parse(data)); phone.ticks = phone.ticks.filter((t) => t.n > seen); },
+      ...(phone.takesParts ? { merge: async (parts, from, to, seen) => {
+        if (phone.broken) throw new Error('no');
+        phone.sent.push(Object.keys(parts));
+        if (from && from !== phone.version) return false;
+        phone.version = to; Object.assign(phone.parts, parts); phone.shown.push(phone.read()); phone.ticks = phone.ticks.filter((t) => t.n > seen);
+        return true;
+      } } : {}),
       ticks: () => JSON.stringify(phone.ticks),
       takeTap: () => null,
     });`,
@@ -198,6 +220,27 @@ console.warn = warn;
 phone.broken = false;
 phone.listeners.forEach((fn) => fn('active'));
 check('what could not be shown is sent again', today(), [2, 3]);
+if (phone.takesParts) {
+  const all = ['look', 'plan', 'tasks', 'habits'];
+  const sends = async (change) => { phone.sent = []; change(); await wait(400); return phone.sent; };
+  check('a ticked habit sends the habits alone', await sends(() => store().tickHabit(store().habits[1].id, T)), [['habits']]);
+  check('a task its list alone', await sends(() => store().setTasks([...store().tasks, task({ id: 'new', inToday: true })])), [['tasks']]);
+  check('the theme only how it looks', await sends(() => store().setThemeMode('dark')), [['look']]);
+  phone.version = 'something else';
+  check('refused, all of it follows', await sends(() => store().setThemeMode('light')), [['look'], all]);
+  check('and the phone has the change', last().ground !== undefined && Object.keys(last().days).length, 14);
+  // Two weeks of a full day: what is the same every day is written once.
+  store().setTasks(Array.from({ length: 40 }, (_, i) => task({ id: `long-id-of-a-task-${i}`, text: `The title of task ${i}`, inToday: true })));
+  await wait(400);
+  const bytes = phone.parts.tasks.length;
+  check('forty open tasks for two weeks take less than twice their own text', bytes < 2 * JSON.stringify(last().tasks).length || bytes, true);
+  // As it was, for the last check.
+  useAppStore.setState({ tasks: [task({ id: 'a', inToday: true })] });
+  store().toggleHabitAction(store().habits[1].id, 'pending', T);
+  await wait(400);
+  store().completeTask('a');
+  await wait(400);
+}
 stop();
 store().reopenTask('a');
 await wait(400);

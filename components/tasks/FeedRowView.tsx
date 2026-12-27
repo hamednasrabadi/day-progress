@@ -1,7 +1,7 @@
 /** Every row of the Tasks list that is not a task: headers, folders, buttons, empty states. */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { num, tr } from '../../lib/i18n';
 import type { FeedRow } from '../../lib/taskFeed';

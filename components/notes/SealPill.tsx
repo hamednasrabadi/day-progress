@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { CalendarSystem } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';

@@ -37,6 +37,11 @@ import { watchChallenges } from '../lib/challengeActions';
 import { watchIntents } from '../lib/intentRollover';
 import { watchReminders } from '../lib/reminders';
 import { watchDayWidget } from '../lib/dayWidget';
+// Also without a name, so it runs before the first screen: the watchers below mark what the app changes by
+// itself, and that has to reach the sync (lib/sync/byItself.ts).
+// eslint-disable-next-line import/no-duplicates
+import '../lib/sync';
+// eslint-disable-next-line import/no-duplicates
 import { watchSync } from '../lib/sync';
 import { watchCircles } from '../lib/circles';
 import { ProfileHost } from '../components/ProfileSheet';

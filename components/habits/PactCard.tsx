@@ -1,7 +1,7 @@
 /** The Pact on the Habits tab: what was promised and how far it is. Everything else opens from it (PactSheet). */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { ratio, tr } from '../../lib/i18n';
 import type { getPactStatus } from '../../lib/pactRules';
 import { dirIcon, rtlTextStyle } from '../../lib/rtl';

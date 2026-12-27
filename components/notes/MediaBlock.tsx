@@ -5,7 +5,7 @@
  */
 import React, { useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import type { AudioMemo } from '../../store/useAppStore';
 import { Text, TextInput } from '../../lib/typography';

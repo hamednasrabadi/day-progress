@@ -1,7 +1,7 @@
 /** What was put aside: habits kept as trophies, and the active and paused ones to change or bring back. Mounted while its sheet is open. */
 import React, { useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { getFormatDateStr } from '../../lib/days';

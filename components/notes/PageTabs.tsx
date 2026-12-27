@@ -4,7 +4,7 @@
  */
 import React, { useMemo } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useAppStore, type Note } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';

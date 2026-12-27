@@ -28,7 +28,7 @@ const STAND_INS = {
   'react-native-mmkv': 'export const createMMKV = () => { const m = new Map(); return { getAllKeys: () => [...m.keys()], getString: (k) => m.get(k), set: (k, v) => m.set(k, v), remove: (k) => m.delete(k), trim() {} }; };',
   'react-native': `export const Platform = { OS: "android" }; export const I18nManager = { isRTL: false }; export const Linking = {};
     export const AppState = { get currentState() { return phone.appState; }, addEventListener: (_, fn) => { phone.listeners.add(fn); return { remove: () => phone.listeners.delete(fn) }; } };`,
-  '@expo/vector-icons': 'export const Feather = {};',
+  '@expo/vector-icons/Feather': 'export default {};',
   // The alarm module as it behaves on a phone: what already went off stays unless it is dropped.
   expo: `export const reloadAppAsync = async () => {};
     export const requireOptionalNativeModule = () => ({

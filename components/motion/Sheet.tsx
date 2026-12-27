@@ -163,15 +163,34 @@ export function SheetPull({ children, style }: { children: React.ReactNode; styl
   return <GestureDetector gesture={drag}><View collapsable={false} style={style}>{children}</View></GestureDetector>;
 }
 
+/** Rows drawn at first and with every step further down: more than a tall screen holds, so nobody sees the end of them. */
+const ROWS = 40;
+/** This far from the end, in dp, the next ones are added. */
+const NEAR_END = 1500;
+
+/** For a list that can be long: draws its first rows, and more as `onNearEnd` of the SheetScroll asks for them. */
+export function useRowsAsNeeded<T>(rows: T[]): [T[], () => void] {
+  const [count, setCount] = useState(ROWS);
+  const more = useCallback(() => setCount(n => n + ROWS), []);
+  return [rows.length > count ? rows.slice(0, count) : rows, more];
+}
+
 /** The sheet's list. It scrolls as usual; pulled down from its top, the sheet comes along. */
-export function SheetScroll({ children, ...props }: React.ComponentProps<typeof Animated.ScrollView>) {
+export function SheetScroll({ children, onNearEnd, ...props }: React.ComponentProps<typeof Animated.ScrollView> & { /** Once for every length of the list. */ onNearEnd?: () => void }) {
   const { pulled, height, leave, fixed } = use(Pull)!;
   const list = useAnimatedRef<Animated.ScrollView>();
   const y = useSharedValue(0);
   // Where the finger was when the list reached its top, -1 before that.
   const from = useSharedValue(-1);
   const atTop = useSharedValue(false);
-  const onScroll = useAnimatedScrollHandler((e) => { y.value = e.contentOffset.y; });
+  const askedAt = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    y.value = e.contentOffset.y;
+    const length = e.contentSize.height;
+    if (!onNearEnd || askedAt.value === length || length - e.contentOffset.y - e.layoutMeasurement.height > NEAR_END) return;
+    askedAt.value = length;
+    runOnJS(onNearEnd)();
+  }, [onNearEnd]);
   const gesture = useMemo(() => Gesture.Simultaneous(Gesture.Native(), Gesture.Pan().enabled(!fixed).activeOffsetY(10).failOffsetX([-16, 16])
     .onStart((e) => { atTop.value = y.value <= 1; from.value = atTop.value ? e.translationY : -1; })
     .onUpdate((e) => {

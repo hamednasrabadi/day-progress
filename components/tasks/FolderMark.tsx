@@ -1,7 +1,7 @@
 /** How a folder looks everywhere: a line icon in the text's colour, on a pale wash of the folder's own. */
 import React, { useEffect } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { tintOver } from '../../lib/color';

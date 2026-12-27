@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { diffInDays } from '../../lib/days';
 import { DOT, ratio, tr } from '../../lib/i18n';

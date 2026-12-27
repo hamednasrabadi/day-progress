@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import { createMMKV } from 'react-native-mmkv';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 // Imported for unlockAll's "mark every dot/whisper seen" loop. Circular —
 // lib/unlocks.ts imports useAppStore — but resolved safely: lib/unlocks only
 // USES useAppStore inside function bodies, never at top-level eval, so the

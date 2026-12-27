@@ -21,7 +21,7 @@ import { Modal, View, TouchableOpacity } from 'react-native';
 import { Text } from '../lib/typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import type { Theme } from '../lib/timelineTheme';
 import { tr } from '../lib/i18n';
 

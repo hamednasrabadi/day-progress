@@ -17,7 +17,7 @@ import { Modal, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Text, uiFont } from '../lib/typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, FadeIn, FadeInUp, FadeInDown } from 'react-native-reanimated';
 import { playSfx } from '../lib/sounds';
 import { tr } from '../lib/i18n';

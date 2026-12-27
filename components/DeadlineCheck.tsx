@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { Modal, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { tr } from '../lib/i18n';
 import { rtlTextStyle } from '../lib/rtl';
 import { hexToRgba } from '../lib/timelineTheme';

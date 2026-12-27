@@ -10,21 +10,22 @@ const check = (error: any) => {
 };
 const answer = <T,>({ data, error }: { data: T; error: any }): T => { if (error) throw error; return data; };
 
-export const circlesRemote = (db: SupabaseClient): Remote => ({
-  feed: async () => answer(await db.rpc('circle_feed')) as Circle[],
+/** `client` is asked for with every request, so the client isn't made before the first one. */
+export const circlesRemote = (client: () => SupabaseClient): Remote => ({
+  feed: async () => answer(await client().rpc('circle_feed')) as Circle[],
   async check(me, circle_id, day, on, at) {
-    const table = db.from('circle_checkins');
+    const table = client().from('circle_checkins');
     const { error } = on
       ? await table.upsert({ circle_id, user_id: me, day, at }, { onConflict: 'circle_id,user_id,day', ignoreDuplicates: true })
       : await table.delete().match({ circle_id, user_id: me, day });
     check(error);
   },
   async say(me, { id, circleId, body, at }) {
-    check((await db.from('circle_messages').upsert({ id, circle_id: circleId, user_id: me, body, at }, { onConflict: 'id', ignoreDuplicates: true })).error);
+    check((await client().from('circle_messages').upsert({ id, circle_id: circleId, user_id: me, body, at }, { onConflict: 'id', ignoreDuplicates: true })).error);
   },
   async work(op) {
-    const projects = db.from('circle_projects');
-    const tasks = db.from('circle_tasks');
+    const projects = client().from('circle_projects');
+    const tasks = client().from('circle_tasks');
     const once = { onConflict: 'id', ignoreDuplicates: true };
     const send = () => {
       switch (op.kind) {
@@ -40,9 +41,9 @@ export const circlesRemote = (db: SupabaseClient): Remote => ({
     };
     check((await send()).error);
   },
-  async rename(me, name) { answer(await db.from('circle_members').update({ name }).eq('user_id', me)); },
-  create: async (title, days, today, name, mode) => answer(await db.rpc('create_circle', { p_title: title, p_days: days, p_today: today, p_name: name, p_mode: mode })),
-  join: async (code, today, name) => answer(await db.rpc('join_circle', { p_code: code, p_today: today, p_name: name })),
-  async leave(me, id) { answer(await db.from('circle_members').delete().match({ circle_id: id, user_id: me })); },
-  async remove(id) { answer(await db.from('circles').delete().eq('id', id)); },
+  async rename(me, name) { answer(await client().from('circle_members').update({ name }).eq('user_id', me)); },
+  create: async (title, days, today, name, mode) => answer(await client().rpc('create_circle', { p_title: title, p_days: days, p_today: today, p_name: name, p_mode: mode })),
+  join: async (code, today, name) => answer(await client().rpc('join_circle', { p_code: code, p_today: today, p_name: name })),
+  async leave(me, id) { answer(await client().from('circle_members').delete().match({ circle_id: id, user_id: me })); },
+  async remove(id) { answer(await client().from('circles').delete().eq('id', id)); },
 });

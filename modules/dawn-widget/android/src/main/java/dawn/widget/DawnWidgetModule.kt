@@ -12,7 +12,12 @@ class DawnWidgetModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DawnWidget")
 
-    /** Keeps the data, which holds every tick up to `seen`, and draws all widgets again. */
+    /** Keeps the parts that changed, which hold every tick up to `seen`, and draws. False: `from` is not what is here, so all of them have to come. */
+    AsyncFunction("merge") { parts: Map<String, String>, from: String, to: String, seen: Double ->
+      Store(context).merge(parts, from, to, seen.toLong()).also { if (it) Widgets.drawAll(context) }
+    }
+
+    /** The same with everything in one text, for an app older than `merge`. */
     AsyncFunction("show") { data: String, seen: Double ->
       Store(context).save(data, seen.toLong())
       Widgets.drawAll(context)

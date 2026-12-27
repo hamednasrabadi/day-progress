@@ -4,7 +4,7 @@
  */
 import type { Project, ProjectSection, PromiseStats, Task, UrgencyLevel } from '../store/useAppStore';
 import { getFormatDateStr } from './days';
-import { chainMembers, chainPlaces, getUrgency, isInToday, isLive, isScheduled, orderTasks, sortTasks, type ChainPlace } from './taskRules';
+import { allChains, chainPlaces, getUrgency, isInToday, isLive, isScheduled, orderTasks, sortTasks, type ChainPlace } from './taskRules';
 
 const DAY = 86400000;
 /** Untouched this long, a task becomes a "seed": do it or let it go. */
@@ -74,6 +74,17 @@ export function rowKeeper<R extends FeedRow>(): (rows: R[]) => R[] {
   };
 }
 
+/** The tasks of every folder, in one pass. */
+function byFolder(tasks: Task[]): Map<string, Task[]> {
+  const folders = new Map<string, Task[]>();
+  for (const t of tasks) {
+    if (!t.projectId) continue;
+    const own = folders.get(t.projectId);
+    if (own) own.push(t); else folders.set(t.projectId, [t]);
+  }
+  return folders;
+}
+
 export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen }: {
   tasks: Task[]; projects: Project[]; promiseStats: PromiseStats; now: number;
   expandedId: string | null; expandedProjectId: string | null; scheduledOpen: boolean;
@@ -86,11 +97,13 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   const live = sortTasks(tasks.filter(t => isLive(t) && !(t.projectId && archived.has(t.projectId))), now);
   const open = live.filter(t => !t.completed);
   const scheduled = open.filter(t => isScheduled(t, today));
-  const visible = live.filter(t => !scheduled.includes(t));
+  const isLater = new Set(scheduled);
+  const visible = live.filter(t => !isLater.has(t));
   const todayTasks = orderTasks(visible.filter(t => isInToday(t, today)), 'todayRank', now);
   const inToday = new Set(todayTasks.map(t => t.id));
   // A chain is touched as one: waiting its turn is not neglect, and the next one doesn't come up as a seed.
-  const touchedAt = (t: Task) => Math.max(...(t.chainId ? [t, ...chainMembers(tasks, t.chainId)] : [t]).map(x => Math.max(x.lastTouchedAt || x.createdAt, x.completedAt ?? 0)));
+  const members = allChains(tasks);
+  const touchedAt = (t: Task) => Math.max(...[t, ...(members.get(t.chainId!) ?? [])].map(x => Math.max(x.lastTouchedAt || x.createdAt, x.completedAt ?? 0)));
   const isSeedTask = (t: Task) => !t.projectId && !inToday.has(t.id) && now - touchedAt(t) >= SEED_TASK_DAYS * DAY;
   const inbox = visible.filter(t => !t.projectId && !t.completed && !inToday.has(t.id));
   const inboxOrder = orderTasks(inbox.filter(t => !isSeedTask(t)), 'rank', now);
@@ -99,8 +112,9 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   const candidates = [...activeInbox, ...visible.filter(t => t.projectId && !t.completed && !inToday.has(t.id)), ...scheduled];
   const doneInbox = visible.filter(t => !t.projectId && t.completed);
 
+  const inFolders = byFolder(tasks);
   const seedInfoOf = new Map(projects.filter(p => p.status !== 'archived').map((p): [string, SeedInfo] => {
-    const own = tasks.filter(t => t.projectId === p.id && t.status !== 'trash' && t.status !== 'archived');
+    const own = (inFolders.get(p.id) ?? []).filter(t => t.status !== 'trash' && t.status !== 'archived');
     const touched = Math.max(p.lastTouchedAt || 0, p.createdAt, ...own.map(t => t.lastTouchedAt || t.createdAt));
     const started = own.some(t => t.completed || t.progress > 0);
     return [p.id, { isSeed: !started && now - touched >= SEED_PROJECT_DAYS * DAY, daysDormant: Math.floor((now - touched) / DAY) }];
@@ -109,7 +123,8 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   const active = projects.filter(p => p.status !== 'archived');
   const activeProjects = [...active.filter(isSeedProject), ...active.filter(p => !isSeedProject(p))];
 
-  const chains = chainPlaces(tasks);
+  const chains = chainPlaces(tasks, members);
+  const visibleInFolders = byFolder(visible);
   const projectOrder = new Map<string, Task[]>();
   const rows: FeedRow[] = [];
   const addTask = (task: Task, extra: Partial<TaskRow> = {}) => {
@@ -137,7 +152,7 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
   if (activeProjects.length > 0) rows.push({ type: 'projects_header', id: 'sys_proj_hdr', count: activeProjects.length });
   for (const project of activeProjects) {
     const { id } = project;
-    const own = visible.filter(t => t.projectId === id);
+    const own = visibleInFolders.get(id) ?? [];
     const todo = orderTasks(own.filter(t => !t.completed), 'rank', now);
     projectOrder.set(id, todo);
     const done = own.filter(t => t.completed);

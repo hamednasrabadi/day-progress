@@ -1,7 +1,7 @@
 /** Before a session: what it is for and how long. Mount it with a new `key` for every opening. */
 import React, { useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { minutesOf } from '../../lib/clockTime';
 import type { Target } from '../../lib/deepWorkTargets';

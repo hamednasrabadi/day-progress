@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 import { create } from 'zustand';
 import { flushStore, useAppStore } from '../../store/useAppStore';
+import { hasCloud } from '../cloud';
 import { getFormatDateStr } from '../days';
 import { rollArrived } from '../intentRules';
 import { isOffline } from '../offline';
@@ -44,7 +45,7 @@ const sync = createSync({
   getState: useAppStore.getState,
   setState: arrive,
   saveStore: flushStore,
-  remote: supabaseRemote(supabase!), // only used once someone is signed in
+  remote: supabaseRemote(() => supabase!), // only used once someone is signed in
 });
 setByItself(sync.automatic);
 const report = (part: Partial<SyncStatus> = {}) => useSyncStatus.setState({ waiting: sync.waiting(), refused: sync.refused(), syncedAt: sync.syncedAt(), ...part });
@@ -93,8 +94,7 @@ function signedInAs(user: SyncStatus['user']) {
 
 /** From the start of the app, once the store is loaded. Returns how to stop. */
 export function watchSync(): () => void {
-  if (!supabase) return () => {};
-  const stopRefresh = keepSessionFresh();
+  if (!hasCloud) return () => {};
   let look: ReturnType<typeof setTimeout> | null = null;
   let send: ReturnType<typeof setTimeout> | null = null;
   const lookNow = () => {
@@ -109,7 +109,9 @@ export function watchSync(): () => void {
   // Reading everything once takes a moment on an old phone; the first screen goes first.
   let authTurn: ReturnType<typeof setTimeout> | undefined;
   let stopAuth = () => {};
+  let stopRefresh = () => {};
   const begin = setTimeout(() => {
+    stopRefresh = keepSessionFresh();
     sync.start();
     // No Supabase calls inside this callback: it holds the lock they would wait for.
     const { data } = supabase!.auth.onAuthStateChange((_, session) => {

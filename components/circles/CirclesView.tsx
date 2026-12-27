@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { useInvite } from '../../lib/circles';
+import { useInvite } from '../../lib/circles/invite';
 import { tr } from '../../lib/i18n';
 import { useProfileSheet } from '../../lib/profileSheet';
 import { useSyncStatus } from '../../lib/sync';

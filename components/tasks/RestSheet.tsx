@@ -1,7 +1,7 @@
 /** Putting an overdue task aside until a day that suits. */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addDays, getFormatDateStr } from '../../lib/days';
 import { tr } from '../../lib/i18n';

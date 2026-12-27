@@ -1,7 +1,7 @@
 /** One intent in the day's list: checkbox, label, push count, source, and an arrow to another day. */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { num } from '../lib/i18n';
 import { rtlTextStyle } from '../lib/rtl';
 import { hexToRgba, type Theme } from '../lib/timelineTheme';

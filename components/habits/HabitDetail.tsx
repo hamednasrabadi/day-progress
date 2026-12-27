@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, diffInDays, getFormatDateStr } from '../../lib/days';

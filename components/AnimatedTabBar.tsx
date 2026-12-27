@@ -29,7 +29,7 @@
 import React, { useCallback, useEffect } from 'react';
 import { StyleSheet, View, Pressable, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import Animated, { useSharedValue, useDerivedValue, useAnimatedStyle, useAnimatedReaction, withSequence, withSpring, withTiming, interpolate, type SharedValue } from 'react-native-reanimated';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';

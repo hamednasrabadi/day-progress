@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Clipboard from 'expo-clipboard';
 import { createMMKV } from 'react-native-mmkv';
 import { CODE_LENGTH, CODE_LIFE_MS, RESEND_MS, cleanEmail, codeDigits, codeIn, looksLikeEmail } from '../lib/emailCode';

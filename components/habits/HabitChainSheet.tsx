@@ -1,7 +1,7 @@
 /** Linking habits that go one after another: tap them in order. Mount it only while it is open. */
 import React, { useMemo, useRef, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chainMembers } from '../../lib/habitChains';

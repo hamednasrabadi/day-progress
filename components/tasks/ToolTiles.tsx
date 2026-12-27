@@ -1,7 +1,7 @@
 /** Deep Work and ADHD Mode, side by side above the list; either takes the full width alone. */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { tr } from '../../lib/i18n';
 import { Text } from '../../lib/typography';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';

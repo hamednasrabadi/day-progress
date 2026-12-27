@@ -11,7 +11,7 @@ import { TouchableOpacity, View } from 'react-native';
 import { Text } from '../../lib/typography';
 import { Audio } from 'expo-av';
 import * as Haptics from 'expo-haptics';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { num } from '../../lib/i18n';
 
 type Theme = {

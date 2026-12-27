@@ -1,7 +1,7 @@
 /** What the Tasks components share: theme, dates, text direction, small views. */
 import React from 'react';
 import { Modal, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { num, tr } from '../../lib/i18n';
 import { inputAlignFor, textAlignFor } from '../../lib/rtl';
 import { g2j } from '../../lib/shamsi';

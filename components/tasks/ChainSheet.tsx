@@ -1,7 +1,7 @@
 /** Linking tasks that go one after another: tap them in order. Mount it only while it is open. */
 import React, { useMemo, useRef, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { num, tr } from '../../lib/i18n';
@@ -9,7 +9,7 @@ import { saveChain } from '../../lib/taskActions';
 import { chainMembers, isLive } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { useAppStore, type Project, type Task } from '../../store/useAppStore';
-import { SheetPull, SheetScroll, type SheetHandle } from '../motion/Sheet';
+import { SheetPull, SheetScroll, useRowsAsNeeded, type SheetHandle } from '../motion/Sheet';
 import { SheetModal, rtlTextStyle, type Theme } from './shared';
 
 export function ChainSheet({ task, projects, theme, onClose }: { task: Task; projects: Project[]; theme: Theme; onClose: () => void }) {
@@ -31,6 +31,8 @@ export function ChainSheet({ task, projects, theme, onClose }: { task: Task; pro
       .sort((a, b) => nearness(a) - nearness(b) || picked.indexOf(a.id) - picked.indexOf(b.id));
   });
 
+  const [shown, more] = useRowsAsNeeded(choices);
+
   const toggle = (id: string) => {
     Haptics.selectionAsync();
     setPicked(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]);
@@ -51,8 +53,8 @@ export function ChainSheet({ task, projects, theme, onClose }: { task: Task; pro
           <Text style={{ color: theme.textSub, fontSize: 12.5, fontWeight: '600', lineHeight: 19, marginTop: 4 }}>{tr('Tap tasks in the order you will do them. Each one waits for the one before it.')}</Text>
         </View>
       </SheetPull>
-      <SheetScroll contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
-        {choices.map((t) => {
+      <SheetScroll onNearEnd={more} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+        {shown.map((t) => {
           const at = picked.indexOf(t.id);
           const project = projects.find(p => p.id === t.projectId);
           return (
