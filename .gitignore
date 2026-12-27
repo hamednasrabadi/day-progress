@@ -68,3 +68,4 @@ app-example
 app/(tabs)/lab.tsx
 components/lab/
 assets/sfx-lab/
+google-services.json

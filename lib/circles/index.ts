@@ -12,6 +12,7 @@ import { hasSavedSession, supabase } from '../supabase';
 import { useSyncStatus } from '../sync';
 import { createCircles } from './engine';
 import { newlyGiven, sharedMine, withPending } from './rules';
+import { watchPush, pushIsOn } from './push';
 import { circlesRemote } from './remote';
 
 const EVERY_MS = 30000; // while circles are on screen, or something waits to be sent
@@ -69,6 +70,8 @@ function watchGiven(): () => void {
     const fresh = newlyGiven(mine, known);
     known = new Set(mine.map((m) => m.id));
     givenBefore.set(me, JSON.stringify([...known]));
+    // With push on, the server has already told this phone.
+    if (pushIsOn()) return;
     if (fresh.length === 1) void notifyNow(`given_${fresh[0].id}_${Date.now()}`, fresh[0].task.body, tr('Given to you') + DOT + fresh[0].circleTitle);
     else if (fresh.length) void notifyNow(`given_many_${Date.now()}`, tr('{count} tasks were given to you', { count: fresh.length }), fresh.slice(0, 3).map((m) => m.task.body).join(LIST_SEPARATOR));
   };
@@ -93,10 +96,11 @@ export function watchCircles(): () => void {
   const stopUser = useSyncStatus.subscribe((now, before) => { if (now.user !== before.user) signedIn(now); });
   const stopFeed = useCircles.subscribe((now, before) => { if (now.feed !== before.feed) listen(); });
   const stopGiven = watchGiven();
+  const stopPush = watchPush(db);
   const app = AppState.addEventListener('change', (state) => { if (state === 'active') go(); listen(); });
   const timer = setInterval(() => { if (AppState.currentState === 'active') { go(); listen(); } }, EVERY_MS);
   return () => {
-    stopUser(); stopFeed(); stopGiven(); app.remove(); clearInterval(timer);
+    stopUser(); stopFeed(); stopGiven(); stopPush(); app.remove(); clearInterval(timer);
     if (soon) clearTimeout(soon);
     soon = null;
     for (const line of lines.values()) void db().removeChannel(line);

@@ -27,6 +27,12 @@ function follow({ id, target, item }: Tap, to: Open) {
 
 const arrived = (tap: Tap) => { if (open) follow(tap, open); else waiting = tap; };
 
+/** A notification the server pushed has its own id; the one that carries what it is about is in its data. */
+const pushedId = (n: Notifications.Notification): string | undefined => {
+  const id = n.request.content.data?.id;
+  return typeof id === 'string' ? id : n.request.identifier;
+};
+
 export function notificationTapped(id: string | undefined) {
   const target = notificationTarget(id);
   if (id && target) arrived({ id, target, item: notificationItem(id) });
@@ -47,11 +53,12 @@ export function openTapsWith(handler: Open): () => void {
 export function listenForTaps(): () => void {
   notifee.getInitialNotification().then(first => notificationTapped(first?.notification?.id)).catch(() => {});
   try {
-    notificationTapped(Notifications.getLastNotificationResponse()?.notification?.request?.identifier);
+    const last = Notifications.getLastNotificationResponse()?.notification;
+    notificationTapped(last ? pushedId(last) : undefined);
     Notifications.clearLastNotificationResponse();
   } catch {}
   const stopNotifee = notifee.onForegroundEvent(({ type, detail }) => { if (type === EventType.PRESS) notificationTapped(detail.notification?.id); });
-  const expo = Notifications.addNotificationResponseReceivedListener(({ notification }) => notificationTapped(notification.request.identifier));
+  const expo = Notifications.addNotificationResponseReceivedListener(({ notification }) => notificationTapped(pushedId(notification)));
   const stopAlarms = listenForAlarmTaps(notificationTapped);
   const stopWidgets = listenForWidgetTaps(({ at, ...tap }) => arrived({ id: `widget_${at}`, ...tap }));
   return () => { stopNotifee(); expo.remove(); stopAlarms(); stopWidgets(); };

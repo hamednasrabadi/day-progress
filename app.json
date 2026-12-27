@@ -57,6 +57,7 @@
       "./gradle-network-plugin.js",
       "./text-width-plugin.js",
       "./launch-plugin.js",
+      "./push-plugin.js",
       [
         "expo-notifications",
         {
