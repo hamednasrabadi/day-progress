@@ -27,6 +27,7 @@ import { ChallengeCard, isRunning, isWaiting } from './ChallengeCard';
 import { ChallengeDays } from './ChallengeDays';
 import { computePace, dateOf, getDeadMessage, rosterDeadline } from './text';
 import { useLogTaps } from './useLogTaps';
+import { HoldButton } from './HoldButton';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedInput = Animated.createAnimatedComponent(NativeTextInput);
@@ -151,9 +152,7 @@ export function ChallengePage({ page, from, challenge: c, habits, theme, calSyst
   )) : waiting || canReturn ? (
     <View style={{ flexDirection: 'row', gap: 10 }}>
       {waiting ? (
-        <TouchableOpacity onPress={() => onBury(c)} accessibilityRole="button" style={[big, { flex: 1, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }]}>
-          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '700' }}>{tr('Bury it')}</Text>
-        </TouchableOpacity>
+        <HoldButton theme={theme} label={tr('Hold to bury it')} hint={tr('Bury it')} onDone={() => onBury(c)} style={[big, { flex: 1, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }]} />
       ) : null}
       {canReturn ? (
         <TouchableOpacity onPress={() => onBringBack(c.id, endOf(until))} accessibilityRole="button" style={[big, { flex: 1, backgroundColor: theme.textMain }]}>

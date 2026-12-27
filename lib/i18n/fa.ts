@@ -905,6 +905,7 @@ export const fa: Record<string, string> = {
   'That matters more than you think.': 'این مهم‌تر از چیزیه که فکر می‌کنی.',
   'Open graveyard 5+ buried': 'دیدن گورستان با ۵ چالش یا بیشتر',
   'Bury it': 'بفرست به گورستان',
+  'Hold to bury it': 'نگه دار تا به گورستان برود',
   'Review': 'مرور',
   'Target reached.': 'به هدف رسیدی.',
   'Do it once.': 'یک بار انجامش بده.',
