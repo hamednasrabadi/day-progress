@@ -9,16 +9,19 @@ import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, RadialGradient, R
 import { EMPTY, HORIZON, SEA, SKY } from './skyTile';
 
 export function SkyTile({ mood, size, radius, words, dark, style }: {
-  mood?: string | null; size: number; radius?: number; words?: boolean; dark?: boolean; style?: StyleProp<ViewStyle>;
+  mood?: string | null;
+  /** Pixels; without it the tile fills its parent. */
+  size?: number; radius?: number; words?: boolean; dark?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const spec = mood ? SKY[mood] : undefined;
-  const box = { width: size, height: size, borderRadius: radius ?? size * 0.24, overflow: 'hidden' as const };
+  const box = { width: size ?? ('100%' as const), height: size ?? ('100%' as const), borderRadius: radius ?? (size ? size * 0.24 : 9), overflow: 'hidden' as const };
+  const side = size ?? '100%';
   const dot = words ? <Circle cx={33.5} cy={6.5} r={3} fill="#FFFFFF" stroke="rgba(11,26,43,0.45)" strokeWidth={0.8} /> : null;
   if (!spec) {
     const e = dark ? EMPTY.dark : EMPTY.light;
     return (
       <View style={[box, style]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Svg width={size} height={size} viewBox="0 0 40 40">
+        <Svg width={side} height={side} viewBox="0 0 40 40">
           <Rect width={40} height={40} fill={e.sky} />
           <Rect y={HORIZON} width={40} height={14} fill={e.sea} />
           <Circle cx={20} cy={HORIZON} r={10} fill="none" stroke={e.sun} strokeWidth={1.4} strokeDasharray="2.6 2.4" />
@@ -31,7 +34,7 @@ export function SkyTile({ mood, size, radius, words, dark, style }: {
   const { radius: r, cy, glow, bands, star } = spec;
   return (
     <View style={[box, style]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <Svg width={size} height={size} viewBox="0 0 40 40">
+      <Svg width={side} height={side} viewBox="0 0 40 40">
         <Defs>
           <LinearGradient id={`sk${id}`} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={spec.sky[0]} />

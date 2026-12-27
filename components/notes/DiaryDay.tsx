@@ -28,6 +28,7 @@ import type { PlayerState } from './MediaBlock';
 import { MoodRow } from './MoodRow';
 import { moodById, paperTheme, type Paper } from './shared';
 import { SkyTile } from './SkyTile';
+import type { DayLook } from './WeekGrid';
 import { VideoBlock } from './VideoBlock';
 
 const PREVIEW_LINES = 6;
@@ -59,7 +60,7 @@ function Photos({ uris, paper: C }: { uris: string[]; paper: Paper }) {
   );
 }
 
-function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
+export function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
   note: Note; paper: Paper; player: PlayerState; search: string; onOpen: () => void; onLongPress: () => void;
 }) {
   const theme = paperTheme(C);
@@ -105,12 +106,12 @@ function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
   );
 }
 
-export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, player, search, picked, onOpen, onLongPress, onCreate, onMood, onYesterday }: {
+export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, player, search, look, onOpen, onLongPress, onCreate, onMood, onYesterday, onOpenDay }: {
   day: string; today: string; entries: Note[]; calSystem: CalendarSystem; paper: Paper; dark: boolean; player: PlayerState;
   /** Found words are marked, and entries are shown whole. */
   search: string;
-  /** The day was gone to in the calendar. */
-  picked: boolean;
+  /** How a day shows in the weeks of today's page. */
+  look: (ymd: string) => DayLook;
   onOpen: (note: Note) => void;
   onLongPress: (note: Note) => void;
   onCreate: () => void;
@@ -118,11 +119,13 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, playe
   onMood: (mood: string | null, entry: Note | null) => void;
   /** Go to yesterday's page. */
   onYesterday: () => void;
+  /** Go to a day's page. */
+  onOpenDay: (ymd: string) => void;
 }) {
   const { date } = partsOf(day, calSystem);
   const ago = diffInDays(day, today);
   // Only a mood so far: it can still be changed here. Elsewhere in the book it is one quiet line.
-  const only = entries.length === 1 && (picked || ago === 0) && isWordless(fieldsOf(entries[0])) ? entries[0] : null;
+  const only = entries.length === 1 && ago === 0 && isWordless(fieldsOf(entries[0])) ? entries[0] : null;
   const asking = !search && (entries.length === 0 || !!only);
   const tap = (act: () => void) => () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); act(); };
   // Today is a sky first: its mood is moved with the sun, and the words come under it.
@@ -131,7 +134,7 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, playe
     const words = only ? [] : entries;
     return (
       <View style={{ paddingBottom: 26 }}>
-        <DiaryToday day={day} today={today} mood={held?.mood ?? null} calSystem={calSystem} paper={C} dark={dark} onMood={(mood) => onMood(mood, held)} onCreate={onCreate} onYesterday={onYesterday} />
+        <DiaryToday day={day} today={today} mood={held?.mood ?? null} calSystem={calSystem} paper={C} dark={dark} onMood={(mood) => onMood(mood, held)} look={look} onCreate={onCreate} onYesterday={onYesterday} onOpenDay={onOpenDay} />
         {words.length ? (
           <View style={{ gap: 26, paddingHorizontal: 24, paddingTop: 28 }}>
             {words.map((note) => <Entry key={note.id} note={note} paper={C} player={player} search={search} onOpen={() => onOpen(note)} onLongPress={() => onLongPress(note)} />)}
