@@ -23,7 +23,7 @@ import {
 } from '../../lib/weeklyReview';
 import { useAppStore, type DayRating, type Note } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
-import { MOOD_OPTIONS, moodById } from '../notes/shared';
+import { MOOD_OPTIONS, moodById, paperOf } from '../notes/shared';
 import { SkyTile } from '../notes/SkyTile';
 import { ReviewLook } from './ReviewHeader';
 import { Sticker, StickerTray, leanAt, stickerLabel } from './Stickers';
@@ -31,10 +31,11 @@ import { Sticker, StickerTray, leanAt, stickerLabel } from './Stickers';
 /** The colours of the day ratings (DayRatingCheckIn). */
 const DAY_COLOR: Record<DayRating, string> = { strong: '#10B981', ok: '#F59E0B', rough: '#F43F5E' };
 
-/** The diary's paper. */
-const paper = (dark: boolean) => (dark
-  ? { bg: '#17130E', raised: '#221B13', textMain: '#EAE1D2', textSub: '#9A8E7B', faint: '#6E6453', border: '#2E2619' }
-  : { bg: '#F4EEE1', raised: '#FBF7EE', textMain: '#2A2420', textSub: '#6F6555', faint: '#A89D8B', border: '#E4DBC9' });
+/** The diary's colors: the same as the diary's own (paperOf). */
+const paper = (dark: boolean) => {
+  const p = paperOf(dark);
+  return { bg: p.bg, raised: p.raised, textMain: p.ink, textSub: p.sub, faint: p.faint, border: p.line };
+};
 type Paper = ReturnType<typeof paper>;
 
 export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {

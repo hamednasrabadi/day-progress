@@ -74,9 +74,9 @@ export const MOOD_OPTIONS: MoodOption[] = [
 export const moodById = (id?: string | null): MoodOption | undefined => MOOD_OPTIONS.find((m) => m.id === id);
 
 export type Paper = { bg: string; raised: string; ink: string; sub: string; faint: string; line: string; accent: string; onAccent: string };
-/** The diary's own colors, whatever the theme of the app: cream by day, candle-lit by night. */
+/** The diary's colors, the same as Dawn's: white and blue-grey by day, navy by night. The sky of each day is the colour. */
 export const paperOf = (dark: boolean): Paper => (dark
-  ? { bg: '#17130E', raised: '#221B13', ink: '#EAE1D2', sub: '#9A8E7B', faint: '#6E6453', line: '#2E2619', accent: '#D9913F', onAccent: '#17130E' }
-  : { bg: '#F4EEE1', raised: '#FBF7EE', ink: '#2A2420', sub: '#6F6555', faint: '#A89D8B', line: '#E4DBC9', accent: '#A6552B', onAccent: '#FFFFFF' });
+  ? { bg: '#0B1A2B', raised: '#122A40', ink: '#E8F0F8', sub: '#8FAAC4', faint: '#7F9BB7', line: '#1E3A52', accent: '#82AAFF', onAccent: '#0B1A2B' }
+  : { bg: '#F8F9FA', raised: '#FFFFFF', ink: '#101418', sub: '#5F6B7A', faint: '#646F7F', line: '#E5E7EB', accent: '#2863D0', onAccent: '#FFFFFF' });
 /** The same as a theme, for the parts the notes use too. */
 export const paperTheme = (C: Paper) => ({ bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub });

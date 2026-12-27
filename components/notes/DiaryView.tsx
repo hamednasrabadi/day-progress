@@ -1,5 +1,5 @@
 /**
- * DiaryView: the diary as a book of days, on paper of its own (cream by day, candle-lit
+ * DiaryView: the diary as a book of days, in Dawn's own colors (white by day, navy
  * by night). The calendar stays on top and the days are turned under it, newest first.
  *
  * The two go together: a tap on a day goes to its page, and scrolling the pages moves the

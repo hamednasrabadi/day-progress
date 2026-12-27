@@ -614,7 +614,7 @@ export default function NotesScreen() {
     const marks: Record<string, string> = {};
     for (const n of [...diaryNotes].sort(compareEntries)) {
       const day = toYmd(entryDateOf(n));
-      if (!marks[day]) marks[day] = moodById(n.mood)?.color ?? (isDarkMode ? '#9A8E7B' : '#A89D8B');
+      if (!marks[day]) marks[day] = moodById(n.mood)?.color ?? paperOf(isDarkMode).faint;
     }
     return marks;
   }, [diaryNotes, isDarkMode]);
