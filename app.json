@@ -11,6 +11,11 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/ios-icon-dark.png",
+        "tinted": "./assets/images/ios-icon-tinted.png"
+      },
       "bundleIdentifier": "com.the25thdecoy.progress",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
