@@ -7,17 +7,16 @@ import * as Haptics from 'expo-haptics';
 import Feather from '@expo/vector-icons/Feather';
 import {
   StyleSheet, View, ScrollView, TouchableOpacity, Pressable, Dimensions,
-  Platform, Modal, Animated, Easing, Keyboard,
-  StatusBar, LayoutAnimation, UIManager, BackHandler, Switch, AppState
+  Platform, Modal, Animated, Easing,
+  StatusBar, LayoutAnimation, UIManager, BackHandler, Switch
 } from 'react-native';
-import { NativeTextInput, Text, TextInput, uiFont } from '../../lib/typography';
-import { GestureHandlerRootView, ScrollView as GHScrollView, Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Text, TextInput } from '../../lib/typography';
+import { GestureHandlerRootView, ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import {
   BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop,
   BottomSheetScrollView,
 } from '@gorhom/bottom-sheet';
 import Svg, { Circle } from 'react-native-svg';
-import { LinearGradient } from 'expo-linear-gradient';
 // Keyboard avoidance: use react-native-keyboard-controller's KeyboardAvoidingView
 // (same as habits.tsx / todo.tsx) — RN's built-in one with behavior=undefined on
 // Android fails to lift inputs inside full-screen Modals (e.g. the Ledger's add row).
@@ -26,29 +25,34 @@ import { CHALLENGE_PALETTE, CHALLENGE_DEFAULT } from '../../lib/palette';
 import { EmptyState } from '../../components/EmptyState';
 import { ColorPicker } from '../../components/ColorPicker';
 import { playSfx } from '../../lib/sounds';
-import Reanimated, { useSharedValue, useAnimatedProps, useAnimatedStyle, withTiming, withDelay, withSequence, withSpring, withRepeat, cancelAnimation, interpolate, Easing as ReEasing, runOnJS, FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Reanimated, { useSharedValue, useAnimatedProps, useAnimatedStyle, withTiming, withDelay, withSequence, withSpring, cancelAnimation, interpolate, Easing as ReEasing, runOnJS, FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { logProgress, tidyLedger } from '../../lib/challengeLog';
-import { dayToDate, getFormatDateStr } from '../../lib/days';
+import { logProgress } from '../../lib/challengeLog';
+import { dayToDate } from '../../lib/days';
 import { g2j, j2g, shamsiMonthLength } from '../../lib/shamsi';
 import { useToday } from '../../lib/useMinute';
-import { useAppStore, Task, Habit, CalendarSystem, Challenge, Achievement, AchievementId, Milestone, NoteEntry, DeadState, ChallengeUrgency, UrgencyStyle, NarratorTone, Note, ChallengeLink, LedgerEntry, LedgerSource, Stake, StakeKind, inferChallengeCadence, makeLedgerEntry } from '../../store/useAppStore';
+import { useAppStore, Habit, CalendarSystem, Challenge, Achievement, AchievementId, Milestone, NoteEntry, DeadState, UrgencyStyle, NarratorTone, Note, ChallengeLink, LedgerSource, Stake, StakeKind, inferChallengeCadence, makeLedgerEntry } from '../../store/useAppStore';
 import { calculateGlobalStrength } from '../../lib/habitScore';
 import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
+import { ChallengeActions } from '../../components/challenges/ChallengeActions';
+import { ChallengeLists } from '../../components/challenges/ChallengeLists';
+import { ChallengePage } from '../../components/challenges/ChallengePage';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
+import { UndoToast } from '../../components/UndoToast';
+import { TO_GRAVEYARD, TO_TRASH, offerUndo } from '../../lib/undo';
 import { SovereignUnlockButton } from '../../components/SovereignUnlockButton';
 import { SovereignCeremony } from '../../components/SovereignCeremony';
 import { useTappedItem } from '../../lib/tappedItem';
-import { ChallengePreset, CHALLENGE_PRESETS } from '../../lib/challengePresets';
+import { ChallengePreset } from '../../lib/challengePresets';
 import { SHEET } from '../../lib/springs';
-import { Expand, PagePart, placeOf, type ExpandHandle, type Place } from '../../components/motion/Expand';
+import type { ExpandHandle, Place } from '../../components/motion/Expand';
 import { GlidePills } from '../../components/motion/GlidePills';
 import { Sheet, SheetPull, SheetScroll, useTallSheetTop } from '../../components/motion/Sheet';
-import { settleChallenge, trashDaysLeft } from '../../lib/challengeState';
+import { bringBack, putBack, settleChallenge, trashDaysLeft } from '../../lib/challengeState';
 import { byItself } from '../../lib/sync/byItself';
-import { consecutiveDaysEndingToday, computeChain } from '../../lib/challengeChain';
-import { DOT, IS_FA, IS_RTL, num, percentText, ratio, signed, toLatinDigits, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, WEEKDAYS_SHORT, clockTime, gregorianDate, monthDay, monthDayYear, withWeekday } from '../../lib/i18n/dates';
+import { consecutiveDaysEndingToday } from '../../lib/challengeChain';
+import { IS_FA, IS_RTL, num, ratio, toLatinDigits, tr } from '../../lib/i18n';
+import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, gregorianDate, monthDay, monthDayYear, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
@@ -56,11 +60,8 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 const { width } = Dimensions.get('window');
 
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const L1_COLOR = '#F43F5E';
-const L2_COLOR = '#F59E0B';
-const L3_COLOR = '#8B5CF6';
 
 type NarratorMoment ={ lines: string[]; dismissLabel: string; achievementId?: AchievementId; tone: NarratorTone; firstTime?: boolean; };
 
@@ -116,7 +117,6 @@ function shamsiToGregorian(year: number, month: number, day: number) {
 
 // ─── URGENCY & HELPERS ───
 function daysUntil(ts?: number) { if (!ts) return null; return Math.ceil((ts - Date.now()) / 86400000); }
-function formatDeadline(ts?: number, cal: CalendarSystem = 'gregorian') { if (!ts) return tr('NO LIMIT'); const d = daysUntil(ts)!; if (d < 0) return tr('{d}D OVERDUE', { d: Math.abs(d) }); if (d === 0) return tr('TODAY'); if (d === 1) return tr('TOMORROW'); if (d <= 14) return tr('{d} DAYS LEFT', { d }); const dt = new Date(ts); if (cal === 'shamsi') { const s = getShamsiDateParts(dt); return monthDay(SHAMSI_MONTHS[s.month - 1], s.day); } return gregorianDate(dt).toUpperCase(); }
 // Full-form date used by the schedule header in the edit modal — sentence
 // case, month-day-year. Always shows the year so the user knows whether
 // "Mar 22" means this year or next.
@@ -128,38 +128,6 @@ function formatDeadlineFull(ts: number, cal: CalendarSystem = 'gregorian') {
   }
   return gregorianDate(dt, { month: 'long', year: true });
 }
-// Note-entry date label — small, all-caps, used as the eyebrow above
-// each journal entry. Shows the date in the user's calendar system,
-// abbreviated month, and year so old entries are clearly old.
-function formatNoteDate(ts: number, cal: CalendarSystem = 'gregorian') {
-  const dt = new Date(ts);
-  if (cal === 'shamsi') {
-    const s = getShamsiDateParts(dt);
-    return monthDayYear(SHAMSI_MONTHS_SHORT[s.month - 1].toUpperCase(), s.day, s.year);
-  }
-  return gregorianDate(dt, { year: true }).toUpperCase();
-}
-// Ledger timestamp — date + time, sentence case, calendar-aware. Recent events
-// read relative ("Today 3:47 PM" / "Yesterday …"); older ones get weekday +
-// month/day so a long history stays scannable.
-function formatLedgerStamp(ts: number, cal: CalendarSystem = 'gregorian') {
-  const d = new Date(ts);
-  const time = clockTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' });
-  const a = new Date(); a.setHours(0, 0, 0, 0);
-  const b = new Date(ts); b.setHours(0, 0, 0, 0);
-  const diff = Math.round((a.getTime() - b.getTime()) / 86400000);
-  if (diff === 0) return tr('Today {time}', { time });
-  if (diff === 1) return tr('Yesterday {time}', { time });
-  const wd = WEEKDAYS_SHORT[d.getDay()];
-  if (cal === 'shamsi') {
-    const s = getShamsiDateParts(d);
-    return `${withWeekday(wd, monthDay(SHAMSI_MONTHS_SHORT[s.month - 1], s.day))}${DOT}${time}`;
-  }
-  return `${withWeekday(wd, gregorianDate(d))}${DOT}${time}`;
-}
-function getUrgencyLevel(ts?: number, override?: UrgencyStyle): ChallengeUrgency { if (!ts) return 'none'; const d = daysUntil(ts)!; if (d > 14) return 'none'; if (override && override !== 'auto') return override as ChallengeUrgency; if (d <= 3) return 'haemorrhage'; if (d <= 7) return 'static'; return 'none'; }
-function urgencyColor(level: ChallengeUrgency) { if (level === 'static') return L2_COLOR; if (level === 'haemorrhage') return L1_COLOR; return 'transparent'; }
-
 function todayDateStr(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -167,20 +135,6 @@ function todayDateStr(): string {
 // Consecutive-day counting now lives in lib/challengeChain.ts
 // (`consecutiveDaysEndingToday`) as the single source of truth, shared with the
 // cadence-aware chain used by the cards/detail view.
-
-// Quiet, human copy for a line that didn't hold — no surveillance theatre, no
-// "OPERATOR INACTION". A single honest sentence and a short cause. `label` is
-// kept (sentence case now) for surfaces that still show a heading.
-const DEAD_MESSAGES: { label: string; text: string; cause: string }[] = [
-  { label: tr('This one slipped'), text: tr('The deadline came. The work didn’t. It happens — the day just gets away.'), cause: tr('Deadline passed') },
-  { label: tr('It got away'), text: tr('You meant to. The days ran out before you got back to it.'), cause: tr('Ran out of time') },
-  { label: tr('Set down'), text: tr('Somewhere along the way this stopped being the thing. That’s allowed.'), cause: tr('Let go') },
-];
-function getDeadMessage(c: Challenge) {
-  if (c.current === 0) return { label: tr('Never started'), text: tr('You drew this line and never stepped to it. Not once.'), cause: tr('Never started') };
-  const idx = Math.floor(Math.abs(c.createdAt % DEAD_MESSAGES.length));
-  return { ...DEAD_MESSAGES[idx] };
-}
 
 const EXISTENTIAL_OVERRIDES = new Set<AchievementId>(['first_blood', 'initiation', 'recidivist', 'you_were_watched', 'cleared', 'the_long_game', 'ghost']);
 const NARRATOR_CHAR_SPEED: Record<NarratorTone, number> = { cold: 12, existential: 42, clinical: 20 };
@@ -338,453 +292,6 @@ const CalendarPicker = ({ value, onChange, theme, calSystem = 'gregorian' }: { v
     </View>
   );
 };
-
-const DeadCardOverlay = ({ challenge, theme, onReview }: { challenge: Challenge; theme: any; onReview: () => void; }) => {
-  const isPermanent = challenge.deadState === 'resurrected';
-  const pct = Math.round(Math.min(1, challenge.current / challenge.target) * 100);
-  const isDark = theme.isDark;
-  const msg = getDeadMessage(challenge);
-  const titleRtl = isRtl(challenge.title);
-  // Calm graphite, theme-aware. No scan-line, no case-ID, no monospace —
-  // a quiet record, not a surveillance readout. The eyebrow stays muted unless
-  // the line is permanently closed (a second death), which earns a soft red.
-  const accent = isPermanent ? L1_COLOR : theme.textSub;
-  return (
-    <View style={[StyleSheet.absoluteFill, { borderRadius: 18, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, zIndex: 20, overflow: 'hidden', padding: 16, justifyContent: 'space-between' }]}>
-      <View>
-        <Text style={{ color: accent, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginBottom: 8, opacity: isPermanent ? 1 : 0.8 }}>{isPermanent ? tr('CLOSED') : tr('DIDN’T HOLD')}</Text>
-        <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', letterSpacing: -0.3, marginBottom: 6, opacity: 0.92, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
-        <Text numberOfLines={2} style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', lineHeight: 17 }}>{msg.text}</Text>
-        {challenge.punishment ? (
-          <Text numberOfLines={1} style={{ color: isPermanent ? L1_COLOR : '#F59E0B', fontSize: 11, fontWeight: '700', marginTop: 6 }}>{tr('On the line: {punishment}', { punishment: challenge.punishment })}</Text>
-        ) : null}
-      </View>
-      <View>
-        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginBottom: 6 }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
-        <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 10 }}>
-          <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: isPermanent ? hexToRgba(L1_COLOR, 0.5) : theme.textSub, borderRadius: 2 }} />
-        </View>
-        <TouchableOpacity
-          onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); onReview(); }}
-          style={{ backgroundColor: isPermanent ? hexToRgba(L1_COLOR, isDark ? 0.1 : 0.08) : theme.bg, borderRadius: 10, borderWidth: 1, borderColor: isPermanent ? hexToRgba(L1_COLOR, 0.3) : theme.border, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-        >
-          <Text style={{ color: isPermanent ? L1_COLOR : theme.textMain, fontSize: 12, fontWeight: '800', letterSpacing: 0.3 }}>{isPermanent ? tr('Bury it') : tr('Review')}</Text>
-          {!isPermanent && <Feather name={dirIcon('arrow-right')} size={13} color={theme.textSub} />}
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-};
-
-// ── ACTIVITY RING CARD ──────────────────────────────────────────────────
-// A colored ring with the percent at its center, a title + meta column
-// on the right, and a chevron that flips when the card is open.
-//   Tap        → toggle inline expand (pace + −1 / +1 LOG controls).
-//   Long-press → open the add/edit sheet (full editor: title, target,
-//                deadline, milestones, habit links, trash, etc).
-// Dead and resurrected challenges render the existing DeadCardOverlay
-// with a fixed-height container — no expand, no progress controls.
-// Pace projection — extracted so both the card's deadline subtitle and the
-// full-screen detail view can share the same formatting. Cadence-aware: what
-// "on pace" means differs by how the challenge is meant to be worked.
-function computePace(challenge: Challenge, theme: any) {
-  if (challenge.current >= challenge.target) return { text: tr('Target reached.'), color: theme.success };
-  const cadence = challenge.cadence ?? 'cumulative';
-  const daysLeft = challenge.deadlineTs
-    ? Math.max(0, Math.ceil((challenge.deadlineTs - Date.now()) / 86400000))
-    : null;
-
-  // One-shot — there's no rate to project; it's done in a single act.
-  if (cadence === 'oneshot') {
-    if (daysLeft === null) return { text: tr('Do it once.'), color: theme.textSub };
-    if (daysLeft === 0) return { text: tr('Last day to do it.'), color: theme.danger };
-    return { text: tr('{daysLeft}d to do it.', { daysLeft }), color: theme.textSub };
-  }
-
-  // Daily — the target IS a day count; pace is "can you still log every
-  // remaining day to the line?" rather than an extrapolated rate.
-  if (cadence === 'daily') {
-    const remaining = Math.max(0, challenge.target - challenge.current);
-    if (daysLeft === null) return { text: tr(remaining === 1 ? '{remaining} day to go.' : '{remaining} days to go.', { remaining }), color: theme.textSub };
-    if (remaining > daysLeft) return { text: tr('Behind · {remaining}d short at one a day.', { remaining: remaining - daysLeft }), color: theme.danger };
-    const slack = daysLeft - remaining;
-    if (slack === 0) return { text: tr('On track · every remaining day counts.'), color: theme.textSub };
-    return { text: tr('On track · {slack}d of slack.', { slack }), color: theme.success };
-  }
-
-  // Cumulative — extrapolate the current rate (the original projection).
-  if (challenge.current === 0) return { text: tr('Awaiting first log.'), color: theme.textSub };
-  const elapsedDays = Math.max(1, (Date.now() - challenge.createdAt) / 86400000);
-  const ratePerDay = challenge.current / elapsedDays;
-  const remaining = challenge.target - challenge.current;
-  const projectedDays = Math.ceil(remaining / ratePerDay);
-  if (daysLeft === null) return { text: tr('~{projectedDays}d remaining at current rate.', { projectedDays }), color: theme.textSub };
-  const buffer = daysLeft - projectedDays;
-  if (buffer >= 0) return { text: tr('Pace optimal · {buffer}d buffer.', { buffer }), color: theme.success };
-  return { text: tr('Off pace · projected {buffer}d late.', { buffer: Math.abs(buffer) }), color: theme.danger };
-}
-
-const ActivityRingCard = React.memo(({
-  challenge, theme, calSystem, onPress, onLongPress, onReview,
-}: {
-  challenge: Challenge;
-  theme: any;
-  calSystem: CalendarSystem;
-  onPress: () => void;
-  onLongPress: () => void;
-  onReview: () => void;
-}) => {
-  const isDead = challenge.deadState === 'dead' || challenge.deadState === 'resurrected';
-  const progress = Math.min(1, challenge.current / challenge.target);
-  const isDone = progress >= 1;
-  // Auto-urgency. The data field on Challenge stays so a future
-  // surface could override; we deliberately don't expose the picker
-  // anymore — the deadline-distance heuristic in `getUrgencyLevel`
-  // is the only signal that matters in practice.
-  const urgLevel = isDead || isDone ? 'none' as ChallengeUrgency : getUrgencyLevel(challenge.deadlineTs, challenge.urgencyStyle);
-  const urgCol = urgencyColor(urgLevel);
-
-  // Static urgency uses the "Drift" treatment from the art-tab sandbox —
-  // a continuous ±0.5px translateX sine drift, 4s period, running only
-  // while urgLevel === 'static'. There is no coloured border for Static;
-  // the drift IS the signal, paired with the amber deadline text below.
-  // For the other states the value stays at 0 (no transform). Native
-  // driver keeps the loop off the JS thread.
-  const drift = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (urgLevel !== 'static') {
-      drift.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(drift, { toValue: 1,  duration: 2000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(drift, { toValue: -1, duration: 2000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [urgLevel, drift]);
-  const driftTranslateX = drift.interpolate({ inputRange: [-1, 1], outputRange: [-0.5, 0.5] });
-
-  // Deadline label — sentence case to match the rest of the card,
-  // honors the user's calendar system (Shamsi or Gregorian).
-  const deadlineLabel = useMemo(() => {
-    if (!challenge.deadlineTs) return tr('No deadline');
-    const days = Math.ceil((challenge.deadlineTs - Date.now()) / 86400000);
-    if (days < 0) return tr('{days}d overdue', { days: Math.abs(days) });
-    if (days === 0) return tr('Today');
-    if (days === 1) return tr('Tomorrow');
-    if (days <= 14) return tr('{days} days left', { days });
-    const dt = new Date(challenge.deadlineTs);
-    if (calSystem === 'shamsi') {
-      const s = getShamsiDateParts(dt);
-      return monthDay(SHAMSI_MONTHS[s.month - 1], s.day);
-    }
-    return gregorianDate(dt);
-  }, [challenge.deadlineTs, calSystem]);
-
-  // Ring is the small "tile-corner" size now that cards are 2-column
-  // grid tiles rather than full-width rows. 50px / 5px stroke matches
-  // the art-tab Strip candidate that won round 14.
-  const ringSize = 50;
-  const stroke = 5;
-  const radius = (ringSize - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - progress);
-  const percent = Math.round(progress * 100);
-
-  // 7-day log strip — pinned to the bottom edge of every grid tile.
-  // Computed from challenge.logDates (a Set of 'YYYY-MM-DD' strings),
-  // memoised so the strip doesn't rebuild while the user spam-taps +1
-  // (current changes, logDates only when a fresh day flips). Includes
-  // an `isToday` flag so the rightmost cell can show an outline when
-  // today hasn't been logged yet — the user's most useful at-a-glance
-  // signal on the tab.
-  const last7 = useMemo(() => {
-    const logs = challenge.logDates || [];
-    const set = new Set(logs);
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const out: { logged: boolean; isToday: boolean }[] = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today); d.setDate(today.getDate() - i);
-      const str = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      out.push({ logged: set.has(str), isToday: i === 0 });
-    }
-    return out;
-  }, [challenge.logDates]);
-
-  if (isDead) {
-    // Fixed-height container so DeadCardOverlay (absoluteFill) has
-    // room for header + body + progress bar + REVIEW button.
-    return (
-      <TouchableOpacity activeOpacity={0.96} onPress={onReview} style={{ marginBottom: 12 }}>
-        <View style={{ height: 195, borderRadius: 18, overflow: 'hidden', position: 'relative', backgroundColor: '#0A0A0A' }}>
-          <DeadCardOverlay challenge={challenge} theme={theme} onReview={onReview} />
-        </View>
-      </TouchableOpacity>
-    );
-  }
-
-  // Border treatment per urgency — none/static get a neutral thin
-  // border (Static's signal is the drift animation above, not colour);
-  // haemorrhage replaces the uniform border with a 3px coloured left
-  // tab and no border on the other sides. Mirrors the art-tab
-  // "Haemorrhage · Edge" candidate. The deadline text below keeps the
-  // urgency colour either way, so the category is still readable from
-  // the typographic accent even when the border weight is symmetric.
-  const isHaem = urgLevel === 'haemorrhage';
-  const borderStyle = isHaem
-    ? {
-        borderTopWidth: 0, borderRightWidth: 0, borderBottomWidth: 0,
-        borderLeftWidth: 3, borderLeftColor: L1_COLOR,
-      }
-    : { borderWidth: 1, borderColor: theme.border };
-  const titleIsRtl = isRtl(challenge.title);
-  // Grid Strip tile (round 14 winner from the art-tab sandbox). Vertical
-  // layout: small ring (top-left), title (2 lines max), days-left, then
-  // the 7-day log strip pinned to the bottom edge via flex spacer. The
-  // outer Animated.View carries the Drift transform when urgLevel ==
-  // 'static'; the Edge treatment (3px left tab) lives on borderStyle.
-  // No marginBottom — the parent grid's row spacing is provided by the
-  // surrounding View's `gap`.
-  return (
-    <Animated.View style={{ transform: [{ translateX: driftTranslateX }] }}>
-    <TouchableOpacity
-      activeOpacity={0.96}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      delayLongPress={350}
-      style={{
-        backgroundColor: theme.surface,
-        borderRadius: 14,
-        padding: 14,
-        minHeight: 152,
-        ...borderStyle,
-      }}
-    >
-      <View style={{ width: ringSize, height: ringSize, justifyContent: 'center', alignItems: 'center' }}>
-        <Svg width={ringSize} height={ringSize} style={{ transform: [{ rotate: '-90deg' }] }}>
-          <Circle cx={ringSize / 2} cy={ringSize / 2} r={radius}
-            stroke={theme.border} strokeWidth={stroke} fill="none"
-          />
-          <Circle cx={ringSize / 2} cy={ringSize / 2} r={radius}
-            stroke={challenge.color} strokeWidth={stroke} fill="none"
-            strokeDasharray={`${circumference}`}
-            strokeDashoffset={dashOffset}
-            strokeLinecap="round"
-          />
-        </Svg>
-        <View style={{ position: 'absolute', alignItems: 'center' }}>
-          <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', letterSpacing: -0.3 }}>
-            {percentText(percent)}
-          </Text>
-        </View>
-      </View>
-      <Text
-        style={{
-          color: theme.textMain, fontSize: 13.5, fontWeight: '700', letterSpacing: -0.2,
-          marginTop: 10,
-          textAlign: textAlignFor(titleIsRtl),
-          writingDirection: titleIsRtl ? 'rtl' : 'ltr',
-        }}
-        numberOfLines={2}
-      >
-        {challenge.title}
-      </Text>
-      <Text
-        style={{
-          color: urgLevel !== 'none' ? urgCol : theme.textSub,
-          fontSize: 11,
-          fontWeight: urgLevel !== 'none' ? '700' : '500',
-          marginTop: 4,
-          textAlign: textAlignFor(titleIsRtl),
-        }}
-      >
-        {deadlineLabel}
-      </Text>
-      {/* Flex spacer pushes the strip to the bottom edge regardless of
-          how many title lines the card needs, so every strip anchors at
-          the same place across the grid row. */}
-      <View style={{ flex: 1, minHeight: 8 }} />
-      <View style={{ flexDirection: 'row', gap: 2 }}>
-        {last7.map((d, i) => (
-          <View key={i} style={{
-            flex: 1, height: 9, borderRadius: 2,
-            backgroundColor: d.logged ? challenge.color : 'transparent',
-            borderColor: d.isToday && !d.logged ? theme.textMain : theme.border,
-            borderWidth: d.logged ? 0 : (d.isToday ? 1.5 : 1),
-          }} />
-        ))}
-      </View>
-    </TouchableOpacity>
-    </Animated.View>
-  );
-}, (prev, next) => (
-  prev.challenge.id === next.challenge.id &&
-  prev.challenge.current === next.challenge.current &&
-  prev.challenge.target === next.challenge.target &&
-  prev.challenge.deadState === next.challenge.deadState &&
-  prev.challenge.deadlineTs === next.challenge.deadlineTs &&
-  prev.challenge.title === next.challenge.title &&
-  prev.challenge.color === next.challenge.color &&
-  prev.challenge.unit === next.challenge.unit &&
-  // logDates reference changes when a new day is added (the store
-  // builds a new array via spread). Reference equality is enough — the
-  // store never mutates the existing array in place.
-  prev.challenge.logDates === next.challenge.logDates &&
-  prev.theme === next.theme &&
-  prev.calSystem === next.calSystem
-));
-
-// ── ROSTER: shared bits ──────────────────────────────────────────────────
-// Short deadline label for the Roster (sentence case, calendar-aware).
-function rosterDeadline(c: Challenge, calSystem: CalendarSystem): string {
-  if (!c.deadlineTs) return tr('No deadline');
-  const d = Math.ceil((c.deadlineTs - Date.now()) / 86400000);
-  if (d < 0) return tr('{d}d over', { d: Math.abs(d) });
-  if (d === 0) return tr('Today');
-  if (d === 1) return tr('Tomorrow');
-  if (d <= 14) return tr('{d}d left', { d });
-  const dt = new Date(c.deadlineTs);
-  if (calSystem === 'shamsi') { const s = getShamsiDateParts(dt); return monthDay(SHAMSI_MONTHS_SHORT[s.month - 1], s.day); }
-  return gregorianDate(dt);
-}
-// Cadence-aware one-liner — what this challenge's progress MEANS right now.
-function rosterStatus(c: Challenge, chain: ReturnType<typeof computeChain>): string {
-  if (c.current >= c.target) return tr('Line held.');
-  const cadence = c.cadence ?? 'cumulative';
-  if (cadence === 'daily') return chain.current > 0 ? tr('{current}-day chain', { current: chain.current }) : (c.current > 0 ? tr('Chain broken') : tr('Start the chain'));
-  if (cadence === 'oneshot') return tr('One and done');
-  return tr('{current} of {target} {unit}', { current: c.current, target: c.target, unit: c.unit });
-}
-
-// ── ROSTER CARD ──────────────────────────────────────────────────────────
-// The chosen design (BOLD, from the art-tab studies). A full-width band whose
-// fill is a REVERSED gradient — soft where the title sits (so text stays
-// clean), hottest at the leading edge: the front of the progress reads like a
-// wavefront. On mount the fill (and the bright leading edge) sweep up from 0,
-// staggered down the list. The status line under the title rides a
-// high-contrast neutral so it never muddies. Done → a check; ≤72h → red.
-const ROSTER_LO = 0.10, ROSTER_HI = 0.80; // BOLD alpha range
-// Roster card — UI-thread only (reanimated): staggered entrance, a scaleX
-// gradient fill (no JS-thread `width` animation = no list jank), a counting %,
-// press feedback, and the prototype's TAP-TO-LOG (+1) interaction. The top card
-// is the "hero" and gets a gentle breathing wash + a slow light sheen. Tap to
-// log progress; long-press opens the full detail view (which holds Edit).
-const RosterCard = React.memo(({ challenge, theme, calSystem, index, hero, still, onBump, onOpen }: {
-  challenge: Challenge; theme: any; calSystem: CalendarSystem; index: number; hero: boolean;
-  /** Drawn as it stands, without coming in: the face of the page that opens from it. */
-  still?: boolean;
-  onBump: () => void; onOpen: (place: Place | null) => void;
-}) => {
-  const c = challenge;
-  const pct = Math.min(1, c.current / c.target);
-  const done = c.current >= c.target;
-  const chain = useMemo(() => computeChain(c), [c.logDates, c.cadence]);
-  const titleRtl = isRtl(c.title);
-  const isDark = theme.isDark;
-  const daysLeft = c.deadlineTs ? Math.ceil((c.deadlineTs - Date.now()) / 86400000) : null;
-  const knife = !done && daysLeft !== null && daysLeft >= 0 && daysLeft <= 3;
-  const resurrected = !!c.resurrectedBefore;  // brought back from the dead once
-  const metaCol = done ? c.color : knife ? theme.danger : hexToRgba(theme.textMain, isDark ? 0.74 : 0.82);
-  const meta = `${rosterStatus(c, chain)}${done ? '' : `${DOT}${rosterDeadline(c, calSystem)}`}`;
-
-  const card = useRef<View>(null);
-  const fill = useSharedValue(still ? pct : 0);   // 0→pct, drives the bar + the counting %
-  const press = useSharedValue(0);  // finger-down scale
-  const pop = useSharedValue(0);    // kick on each log
-  const breathe = useSharedValue(0);
-  const sheen = useSharedValue(0);
-  const mounted = useRef(false);
-
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      if (still) return;
-      fill.value = withDelay(index * 70 + 120, withTiming(pct, { duration: 800, easing: ReEasing.out(ReEasing.cubic) }));
-      return;
-    }
-    // a log happened (c.current changed) — spring the fill + kick the card
-    fill.value = withSpring(pct, { damping: 15, stiffness: 150 });
-    pop.value = withSequence(withTiming(1, { duration: 110 }), withTiming(0, { duration: 260 }));
-  }, [c.current, c.target]);
-
-  // The tab stays mounted when it blurs. Stop both loops rather than spending frames offscreen.
-  useFocusEffect(useCallback(() => {
-    if (!hero || still) return;
-    const start = () => {
-      breathe.value = withRepeat(withSequence(
-        withTiming(1, { duration: 1700, easing: ReEasing.inOut(ReEasing.ease) }),
-        withTiming(0, { duration: 1700, easing: ReEasing.inOut(ReEasing.ease) }),
-      ), -1, false);
-      sheen.value = withRepeat(withSequence(
-        withTiming(1, { duration: 1000, easing: ReEasing.in(ReEasing.quad) }),
-        withTiming(1, { duration: 3200 }),
-        withTiming(0, { duration: 0 }),
-      ), -1, false);
-    };
-    const stop = () => { cancelAnimation(breathe); cancelAnimation(sheen); };
-    if (AppState.currentState === 'active') start();
-    const app = AppState.addEventListener('change', state => { if (state === 'active') start(); else stop(); });
-    return () => { stop(); app.remove(); };
-  }, [hero, still, breathe, sheen]));
-
-  const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(press.value, [0, 1], [1, 0.97]) + pop.value * 0.04 }] }));
-  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
-  const heroGlow = useAnimatedStyle(() => ({ opacity: 0.05 + breathe.value * 0.10 }));
-  const sheenStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(sheen.value, [0, 0.12, 0.88, 1], [0, 0.08, 0.08, 0]),
-    transform: [{ translateX: interpolate(sheen.value, [0, 1], [-180, 460]) }, { rotate: '18deg' }],
-  }));
-  const pctProps = useAnimatedProps(() => ({ text: percentText(Math.round(fill.value * 100)), defaultValue: percentText(Math.round(fill.value * 100)) } as any));
-
-  return (
-    <Reanimated.View
-      entering={still ? undefined : FadeInDown.delay(index * 70).springify().damping(15).stiffness(140)}
-      exiting={still ? undefined : FadeOut.duration(280)} layout={LinearTransition.springify().damping(26).stiffness(110)}
-      style={{ marginBottom: 10 }}
-    >
-      <Pressable ref={card} onPress={onBump} onLongPress={() => placeOf(card, onOpen)} delayLongPress={300}
-        onPressIn={() => { press.value = withTiming(1, { duration: 90 }); }}
-        onPressOut={() => { press.value = withTiming(0, { duration: 170 }); }}
-      >
-        <Reanimated.View style={[{ height: 92, borderRadius: 16, overflow: 'hidden', backgroundColor: hexToRgba(c.color, isDark ? 0.07 : 0.09), justifyContent: 'center' }, cardStyle]}>
-          {/* progress fill — scaleX from the leading edge (UI-thread, no layout).
-              Transforms and gradients are physical, so both flip by hand in RTL. */}
-          <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', transformOrigin: IS_RTL ? 'right' : 'left' }, fillStyle]}>
-            <LinearGradient colors={[hexToRgba(c.color, ROSTER_LO), hexToRgba(c.color, ROSTER_HI)] as [string, string]} start={{ x: IS_RTL ? 1 : 0, y: 0 }} end={{ x: IS_RTL ? 0 : 1, y: 0 }} style={StyleSheet.absoluteFill} />
-          </Reanimated.View>
-          {/* hero: breathing wash + slow light sheen */}
-          {hero && <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.color }, heroGlow]} />}
-          {hero && <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', top: -30, bottom: -30, width: 36, backgroundColor: '#FFFFFF' }, sheenStyle]} />}
-
-          <View style={{ paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 4 }}>
-                <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, flex: 1, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{c.title}</Text>
-                {resurrected ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: hexToRgba(c.color, 0.18), paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                    <Feather name="rotate-ccw" size={9} color={c.color} />
-                    <Text style={{ color: c.color, fontSize: 9, fontWeight: '900', letterSpacing: 1 }}>{tr('RISEN')}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={{ color: metaCol, fontSize: 12, fontWeight: '700' }}>{meta}</Text>
-            </View>
-            {done ? <Feather name="check" size={26} color={c.color} /> : (
-              <View style={{ alignItems: 'flex-end' }}>
-                <ReanimatedTextInput editable={false} pointerEvents="none" underlineColorAndroid="transparent" animatedProps={pctProps}
-                  style={{ ...uiFont, color: theme.textMain, fontSize: 26, fontWeight: '900', letterSpacing: -1, padding: 0, margin: 0, minWidth: 72, textAlign: IS_RTL ? 'left' : 'right' }} />
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{ratio(c.current, c.target)}</Text>
-              </View>
-            )}
-          </View>
-        </Reanimated.View>
-      </Pressable>
-    </Reanimated.View>
-  );
-}, (p, n) => p.challenge === n.challenge && p.theme === n.theme && p.calSystem === n.calSystem && p.index === n.index && p.hero === n.hero && p.still === n.still);
 
 const CompletionBurst = ({ color, visible }: { color: string; visible: boolean }) => {
   const anims = useRef(Array.from({ length: 12 }, () => new Animated.Value(0))).current;
@@ -1491,99 +998,6 @@ const ChallengeTeaser = ({ theme, revealAt, onReveal }: { theme: any; revealAt: 
   );
 };
 
-// ── GRAVEYARD SCREEN ────────────────────────────────────────────────
-// Promoted from a tab inside the Storage sheet to its own full-screen
-// surface — the Graveyard is a place you visit, not a drawer. Each
-// buried challenge becomes a portrait "case file" card with a case ID,
-// title, cause-of-death line, and a clinical dead-message. An ambient
-// scan-line crawls across the entire screen at 1% opacity to echo the
-// surveillance aesthetic of the bury ceremony.
-//
-// Tapping a case file routes to the existing ReviewModal, which lets
-// the user resurrect (one final chance, new deadline) or leave it. The
-// resurrect path is the "take it back" interaction the redesign spec
-// asks for, without rebuilding it.
-// ── GRAVEYARD ────────────────────────────────────────────────────────────
-// Rebuilt from scratch. A quiet place you visit, not a surveillance console —
-// each buried line gets a dignified "headstone": its name, a one-line epitaph
-// in its own words, how far it got, when it was set down, and a calm way to
-// bring it back. No scan-line, no case-ID, no monospace, no blood-red. The
-// flow is unchanged: tapping a stone opens the Review sheet (resurrect / leave).
-const GraveyardScreen = ({ visible, challenges, theme, onClose, onTap, onDelete }: { visible: boolean; challenges: Challenge[]; theme: any; onClose: () => void; onTap: (c: Challenge) => void; onDelete: (c: Challenge) => void; }) => {
-  const isDark = theme.isDark;
-  return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-        <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Graveyard.')}</Text>
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 6 }}>
-              {challenges.length === 0 ? tr('Nothing buried yet.') : tr('{count} buried · remembered, not deleted', { count: challenges.length })}
-            </Text>
-          </View>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-            <Feather name="x" size={22} color={theme.textSub} />
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
-          {challenges.length === 0 ? (
-            <EmptyState scene="headstone" title={tr('The graveyard is empty.')} body={tr('What you bury rests here. Not deleted — remembered.')} theme={theme} />
-          ) : (
-            challenges.map(c => {
-              const buriedDate = c.buriedAt ? gregorianDate(new Date(c.buriedAt), { year: true }) : '';
-              const msg = getDeadMessage(c);
-              const pct = Math.round(Math.min(1, c.current / c.target) * 100);
-              const titleRtl = isRtl(c.title);
-              const muted = hexToRgba(c.color, isDark ? 0.55 : 0.6);
-              return (
-                <TouchableOpacity
-                  key={c.id}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onTap(c); }}
-                  onLongPress={() => onDelete(c)}
-                  delayLongPress={3000}
-                  activeOpacity={0.85}
-                  style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 18, borderWidth: 1, borderColor: theme.border, padding: 20 }}
-                >
-                  {/* Name + when it was set down */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                    <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: muted }} />
-                    <Text
-                      numberOfLines={1}
-                      style={{ flex: 1, color: theme.textMain, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, opacity: 0.92, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}
-                    >
-                      {c.title}
-                    </Text>
-                    {buriedDate ? <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>{buriedDate}</Text> : null}
-                  </View>
-
-                  {/* Epitaph — its own quiet words */}
-                  <Text style={{ color: theme.textSub, fontSize: 13.5, fontWeight: '500', fontStyle: 'italic', lineHeight: 20, marginBottom: 14 }}>
-                    {msg.text}
-                  </Text>
-
-                  {/* How far it got */}
-                  <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
-                    <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: muted, borderRadius: 2 }} />
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: c.current, target: c.target, unit: c.unit })}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                      <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', opacity: 0.8 }}>{tr('Bring it back')}</Text>
-                      <Feather name={dirIcon('arrow-right')} size={13} color={theme.textSub} />
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })
-          )}
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
-  );
-};
-
 const LINK_INCREMENT_MAX = 99;
 
 const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onClose }: { visible: boolean; challenge: Challenge | null; habits: Habit[]; theme: any; insets: { bottom: number }; onSave: (id: string, links: ChallengeLink[]) => void; onClose: () => void; }) => {
@@ -1673,64 +1087,6 @@ const HabitLinkModal = ({ visible, challenge, habits, theme, insets, onSave, onC
   );
 };
 
-const ReviewModal = ({ visible, challenge: asked, theme, insets, calSystem, onResurrect, onBury, onClose }: { visible: boolean; challenge: Challenge | null; theme: any; insets: { bottom: number }; calSystem: CalendarSystem; onResurrect: (id: string, ts: number) => void; onBury: (id: string) => void; onClose: () => void; }) => {
-  const [newTs, setNewTs] = useState<number | undefined>();
-  // The one asked about last stays on the sheet while it leaves.
-  const [challenge, setChallenge] = useState(asked);
-  if (asked && asked !== challenge) setChallenge(asked);
-  // Bring-back is once per challenge, and never from the graveyard. `isPermanent`
-  // hides the Resurrect button when the goal already used its one life
-  // (resurrectedBefore — survives burial) OR is already buried. A buried goal
-  // just rests in the graveyard: no bring-back, no re-bury.
-  const buried = challenge?.deadState === 'buried';
-  const isPermanent = buried || challenge?.deadState === 'resurrected' || !!challenge?.resurrectedBefore;
-  useEffect(() => { if (visible) setNewTs(undefined); }, [visible]);
-  if (!challenge) return null;
-  const pct = Math.round(Math.min(1, challenge.current / challenge.target) * 100);
-  const msg = getDeadMessage(challenge);
-  const titleRtl = isRtl(challenge.title);
-  const isDark = theme.isDark;
-  return (
-    <Sheet visible={visible} onClose={onClose} theme={theme} gripGap={20} style={{ paddingHorizontal: 24, maxHeight: '92%', paddingBottom: Math.max(insets.bottom, 20) }}>
-      <SheetPull>
-        <View style={{ marginBottom: 22 }}>
-          <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
-          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{isPermanent ? tr('This one didn’t make it.') : tr('The deadline passed. Your call.')}</Text>
-        </View>
-      </SheetPull>
-      <SheetScroll showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
-        {/* What happened — its own quiet words, the stake you set, how far it got. */}
-        <View style={{ backgroundColor: theme.bg, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 18, marginBottom: 20 }}>
-          <Text style={{ color: theme.textSub, fontSize: 13.5, fontWeight: '500', fontStyle: 'italic', lineHeight: 20, marginBottom: 14 }}>{msg.text}</Text>
-          {challenge.punishment ? (
-            <Text style={{ color: '#F59E0B', fontSize: 12, fontWeight: '700', marginBottom: 14 }}>{tr('On the line: {punishment}', { punishment: challenge.punishment })}</Text>
-          ) : null}
-          <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
-            <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: theme.textSub, borderRadius: 2 }} />
-          </View>
-          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
-        </View>
-        {!isPermanent && (
-          <>
-            <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 12 }}>{tr('BRING IT BACK — PICK A NEW DEADLINE')}</Text>
-            <CalendarPicker value={newTs} onChange={setNewTs} theme={theme} calSystem={calSystem} />
-            <TouchableOpacity disabled={!newTs} onPress={() => { if (newTs) { onResurrect(challenge.id, newTs); onClose(); } }} style={[styles.saveBtn, { backgroundColor: newTs ? L3_COLOR : theme.border, alignItems: 'center', marginTop: 14, marginBottom: 12, paddingVertical: 16 }]}>
-              <Text style={{ color: newTs ? '#FFF' : theme.textSub, fontWeight: '800', fontSize: 15 }}>{tr('Resurrect')}</Text>
-              <Text style={{ color: newTs ? 'rgba(255,255,255,0.65)' : theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('One more attempt.')}</Text>
-            </TouchableOpacity>
-          </>
-        )}
-        {!buried && (
-          <TouchableOpacity onPress={() => { onBury(challenge.id); onClose(); }} style={[styles.saveBtn, { backgroundColor: hexToRgba(L1_COLOR, isDark ? 0.08 : 0.06), borderWidth: 1, borderColor: hexToRgba(L1_COLOR, 0.22), alignItems: 'center', paddingVertical: 16, marginBottom: 20 }]}>
-            <Text style={{ color: L1_COLOR, fontWeight: '800', fontSize: 15 }}>{tr('Bury it')}</Text>
-            <Text style={{ color: hexToRgba(L1_COLOR, 0.5), fontSize: 11, fontWeight: '600', marginTop: 2 }}>{tr('Move to the graveyard — remembered, not gone.')}</Text>
-          </TouchableOpacity>
-        )}
-      </SheetScroll>
-    </Sheet>
-  );
-};
-
 const SoftDeleteOverlay = ({ visible, title, subtitle, confirmLabel, cancelLabel, onConfirm, onCancel, theme }: { visible: boolean; title: string; subtitle?: string; confirmLabel: string; cancelLabel: string; onConfirm: () => void; onCancel: () => void; theme: any; }) => {
   const isDark = theme.isDark;
   // A transparent RN Modal — NOT a zIndex overlay. A plain absolute view rendered at the
@@ -1761,981 +1117,8 @@ const SoftDeleteOverlay = ({ visible, title, subtitle, confirmLabel, cancelLabel
   );
 };
 
-const GraveyardBuryOverlay = ({ visible, challenge, onConfirm, onCancel, theme }: { visible: boolean; challenge: Challenge | null; onConfirm: () => void; onCancel: () => void; theme: any; }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: visible ? 1 : 0, duration: visible ? 360 : 200, useNativeDriver: true }).start();
-  }, [visible]);
-  if (!visible || !challenge) return null;
-  const msg = getDeadMessage(challenge);
-  const pct = Math.round(Math.min(1, challenge.current / challenge.target) * 100);
-  const isDark = theme.isDark;
-  const titleRtl = isRtl(challenge.title);
-  return (
-    <Animated.View style={{ position: 'absolute', inset: 0, backgroundColor: theme.bg, zIndex: 300, opacity: fadeAnim }}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <SafeAreaView style={{ flex: 1, justifyContent: 'center', padding: 36 }}>
-        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 2.5, marginBottom: 22 }}>{tr('BURY THIS')}</Text>
-        <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 24, fontWeight: '800', letterSpacing: -0.5, marginBottom: 10, textAlign: textAlignFor(titleRtl), writingDirection: titleRtl ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '500', fontStyle: 'italic', lineHeight: 21, marginBottom: 28 }}>{msg.text}</Text>
-        <View style={{ height: 3, backgroundColor: theme.border, borderRadius: 2, overflow: 'hidden', marginBottom: 8 }}>
-          <View style={{ height: '100%', width: `${Math.max(2, pct)}%`, backgroundColor: theme.textSub, borderRadius: 2 }} />
-        </View>
-        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>{tr('Reached {pct}% · {current}/{target} {unit}', { pct, current: challenge.current, target: challenge.target, unit: challenge.unit })}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', opacity: 0.8, marginBottom: 44 }}>{tr('It moves to the graveyard. You can still find it there.')}</Text>
-        <TouchableOpacity onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 200); onConfirm(); }} style={{ paddingVertical: 16, borderWidth: 1, borderColor: hexToRgba(L1_COLOR, 0.35), borderRadius: 12, alignItems: 'center', marginBottom: 14 }}><Text style={{ color: L1_COLOR, fontSize: 14, fontWeight: '800', letterSpacing: 0.5 }}>{tr('Bury it')}</Text></TouchableOpacity>
-        <TouchableOpacity onPress={onCancel} style={{ paddingVertical: 12, alignItems: 'center' }}><Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Leave it')}</Text></TouchableOpacity>
-      </SafeAreaView>
-    </Animated.View>
-  );
-};
-
-const AchievedModal = ({ visible, challenges, theme, insets, onClose, onMarkIncomplete, onMoveToTrash }: { visible: boolean; challenges: Challenge[]; theme: any; insets: { bottom: number }; onClose: () => void; onMarkIncomplete: (c: Challenge) => void; onMoveToTrash: (c: Challenge) => void; }) => {
-  const [expanded, setExpanded] = useState<string | null>(null);
-  // Local undo-confirmation target. Routed through the existing
-  // SoftDeleteOverlay so the dialog visually matches the rest of the
-  // tab's destructive-action confirmations (the prior version used
-  // the platform Alert which felt out of place).
-  const [undoTarget, setUndoTarget] = useState<Challenge | null>(null);
-  const achieved = challenges.filter(c => c.deadState === 'achieved').sort((a, b) => (b.achievedAt || 0) - (a.achievedAt || 0));
-  const isDark = theme.isDark;
-  // Podium tints — gold / silver / bronze for the top 3 most-recent
-  // achievements. Replaced the medal emoji 🥇🥈🥉 (which clashed with
-  // the otherwise monochrome Feather-icon UI) with a circular badge
-  // showing a colored "1/2/3" rank number — same visual hierarchy,
-  // more-consistent typography.
-  const PODIUM = ['#F59E0B', '#9CA3AF', '#CD7C2F'];
-  return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, paddingBottom: 16 }}>
-          <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 }}>{tr('Achieved')}</Text>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}><Feather name="x" size={22} color={theme.textSub} /></TouchableOpacity>
-        </View>
-        {achieved.length === 0 ? (
-          <EmptyState scene="summit" title={tr('Nothing completed yet.')} body={tr('Every challenge you carry to the end stays here.')} theme={theme} />
-        ) : (
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 60) }} showsVerticalScrollIndicator={false}>
-            {achieved.map((c, idx) => {
-              const isExp = expanded === c.id;
-              const ad = c.achievedAt ? gregorianDate(new Date(c.achievedAt)) : '';
-              return (<View key={c.id} style={{ marginBottom: 12 }}>
-                <TouchableOpacity activeOpacity={0.85} onPress={() => setExpanded(isExp ? null : c.id)} style={{ padding: 20, borderRadius: 18, borderWidth: 1, borderColor: hexToRgba(c.color, 0.38), backgroundColor: theme.surface, borderLeftWidth: 3, borderLeftColor: c.color }}>
-                  {idx < 3 && (
-                    <View style={{ position: 'absolute', top: 16, right: 16, width: 22, height: 22, borderRadius: 11, backgroundColor: hexToRgba(PODIUM[idx], 0.15), borderWidth: 1, borderColor: hexToRgba(PODIUM[idx], 0.4), justifyContent: 'center', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 11, fontWeight: '900', color: PODIUM[idx] }}>{num(idx + 1)}</Text>
-                    </View>
-                  )}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                    <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: hexToRgba(c.color, 0.12), justifyContent: 'center', alignItems: 'center' }}>
-                      <Feather name="check" size={14} color={c.color} />
-                    </View>
-                    {/* Right padding reserves space under the podium
-                        medal (top:16/right:16, 22 wide) on the top 3
-                        cards. LTR titles already ellipsized before
-                        hitting the medal because the truncation cuts
-                        from the right; RTL titles start AT the right
-                        edge of this container though, so the first
-                        Persian character was sitting directly under
-                        the medal. The padding pushes both directions
-                        clear with no visible cost in LTR. */}
-                    <View style={{ flex: 1, paddingRight: idx < 3 ? 30 : 0 }}>
-                      <Text
-                        style={{
-                          color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 0.2,
-                          textAlign: textAlignFor(isRtl(c.title)),
-                          writingDirection: isRtl(c.title) ? 'rtl' : 'ltr',
-                        }}
-                        numberOfLines={1}
-                      >
-                        {c.title}{c.wasResurrected ? <Text style={{ color: theme.success, fontSize: 12 }}> †</Text> : null}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', marginBottom: 8 }}><Text style={{ color: c.color, fontSize: 28, fontWeight: '900', letterSpacing: -1.5 }}>{num(c.current)}</Text><Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>{IS_FA ? ` از ${num(c.target)}` : `/${c.target}`} {c.unit}</Text></View>
-                  <Text style={{ color: c.color, fontSize: 9, fontWeight: '900' }}>{ad ? `${tr('COMPLETED')} ${ad}` : tr('COMPLETED')}</Text>
-                </TouchableOpacity>
-                {isExp && <View style={{ flexDirection: 'row', gap: 8, marginTop: 6, paddingHorizontal: 2 }}>
-                  {/* Edit button removed — editing a completed challenge
-                      doesn't make sense from this list; the Dossier is a
-                      record, not an editor. Undo is the only mutation
-                      available, and it now confirms before applying. */}
-                  <TouchableOpacity
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setUndoTarget(c); }}
-                    style={{ flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}
-                  >
-                    <Feather name="rotate-ccw" size={12} color={theme.textSub} />
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>{tr('Undo')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => { setExpanded(null); onMoveToTrash(c); }} style={{ flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(244,63,94,0.3)', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 5 }}><Feather name="trash-2" size={12} color={L1_COLOR} /><Text style={{ color: L1_COLOR, fontSize: 11, fontWeight: '800' }}>{tr('Trash')}</Text></TouchableOpacity>
-                </View>}
-              </View>);
-            })}
-          </ScrollView>
-        )}
-        {/* Undo confirmation — same overlay pattern as Trash / Delete-
-            Forever flows, kept inside AchievedModal so the achieved
-            list stays visible behind the dim. */}
-        <SoftDeleteOverlay
-          visible={!!undoTarget}
-          title={undoTarget?.title || ''}
-          subtitle={undoTarget ? tr('Last log undone. Goes back to {current} / {target} {unit}.', { current: Math.max(0, (undoTarget.current || 0) - 1), target: undoTarget.target, unit: undoTarget.unit }) : undefined}
-          confirmLabel={tr('UNDO IT.')}
-          cancelLabel={tr('Keep it.')}
-          onConfirm={() => {
-            if (undoTarget) {
-              setExpanded(null);
-              const target = undoTarget;
-              setUndoTarget(null);
-              onMarkIncomplete(target);
-            }
-          }}
-          onCancel={() => setUndoTarget(null)}
-          theme={theme}
-        />
-      </SafeAreaView>
-    </Modal>
-  );
-};
-
-// Animated wrappers — module-level so they're not recreated per render.
-// Driving the SVG circle and the count/percent text via Reanimated
-// shared values runs the visual updates on the UI thread, completely
-// bypassing React's render cycle. That's the only way to reliably show
-// "tap +1, count goes up by 1" under spam-tap conditions: React 18's
-// automatic batching coalesces fast successive state updates into one
-// commit, so any visual driven by React state will occasionally jump
-// by 2+ units. A shared value mutated synchronously on each tap snaps
-// the visual immediately and the store update can sync at its own pace.
+// Drawn on the UI thread, so a busy JS thread can't hold the ring back.
 const ReanimatedCircle = Reanimated.createAnimatedComponent(Circle);
-const ReanimatedTextInput = Reanimated.createAnimatedComponent(NativeTextInput);
-
-// ─── DETAIL VIEW SUB-COMPONENTS (memoized) ─────────────────────────────
-// Extracted so the heavy static sections (30-day strip, milestones list,
-// description) don't re-render on every +1 tap. The `current` field
-// changes each tick which forces the parent ChallengeDetailView to
-// re-render, but these sub-trees only depend on data that stays stable
-// across taps. Without these, spam-tapping the LOG button stacked
-// commits and visually "merged" two taps into one (+2) because each
-// render's commit ran past the next tap's arrival.
-
-type LogCell = { str: string; logged: boolean; isToday: boolean };
-
-const DetailLogStrip = React.memo(({ last30, color, theme, loggedCount }: {
-  last30: LogCell[]; color: string; theme: any; loggedCount: number;
-}) => (
-  <View>
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>
-        {tr('LAST 30 DAYS')}
-      </Text>
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.6 }}>
-        {tr('{loggedCount} logged', { loggedCount })}
-      </Text>
-    </View>
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      {last30.map(cell => (
-        <View
-          key={cell.str}
-          style={{
-            flex: 1,
-            aspectRatio: 0.5,
-            marginHorizontal: 1,
-            borderRadius: 3,
-            backgroundColor: cell.logged ? color : 'transparent',
-            borderColor: cell.isToday && !cell.logged ? theme.textMain : theme.border,
-            borderWidth: cell.logged ? 0 : (cell.isToday ? 1.5 : 1),
-          }}
-        />
-      ))}
-    </View>
-  </View>
-));
-
-const DetailDescription = React.memo(({ description, theme }: {
-  description: string; theme: any;
-}) => {
-  if (!description.trim()) return null;
-  const rtl = isRtl(description);
-  return (
-    <View>
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>
-        {tr('DESCRIPTION')}
-      </Text>
-      <Text
-        style={{
-          color: theme.textMain, fontSize: 15, lineHeight: 23, fontWeight: '500',
-          textAlign: textAlignFor(rtl),
-          writingDirection: rtl ? 'rtl' : 'ltr',
-        }}
-      >
-        {description}
-      </Text>
-    </View>
-  );
-});
-
-const DetailMilestones = React.memo(({ milestones, color, theme, onToggle }: {
-  milestones: Milestone[]; color: string; theme: any; onToggle: (id: string) => void;
-}) => {
-  if (!milestones || milestones.length === 0) return null;
-  return (
-    <View>
-      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>
-        {tr('MILESTONES')}
-      </Text>
-      {milestones.map((m, idx) => {
-        const mRtl = isRtl(m.text);
-        const isLast = idx === milestones.length - 1;
-        return (
-          <TouchableOpacity
-            key={m.id}
-            onPress={() => onToggle(m.id)}
-            style={{ flexDirection: rowFor(mRtl), alignItems: 'center', paddingVertical: 10, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: theme.border }}
-            activeOpacity={0.7}
-          >
-            <View style={{
-              width: 20, height: 20,
-              borderRadius: 6,
-              borderWidth: 2,
-              borderColor: m.completed ? color : theme.border,
-              backgroundColor: m.completed ? color : 'transparent',
-              justifyContent: 'center', alignItems: 'center',
-              marginRight: mRtl !== IS_RTL ? 0 : 14,
-              marginLeft: mRtl !== IS_RTL ? 14 : 0,
-            }}>
-              {m.completed && <Feather name="check" size={11} color="#FFF" />}
-            </View>
-            <Text style={{
-              color: m.completed ? theme.textSub : theme.textMain,
-              fontSize: 15, fontWeight: '500', flex: 1,
-              textDecorationLine: m.completed ? 'line-through' : 'none',
-              textAlign: textAlignFor(mRtl),
-              writingDirection: mRtl ? 'rtl' : 'ltr',
-            }}>
-              {m.text}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-});
-
-// Source tags for non-manual ledger entries. Manual/bulk logs are the user's
-// own taps, so they read plain (no tag); habit + deep-work advances earn a
-// quiet label so the history shows where the progress came from.
-const LEDGER_SOURCE_LABEL: Record<LedgerSource, string> = { manual: '', bulk: '', habit: tr('Habit'), deepwork: tr('Deep work') };
-
-const DetailLedger = React.memo(({ ledger, theme, calSystem, color }: {
-  ledger: LedgerEntry[]; theme: any; calSystem: CalendarSystem; color: string;
-}) => {
-  const entries = useMemo(() => tidyLedger(ledger).reverse(), [ledger]);
-  if (entries.length === 0) return null;
-  const MAX = 20;
-  const shown = entries.slice(0, MAX);
-  const hidden = entries.length - shown.length;
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 }}>{tr('HISTORY')}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.6 }}>
-          {tr(entries.length === 1 ? '{count} entry' : '{count} entries', { count: entries.length })}
-        </Text>
-      </View>
-      {shown.map((e, i) => {
-        const positive = e.delta >= 0;
-        const srcLabel = LEDGER_SOURCE_LABEL[e.source];
-        return (
-          <View key={e.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: i === shown.length - 1 ? 0 : 1, borderBottomColor: theme.border }}>
-            <Text style={{ color: positive ? color : theme.textSub, fontSize: 15, fontWeight: '900', minWidth: 40 }}>
-              {signed(e.delta)}
-            </Text>
-            <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '600', flex: 1 }}>
-              {formatLedgerStamp(e.ts, calSystem)}
-            </Text>
-            {srcLabel ? (
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '800', letterSpacing: 0.5, opacity: 0.7 }}>{srcLabel}</Text>
-            ) : null}
-          </View>
-        );
-      })}
-      {hidden > 0 ? (
-        <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', opacity: 0.5, marginTop: 10 }}>{tr('+{hidden} earlier', { hidden })}</Text>
-      ) : null}
-    </View>
-  );
-});
-
-// ─── CHALLENGE DETAIL VIEW ──────────────────────────────────────────────
-// Full-screen surface for a single challenge. Mirrors the Notes-tab
-// reader pattern: chevron-back + Edit button at top, ScrollView body
-// underneath. Shows the ring + meta header, ±1 LOG controls, a 30-day
-// log strip, description, milestones, and dated notes (add here, edit
-// recent ones, but remove only via the add/edit sheet).
-const ChallengeDetailView = ({
-  page, challenge, theme, calSystem, insets, from, onClose, onEdit, onTrash, onProgress,
-  onCustomLog, onToggleMilestone, onAddNote, onEditNote, onRemoveNote,
-}: {
-  page: React.RefObject<ExpandHandle | null>;
-  challenge: Challenge | null;
-  theme: any;
-  calSystem: CalendarSystem;
-  insets: { bottom: number };
-  from: Place | null;
-  /** Once the page is back in its card. */
-  onClose: () => void;
-  onEdit: () => void;
-  onTrash: () => void;
-  onProgress: (delta: number) => void;
-  onCustomLog: () => void;
-  onToggleMilestone: (milestoneId: string) => void;
-  onAddNote: (text: string) => void;
-  onEditNote: (noteId: string, newText: string) => void;
-  onRemoveNote: (noteId: string) => void;
-}) => {
-  const close = () => page.current?.close();
-  const [newNote, setNewNote] = useState('');
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [editingText, setEditingText] = useState('');
-  // Pull the note composer above the keyboard when it's focused (it's the last
-  // card in the detail). Ref-gated so the initial onContentSizeChange on mount
-  // doesn't yank the view to the bottom. Mirrors the Tasks form's keyboard feel.
-  const scrollRef = useRef<any>(null);
-  const noteFocusedRef = useRef(false);
-  const scrollNotesIntoView = useCallback(() => {
-    setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 60);
-  }, []);
-  // This detail is a fullScreen <Modal> — a detached native window that does NOT
-  // inherit the activity's keyboard resize, so the library's avoidance mis-measures
-  // (a black block) and plain undefined can't scroll. Drive the scroll's bottom
-  // padding off RN's own Keyboard events (which DO fire inside modals): add the
-  // keyboard's height so the composer at the bottom can scroll above it.
-  const [kbPad, setKbPad] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', e => setKbPad(e.endCoordinates.height));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKbPad(0));
-    return () => { show.remove(); hide.remove(); };
-  }, []);
-  // Once that height lands as padding, pull the composer into view — but only if
-  // it's the focused field, so editing a mid-list note doesn't yank to the bottom.
-  useEffect(() => {
-    if (kbPad > 0 && noteFocusedRef.current) scrollNotesIntoView();
-  }, [kbPad, scrollNotesIntoView]);
-
-  // Reset transient state when the user opens a different challenge,
-  // closes the view, or the challenge is unmounted by the parent.
-  useEffect(() => {
-    setNewNote('');
-    setEditingNoteId(null);
-    setEditingText('');
-  }, [challenge?.id]);
-
-  // ── Optimistic shared value ───────────────────────────────────────────
-  // Drives the count text, percent text, and ring's strokeDashoffset on
-  // the UI thread. Mutated synchronously in handlePlus/handleMinus so
-  // every tap visually advances by one regardless of React's batching.
-  //
-  // Resync rule: ONLY on challenge.id change (i.e., a different
-  // challenge opens). Watching challenge.current would clobber our
-  // optimistic mutations every time the store catches up — under
-  // batching, the committed `current` lags behind sharedCount.value,
-  // so the effect would reset the visual to a stale value.
-  const ringSize = 132;
-  const ringStroke = 10;
-  const ringRadius = (ringSize - ringStroke) / 2;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const sharedCount = useSharedValue(challenge?.current ?? 0);
-  // What we expect challenge.current to settle to once every committed
-  // tap has flushed. Bumped synchronously in onTapCommit/handleMinus —
-  // NOT in the worklet — so it always reflects taps that have crossed
-  // back to the JS thread, regardless of whether the 60ms flush has
-  // fired yet. The resync effect compares against this instead of
-  // sharedCount.value to tell our own pending writes apart from
-  // external mutations.
-  const expectedCurrentRef = useRef(challenge?.current ?? 0);
-  // Resync when a different challenge opens.
-  useEffect(() => {
-    if (challenge) {
-      sharedCount.value = challenge.current;
-      expectedCurrentRef.current = challenge.current;
-    }
-  }, [challenge?.id, sharedCount]);
-  // External-change resync. Only fires when challenge.current diverges
-  // from what our committed taps expect — i.e. the bulk custom-log
-  // modal or another component mutated the store. Our own onProgress
-  // flushes land at challenge.current === expectedCurrentRef.current
-  // and are skipped here, so the optimistic sharedCount.value never
-  // gets pulled backward by a stale store value showing up between a
-  // worklet bump and its runOnJS commit (the cause of the visible
-  // "+1, -1" jump under spam-tap).
-  useEffect(() => {
-    if (!challenge) return;
-    if (challenge.current === expectedCurrentRef.current) return;
-    expectedCurrentRef.current = challenge.current;
-    sharedCount.value = challenge.current;
-  }, [challenge?.current, sharedCount]);
-
-  const target = challenge?.target ?? 1;
-  const color = challenge?.color ?? '#10B981';
-  const ringAnimProps = useAnimatedProps(() => {
-    const p = Math.min(1, Math.max(0, sharedCount.value / target));
-    return { strokeDashoffset: ringCircumference * (1 - p) } as any;
-  }, [target, ringCircumference]);
-  // defaultValue must be dynamic so the FIRST render shows the actual
-  // count (not literal '0' — that was the regression that made the
-  // detail view flash 0% / 0/X on open).
-  const countAnimProps = useAnimatedProps(() => {
-    const v = num(Math.round(sharedCount.value));
-    return { text: v, defaultValue: v } as any;
-  });
-  const percentAnimProps = useAnimatedProps(() => {
-    const p = num(Math.round((sharedCount.value / target) * 100));
-    return { text: p, defaultValue: p } as any;
-  }, [target]);
-
-  // Spam-resilience: each tap mutates the Reanimated shared value
-  // synchronously (visual is instant) and accumulates a pending delta.
-  // The actual store commit is deferred to a 60 ms idle window so a
-  // burst of taps becomes ONE updateProgress call instead of N.
-  //
-  // updateProgress is heavy — it walks intents, checks dead-state
-  // transitions, runs achievement detection, and persists. Calling it
-  // per-tap was blocking the JS thread enough to drop ~half of rapid
-  // touches. Batching keeps the JS thread free for the touch system.
-  // Per-tap haptic still fires in handlePlus/handleMinus directly so
-  // the user feels every tap regardless of when the store catches up.
-  const pendingDeltaRef = useRef(0);
-  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flushNow = useCallback(() => {
-    if (flushTimerRef.current) {
-      clearTimeout(flushTimerRef.current);
-      flushTimerRef.current = null;
-    }
-    const delta = pendingDeltaRef.current;
-    pendingDeltaRef.current = 0;
-    if (delta !== 0) onProgress(delta);
-  }, [onProgress]);
-  const scheduleFlush = useCallback(() => {
-    if (flushTimerRef.current) return;
-    flushTimerRef.current = setTimeout(flushNow, 60);
-  }, [flushNow]);
-
-  // The minus button stays on JS-thread / TouchableOpacity since it
-  // isn't spam-tapped — single discrete decrements. Same accumulate +
-  // schedule-flush pattern as the tap gesture's commit path.
-  const handleMinus = useCallback(() => {
-    if (!challenge) return;
-    if (sharedCount.value <= 0) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    sharedCount.value = sharedCount.value - 1;
-    pendingDeltaRef.current -= 1;
-    expectedCurrentRef.current -= 1;
-    scheduleFlush();
-  }, [scheduleFlush, sharedCount]);
-
-  // ── +1 LOG button: native Tap + LongPress (gesture-handler) ──────────
-  //
-  // Every previous attempt to fix spam-tap drops kept the recognition
-  // logic on the JS thread (TouchableOpacity → Pressable → raw
-  // responder API). They all leak ~half the taps under a fast burst
-  // because RN's JS responder system has to arbitrate every touch
-  // against the parent ScrollView's pan recognizer, and that round-
-  // trip falls behind under load — the ScrollView claims/terminates
-  // every other touch (see facebook/react-native#36710, #27355).
-  //
-  // The fix is to push recognition to the native gesture system via
-  // react-native-gesture-handler. Gesture.Tap runs activation entirely
-  // on the UI thread, with no per-touch JS round-trip; bursts at 10+
-  // Hz register cleanly. The ScrollView around us also has to be the
-  // gesture-handler ScrollView (GHScrollView) so the two recognizers
-  // negotiate natively instead of via the JS responder.
-  //
-  //   Tap       maxDistance(10)  — slide off > 10px → cancel, no commit
-  //   Tap       maxDuration(350) — held longer → falls through to LongPress
-  //   LongPress minDuration(350) — fires onCustomLog
-  //   Exclusive — long-press wins if held; otherwise tap commits at release
-  //
-  // The shared value is bumped on the UI thread inside the worklet so
-  // the visual updates instantly. runOnJS schedules the haptic +
-  // pending-delta accumulation + flush on the JS side; that work no
-  // longer gates the recognizer.
-  const onTapCommit = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    pendingDeltaRef.current += 1;
-    expectedCurrentRef.current += 1;
-    scheduleFlush();
-  }, [scheduleFlush]);
-  const onLongPress = useCallback(() => {
-    // Commit any pending taps before opening the modal — the modal
-    // reads the current count from the store, so it'd see a stale
-    // value if we left a batch un-flushed.
-    flushNow();
-    onCustomLog();
-  }, [flushNow, onCustomLog]);
-  const tapGesture = useMemo(() =>
-    Gesture.Tap()
-      .maxDuration(350)
-      .maxDistance(10)
-      .numberOfTaps(1)
-      .onEnd((_e, success) => {
-        'worklet';
-        if (!success) return;
-        if (sharedCount.value >= target) return;
-        sharedCount.value = sharedCount.value + 1;
-        runOnJS(onTapCommit)();
-      }),
-    [target, sharedCount, onTapCommit]
-  );
-  const longPressGesture = useMemo(() =>
-    Gesture.LongPress()
-      .minDuration(350)
-      .maxDistance(10)
-      .onStart(() => {
-        'worklet';
-        runOnJS(onLongPress)();
-      }),
-    [onLongPress]
-  );
-  const composedGesture = useMemo(
-    () => Gesture.Exclusive(longPressGesture, tapGesture),
-    [longPressGesture, tapGesture]
-  );
-
-  useEffect(() => () => {
-    // Flush any pending batched delta on unmount so taps captured in
-    // the last 60 ms window aren't lost when the user dismisses the
-    // view.
-    flushNow();
-  }, [flushNow]);
-
-  // 30-day log strip + notes — memoized ABOVE the early return so the hook
-  // order never changes between renders (challenge is null only before the
-  // detail sheet has a selection). Null-safe so they're inert when empty.
-  const logDates = challenge?.logDates || [];
-  const last30 = useMemo(() => {
-    const result: { str: string; logged: boolean; isToday: boolean }[] = [];
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const set = new Set(logDates);
-    for (let i = 29; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      const str = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      result.push({ str, logged: set.has(str), isToday: i === 0 });
-    }
-    return result;
-  }, [logDates]);
-  const loggedInLast30 = useMemo(
-    () => last30.reduce((n, c) => n + (c.logged ? 1 : 0), 0),
-    [last30]
-  );
-  const notes = useMemo(
-    () => (challenge?.noteEntries || []).slice().sort((a, b) => b.createdAt - a.createdAt),
-    [challenge?.noteEntries]
-  );
-
-  if (!challenge) return null;
-
-  const isDark = theme.isDark;
-  const progress = Math.min(1, challenge.current / challenge.target);
-  const isDone = challenge.current >= challenge.target;
-  const percent = Math.round(progress * 100);
-  const pace = computePace(challenge, theme);
-
-  // Deadline label — same logic as the card; sentence case, calendar-aware.
-  const deadlineLabel = (() => {
-    if (!challenge.deadlineTs) return tr('No deadline');
-    const days = Math.ceil((challenge.deadlineTs - Date.now()) / 86400000);
-    if (days < 0) return tr('{days}d overdue', { days: Math.abs(days) });
-    if (days === 0) return tr('Today');
-    if (days === 1) return tr('Tomorrow');
-    if (days <= 14) return tr('{days} days left', { days });
-    const dt = new Date(challenge.deadlineTs);
-    if (calSystem === 'shamsi') {
-      const s = getShamsiDateParts(dt);
-      return monthDay(SHAMSI_MONTHS[s.month - 1], s.day);
-    }
-    return gregorianDate(dt);
-  })();
-
-  // Note edit window — entries older than this become read-only, so the journal
-  // log reads like a record rather than a scratchpad. (last30 / loggedInLast30 /
-  // notes are memoized above the early return so the hook order stays stable.)
-  const NOTE_EDIT_WINDOW_MS = 3 * 86400000;
-
-  const startEdit = (noteId: string, text: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setEditingNoteId(noteId);
-    setEditingText(text);
-  };
-  const cancelEdit = () => {
-    setEditingNoteId(null);
-    setEditingText('');
-  };
-  const saveEdit = () => {
-    if (!editingNoteId || !editingText.trim()) { cancelEdit(); return; }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onEditNote(editingNoteId, editingText.trim());
-    cancelEdit();
-  };
-  const submitNew = () => {
-    if (!newNote.trim()) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onAddNote(newNote.trim());
-    setNewNote('');
-  };
-
-  // Card Stack — recessed page bg, each section sits on its own
-  // surface card. The hero card uses the "underline" treatment: title
-  // gets a short 3px color rule below it, tying it to the ring's color
-  // without painting any chrome. This is the design picked from the
-  // art-tab sandbox after iterating through frames, glows, washes, and
-  // brand-colored cards — typographic accent beat all of those.
-  const pageBg = isDark ? '#050505' : '#EFEFF1';
-  const cardStyle = {
-    backgroundColor: theme.surface,
-    borderRadius: 18,
-    borderWidth: 1, borderColor: theme.border,
-    padding: 22, marginBottom: 14,
-    overflow: 'hidden' as const,
-  };
-
-  return (
-    // Transparent, so the list is still there while the page grows out of its card.
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
-      {/* GestureHandlerRootView is required INSIDE the Modal — RN
-          Modals render in a separate native window on iOS, outside
-          the screen-level root view, so gestures (Gesture.Tap on the
-          LOG button) wouldn't fire without their own root here. */}
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Expand
-          ref={page} from={from} ground={pageBg} onClosed={onClose}
-          face={<RosterCard still challenge={challenge} theme={theme} calSystem={calSystem} index={0} hero={false} onBump={close} onOpen={close} />}
-        >
-        <PagePart style={{ flex: 1 }}>
-        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-          <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-
-          {/* Header — back chevron on left, Edit pill on right. No
-              bottom border now: the recessed page bg + floating cards
-              already provide the visual separation. */}
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 }}>
-            <TouchableOpacity onPress={close} hitSlop={15} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Feather name={dirIcon('chevron-left')} size={22} color={theme.textMain} />
-              <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Challenges')}</Text>
-            </TouchableOpacity>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              {/* Trash lives here in the view now — delete used to be buried at
-                  the bottom of the edit sheet (hold → view → edit → scroll). */}
-              <TouchableOpacity onPress={onTrash} hitSlop={10} style={{ width: 36, height: 36, borderRadius: 100, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
-                <Feather name="trash-2" size={15} color={L1_COLOR} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={onEdit} style={{ backgroundColor: theme.surface, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: theme.border }}>
-                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 13 }}>{tr('Edit')}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* KeyboardAvoidingView + persist-on-tap so the Add-note input
-              and edit textareas stay reachable when the keyboard is up,
-              dragging the scroll never closes the keyboard, and an
-              explicit tap on empty content does. */}
-          <View style={{ flex: 1 }}>
-          {/* Gesture-handler ScrollView — the +1 LOG button uses
-              Gesture.Tap, which only negotiates cleanly with the
-              native gesture system. Plain RN ScrollView would still
-              steal touches via the JS responder under spam. */}
-          <GHScrollView
-            ref={scrollRef}
-            contentContainerStyle={{ padding: 16, paddingBottom: Math.max(insets.bottom, 24) + 80 + kbPad }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
-          >
-            {/* Hero card — ring + count driven by a Reanimated shared
-                value so they update on the UI thread, immediately, on
-                every tap. React state-based numerals would batch under
-                spam-tap and visually merge two taps into +2. The
-                action row lives inside the same card so the press
-                target is anchored to the same surface as the count. */}
-            <View style={cardStyle}>
-              <View style={{ alignItems: 'center', paddingTop: 8 }}>
-                <View style={{ width: ringSize, height: ringSize, justifyContent: 'center', alignItems: 'center' }}>
-                  <Svg width={ringSize} height={ringSize} style={{ transform: [{ rotate: '-90deg' }] }}>
-                    <Circle cx={ringSize / 2} cy={ringSize / 2} r={ringRadius}
-                      stroke={theme.border} strokeWidth={ringStroke} fill="none"
-                    />
-                    <ReanimatedCircle cx={ringSize / 2} cy={ringSize / 2} r={ringRadius}
-                      stroke={color} strokeWidth={ringStroke} fill="none"
-                      strokeDasharray={`${ringCircumference}`}
-                      strokeLinecap="round"
-                      animatedProps={ringAnimProps}
-                    />
-                  </Svg>
-                  <View style={{ position: 'absolute', alignItems: 'center' }}>
-                    <View style={{ flexDirection: rowFor(false), alignItems: 'baseline', gap: 2 }}>
-                      <ReanimatedTextInput
-                        editable={false}
-                        defaultValue={num(percent)}
-                        animatedProps={percentAnimProps}
-                        style={{ ...uiFont, color: theme.textMain, fontSize: 36, fontWeight: '800', letterSpacing: -1.5, padding: 0, textAlign: 'center', minWidth: 60 }}
-                      />
-                      <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{IS_FA ? '٪' : '%'}</Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 2 }}>
-                      <ReanimatedTextInput
-                        editable={false}
-                        defaultValue={num(challenge.current)}
-                        animatedProps={countAnimProps}
-                        style={{ ...uiFont, color: theme.textSub, fontSize: 11, fontWeight: '600', padding: 0, textAlign: 'center', minWidth: 24 }}
-                      />
-                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>{IS_FA ? ` از ${num(challenge.target)}` : ` / ${challenge.target}`}</Text>
-                    </View>
-                  </View>
-                </View>
-                {/* Title — given an explicit full width and 2 line cap.
-                    Without `width: '100%'` the parent's alignItems:center
-                    shrinks the Text container around its longest measured
-                    word, which truncates Persian and other RTL strings
-                    even at small lengths. */}
-                <Text
-                  style={{
-                    color: theme.textMain, fontSize: 22, fontWeight: '700',
-                    letterSpacing: -0.5, marginTop: 18, textAlign: 'center',
-                    width: '100%',
-                    writingDirection: isRtl(challenge.title) ? 'rtl' : 'ltr',
-                  }}
-                  numberOfLines={2}
-                >
-                  {challenge.title}
-                </Text>
-                {/* Underline — the 3e treatment. A short 3px rule in
-                    the challenge color, sitting between the title and
-                    the meta. Pulls color into the typography without
-                    painting frames around the card. */}
-                <View style={{ height: 3, width: 36, backgroundColor: challenge.color, borderRadius: 2, marginTop: 10 }} />
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '500', marginTop: 8 }}>
-                  {deadlineLabel}
-                </Text>
-                <Text style={{ color: pace.color, fontSize: 12, fontWeight: '600', marginTop: 6 }}>
-                  {pace.text}
-                </Text>
-              </View>
-
-              {/* Action — same ±1 / LOG ONE row, now anchored inside
-                  the hero card. */}
-              {isDone ? (
-                <View style={{
-                  height: 54, borderRadius: 14,
-                  backgroundColor: hexToRgba(challenge.color, 0.12),
-                  borderWidth: 1, borderColor: hexToRgba(challenge.color, 0.35),
-                  justifyContent: 'center', alignItems: 'center',
-                  flexDirection: 'row', gap: 8, marginTop: 22,
-                }}>
-                  <Feather name="check" size={16} color={challenge.color} />
-                  <Text style={{ color: challenge.color, fontSize: 13, fontWeight: '700', letterSpacing: 1.5 }}>{tr('COMPLETE')}</Text>
-                </View>
-              ) : (
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 22 }}>
-                  <TouchableOpacity
-                    onPress={handleMinus}
-                    disabled={challenge.current === 0}
-                    activeOpacity={0.85}
-                    style={{ width: 60, height: 54, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center', opacity: challenge.current === 0 ? 0.4 : 1 }}
-                  >
-                    <Feather name="minus" size={20} color={theme.textMain} />
-                  </TouchableOpacity>
-                  {/* +1 LOG — wrapped in GestureDetector so tap and
-                      long-press are recognized natively on the UI
-                      thread. See the gesture composition above for
-                      the full rationale and behavior matrix. */}
-                  <GestureDetector gesture={composedGesture}>
-                    <View
-                      style={{
-                        flex: 1, height: 54, borderRadius: 14,
-                        backgroundColor: challenge.color,
-                        justifyContent: 'center', alignItems: 'center',
-                        flexDirection: 'row', gap: 10,
-                      }}
-                    >
-                      <Feather name="plus" size={20} color="#FFF" />
-                      <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '700', letterSpacing: 1.5 }}>{tr('LOG ONE')}</Text>
-                    </View>
-                  </GestureDetector>
-                </View>
-              )}
-            </View>
-
-            {/* 30-day log strip — extracted into a memoized component
-                that only re-renders when its data changes. Per-tap
-                challenge.current updates leave its props identical, so
-                React.memo's shallow check skips the whole 30-cell map. */}
-            <View style={cardStyle}>
-              <DetailLogStrip last30={last30} color={challenge.color} theme={theme} loggedCount={loggedInLast30} />
-            </View>
-
-            {challenge.description && challenge.description.trim() ? (
-              <View style={cardStyle}>
-                <DetailDescription description={challenge.description || ''} theme={theme} />
-              </View>
-            ) : null}
-
-            {challenge.milestones && challenge.milestones.length > 0 ? (
-              <View style={cardStyle}>
-                <DetailMilestones milestones={challenge.milestones || []} color={challenge.color} theme={theme} onToggle={onToggleMilestone} />
-              </View>
-            ) : null}
-
-            {/* History ledger — every logged event with its amount + time.
-                Hidden until there's at least one entry. */}
-            {challenge.ledger && challenge.ledger.length > 0 ? (
-              <View style={cardStyle}>
-                <DetailLedger ledger={challenge.ledger} theme={theme} calSystem={calSystem} color={challenge.color} />
-              </View>
-            ) : null}
-
-            {/* Notes — dated journal entries. Adding happens here; the
-                ×-remove control is intentionally only on the edit sheet
-                so this surface stays focused on writing. Entries are
-                editable for 3 days after creation; older ones turn
-                read-only so the log reads as a record. */}
-            <View style={cardStyle}>
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>
-                {tr('NOTES')}
-              </Text>
-              {notes.length > 0 ? notes.map(entry => {
-                const isEditing = editingNoteId === entry.id;
-                const isEditable = Date.now() - entry.createdAt < NOTE_EDIT_WINDOW_MS;
-                return (
-                  <View key={entry.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '700', letterSpacing: 0.8 }}>
-                        {formatNoteDate(entry.createdAt, calSystem)}
-                      </Text>
-                      {!isEditing ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                          {isEditable ? (
-                            <TouchableOpacity onPress={() => startEdit(entry.id, entry.text)} hitSlop={10}>
-                              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700' }}>{tr('Edit')}</Text>
-                            </TouchableOpacity>
-                          ) : (
-                            <Feather name="lock" size={11} color={theme.textSub} style={{ opacity: 0.4 }} />
-                          )}
-                          {/* Remove — moved here from the edit sheet, which
-                              no longer exposes notes at all. Tap deletes
-                              the entry; no confirmation since the parent
-                              keeps the noteEntries array on the challenge
-                              and this is reversible until next save. */}
-                          <TouchableOpacity
-                            onPress={() => {
-                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                              onRemoveNote(entry.id);
-                            }}
-                            hitSlop={10}
-                          >
-                            <Feather name="x" size={13} color={theme.textSub} />
-                          </TouchableOpacity>
-                        </View>
-                      ) : null}
-                    </View>
-                    {isEditing ? (
-                      <View>
-                        <TextInput
-                          value={editingText}
-                          onChangeText={setEditingText}
-                          multiline
-                          autoFocus
-                          style={{
-                            color: theme.textMain,
-                            fontSize: 15, fontWeight: '500', lineHeight: 22,
-                            paddingVertical: 8, paddingHorizontal: 0,
-                            minHeight: 60, textAlignVertical: 'top',
-                            textAlign: inputAlignFor(inputIsRtl(editingText)),
-                            writingDirection: isRtl(editingText) ? 'rtl' : 'ltr',
-                          }}
-                        />
-                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-                          <TouchableOpacity onPress={cancelEdit} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: theme.border }}>
-                            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Cancel')}</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity onPress={saveEdit} disabled={!editingText.trim()} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: editingText.trim() ? theme.textMain : theme.border }}>
-                            <Text style={{ color: editingText.trim() ? theme.bg : theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('Save')}</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ) : (
-                      <Text
-                        style={{
-                          color: theme.textMain, fontSize: 15, fontWeight: '500', lineHeight: 22,
-                          textAlign: textAlignFor(isRtl(entry.text)),
-                          writingDirection: isRtl(entry.text) ? 'rtl' : 'ltr',
-                        }}
-                      >
-                        {entry.text}
-                      </Text>
-                    )}
-                  </View>
-                );
-              }) : (
-                <Text style={{ color: theme.textSub, fontSize: 13, fontStyle: 'italic', opacity: 0.6, marginBottom: 12 }}>
-                  {tr('No notes yet.')}
-                </Text>
-              )}
-
-              {/* Add input — paragraph-weight, hairline border, plus
-                  a circular Add button. Same shape as the inline note
-                  composer in the edit sheet so the user encounters one
-                  consistent gesture. */}
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 14 }}>
-                <TextInput
-                  value={newNote}
-                  onChangeText={setNewNote}
-                  onFocus={() => { noteFocusedRef.current = true; scrollNotesIntoView(); }}
-                  onBlur={() => { noteFocusedRef.current = false; }}
-                  onContentSizeChange={() => { if (noteFocusedRef.current) scrollNotesIntoView(); }}
-                  multiline
-                  placeholder={notes.length === 0 ? tr('Why this matters. From you to you.') : tr('Add a note for today…')}
-                  placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
-                  style={{
-                    color: theme.textMain,
-                    fontSize: 15, fontWeight: '500', lineHeight: 22,
-                    paddingVertical: 10, paddingHorizontal: 0,
-                    minHeight: 44, textAlignVertical: 'top',
-                    flex: 1,
-                    borderBottomWidth: 1, borderBottomColor: theme.border,
-                    textAlign: inputAlignFor(inputIsRtl(newNote)),
-                    writingDirection: isRtl(newNote) ? 'rtl' : 'ltr',
-                  }}
-                />
-                <TouchableOpacity
-                  onPress={submitNew}
-                  disabled={!newNote.trim()}
-                  style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: newNote.trim() ? theme.textMain : theme.border, justifyContent: 'center', alignItems: 'center', marginBottom: 6 }}
-                >
-                  <Feather name="plus" size={16} color={newNote.trim() ? theme.bg : theme.textSub} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </GHScrollView>
-          </View>
-        </SafeAreaView>
-        </PagePart>
-        </Expand>
-      </GestureHandlerRootView>
-    </Modal>
-  );
-};
-
-
-// The React.memo'd cards above are anonymous arrows; give them display names
-// (React DevTools + react/display-name).
-ActivityRingCard.displayName = 'ActivityRingCard';
-RosterCard.displayName = 'RosterCard';
-DetailLogStrip.displayName = 'DetailLogStrip';
-DetailDescription.displayName = 'DetailDescription';
-DetailMilestones.displayName = 'DetailMilestones';
-DetailLedger.displayName = 'DetailLedger';
 
 // ── THE LEDGER ──────────────────────────────────────────────────────────────
 // Rewards to claim, punishments to pay. Reads/writes the store; stakes are
@@ -3010,13 +1393,16 @@ export default function ChallengesScreen() {
     setRosterAnimKey(k => k + 1);
   }, []));
 
-  // Full-screen detail view target. Tapping a card opens this view;
-  // long-pressing the card jumps straight to the add/edit sheet. The
-  // inline expand pattern was removed — the detail view carries
-  // everything it had plus the 30-day strip, description, and notes.
+  // The challenge whose page is open.
   const [detailChallengeId, setDetailChallengeId] = useState<string | null>(null);
   // The card the page opened from, and goes back into; none when it opened from a reminder.
   const [openedFrom, setOpenedFrom] = useState<Place | null>(null);
+  // While its page sinks away it still shows the challenge as it was.
+  const [sinking, setSinking] = useState<Challenge | null>(null);
+  // The menu of a card that is held.
+  const [actionsFor, setActionsFor] = useState<Challenge | null>(null);
+  // What can be taken back, until nothing covers the tab.
+  const [offer, setOffer] = useState<{ message: string; undo: () => void } | null>(null);
   // A tapped deadline notice opens the challenge it is about.
   useTappedItem('/challenges', (id) => {
     if (useAppStore.getState().challenges.some(c => c.id === id)) { setOpenedFrom(null); setDetailChallengeId(id); }
@@ -3025,13 +1411,7 @@ export default function ChallengesScreen() {
   // Habit-link target (was previously bound to selectedChallenge).
   // Set when the user taps "Link Habits" inside the edit sheet.
   const [habitLinkChallenge, setHabitLinkChallenge] = useState<Challenge | null>(null);
-  // Custom-log target (was previously bound to selectedChallenge).
-  // Set when the user long-presses the inline +1 LOG button.
-  const [customLogChallenge, setCustomLogChallenge] = useState<Challenge | null>(null);
-
   // Modals & Bottom Sheets
-  const [reviewChallenge, setReviewChallenge] = useState<Challenge | null>(null);
-  const [achievedVisible, setAchievedVisible] = useState(false);
   const [achievementsVisible, setAchievementsVisible] = useState(false);
   // Add/edit is now a full-screen Modal (matching the Notes/Tasks
   // editors), not a bottom sheet. Visibility is controlled by state
@@ -3052,18 +1432,12 @@ export default function ChallengesScreen() {
   // Close the storage when leaving this tab — a sheet shouldn't linger open across
   // a tab switch. useFocusEffect's cleanup runs on blur.
   useFocusEffect(useCallback(() => () => storageSheetRef.current?.dismiss(), []));
-  // Graveyard is now its own full-screen surface, not a tab in the
-  // storage sheet. Storage becomes trash-only — kept as a sheet because
-  // trash actions (restore / delete forever) are transactional.
-  const [graveyardOpen, setGraveyardOpen] = useState(false);
-
   const [completionCeremony, setCompletionCeremony] = useState<{ challenge: Challenge; isFirst: boolean; wasResurrected: boolean } | null>(null);
   const [currentNarrator, setCurrentNarrator] = useState<NarratorMoment | null>(null);
 
+  // Asked about before it is deleted from the trash for good.
   const [softDeleteTarget, setSoftDeleteTarget] = useState<Challenge | null>(null);
-  const [softDeleteMode, setSoftDeleteMode] = useState<'trash' | 'forever' | null>(null);
   const [purgeAllVisible, setPurgeAllVisible] = useState(false);
-  const [graveyardBuryTarget, setGraveyardBuryTarget] = useState<Challenge | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
 
   // Form State
@@ -3077,12 +1451,6 @@ export default function ChallengesScreen() {
   const [noteEntries, setNoteEntries] = useState<NoteEntry[]>([]);
   const [urgencyStyle, setUrgencyStyle] = useState<UrgencyStyle>('auto'); const [reward, setReward] = useState(''); const [punishment, setPunishment] = useState('');
   const [milestones, setMilestones] = useState<Milestone[]>([]); const [newMs, setNewMs] = useState(''); const [color, setColor] = useState(CHALLENGE_DEFAULT); const [icon, setIcon] = useState<keyof typeof Feather.glyphMap>('target');
-  // Custom-amount logger — opened by long-pressing the inline +1 LOG
-  // button on a card's expanded view. "Hidden power" pattern: tap
-  // logs +1, hold to log a bulk amount. Visibility is derived from
-  // customLogChallenge being non-null; the value lives in its own
-  // state so it persists across re-renders while the modal is open.
-  const [customLogValue, setCustomLogValue] = useState('');
   const [calOpen, setCalOpen] = useState(false);
   const [deadlineTs, setDeadlineTs] = useState<number | undefined>();
   // ── Capsule-locked finish ──
@@ -3096,19 +1464,16 @@ export default function ChallengesScreen() {
 
   useFocusEffect(useCallback(() => {
     const onBackPress = () => {
-      if (customLogChallenge) { setCustomLogChallenge(null); return true; }
       if (habitLinkChallenge) { setHabitLinkChallenge(null); return true; }
-      if (reviewChallenge) { setReviewChallenge(null); return true; }
-      if (achievedVisible) { setAchievedVisible(false); return true; }
       if (achievementsVisible) { setAchievementsVisible(false); return true; }
-      if (detailChallengeId) { setDetailChallengeId(null); return true; }
+      if (detailChallengeId) { detailPage.current?.close(); return true; }
       if (presetsOpen) { presetsSheetRef.current?.dismiss(); return true; }
       if (storageOpen) { storageSheetRef.current?.dismiss(); return true; }
       return false; // nothing open here: back does what it does on the other tabs
     };
     const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => subscription.remove();
-  }, [customLogChallenge, habitLinkChallenge, reviewChallenge, achievedVisible, achievementsVisible, detailChallengeId, presetsOpen, storageOpen]));
+  }, [habitLinkChallenge, achievementsVisible, detailChallengeId, presetsOpen, storageOpen]));
 
   const isAchUnlocked = useCallback((id: AchievementId, achs: Achievement[]) => achs.some(a => a.id === id && a.unlockedAt), []);
   const queueNarrator = useCallback((ids: AchievementId[], currentAchs: Achievement[], firstTime = true) => {
@@ -3384,17 +1749,27 @@ export default function ChallengesScreen() {
 
   const addMs = () => { if (!newMs.trim()) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setMilestones(p => [...p, { id: Date.now().toString(), text: newMs.trim(), completed: false }]); setNewMs(''); };
 
-  const requestTrash = useCallback((c: Challenge) => { setSoftDeleteTarget(c); setSoftDeleteMode('trash'); }, []);
-  const confirmTrash = useCallback(() => {
-    if (!softDeleteTarget) return;
-    saveChallenges((useAppStore.getState().challenges as Challenge[]).map(c => c.id === softDeleteTarget.id ? { ...c, deadState: 'trash' as DeadState, deletedAt: Date.now() } : c), true);
-    setAddEditOpen(false); detailPage.current?.leave(); setSoftDeleteTarget(null); setSoftDeleteMode(null);
-  }, [softDeleteTarget]);
-  const requestDeleteForever = useCallback((c: Challenge) => { setSoftDeleteTarget(c); setSoftDeleteMode('forever'); }, []);
+  // Going to the graveyard or the trash is not asked about: it can be taken back. A narration
+  // or ceremony may start with it, and the offer waits until that is over.
+  useEffect(() => {
+    if (!offer || currentNarrator || completionCeremony) return;
+    offerUndo('challenges', offer.message, offer.undo);
+    setOffer(null);
+  }, [offer, currentNarrator, completionCeremony]);
+  const putAway = useCallback((id: string, to: 'buried' | 'trash') => {
+    const all = useAppStore.getState().challenges as Challenge[];
+    const was = all.find(c => c.id === id);
+    if (!was) return;
+    if (detailPage.current) { setSinking(was); detailPage.current.leave(); }
+    const now = Date.now();
+    saveChallenges(all.map(c => c.id === id ? { ...c, deadState: to, ...(to === 'buried' ? { buriedAt: now } : { deletedAt: now }) } : c), true);
+    setOffer({ message: to === 'buried' ? TO_GRAVEYARD : TO_TRASH, undo: () => saveChallenges((useAppStore.getState().challenges as Challenge[]).map(c => c.id === id ? putBack(c, was) : c), true) });
+  }, []);
+  const requestDeleteForever = useCallback((c: Challenge) => setSoftDeleteTarget(c), []);
   const confirmDeleteForever = useCallback(() => {
     if (!softDeleteTarget) return;
     saveChallenges((useAppStore.getState().challenges as Challenge[]).filter(c => c.id !== softDeleteTarget.id), true);
-    setSoftDeleteTarget(null); setSoftDeleteMode(null);
+    setSoftDeleteTarget(null);
   }, [softDeleteTarget]);
   const restoreFromTrash = useCallback((id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -3408,28 +1783,21 @@ export default function ChallengesScreen() {
     setPurgeAllVisible(false);
   }, []);
 
-  const requestBury = useCallback((id: string) => {
-    const c = (useAppStore.getState().challenges as Challenge[]).find(x => x.id === id);
-    if (c) setGraveyardBuryTarget(c);
-  }, []);
-  const confirmBury = useCallback(() => {
-    if (!graveyardBuryTarget) return;
+  const bury = useCallback((c: Challenge) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    const currentChallenges = useAppStore.getState().challenges as Challenge[];
-    saveChallenges(currentChallenges.map(c => c.id === graveyardBuryTarget.id ? { ...c, deadState: 'buried' as DeadState, buriedAt: Date.now() } : c), true);
-    const buriedCount = currentChallenges.filter(c => c.deadState === 'buried').length + 1;
+    putAway(c.id, 'buried');
+    const buriedCount = (useAppStore.getState().challenges as Challenge[]).filter(x => x.deadState === 'buried').length;
     const currentAchs = useAppStore.getState().achievements as Achievement[];
     const ids: AchievementId[] = [];
     if (buriedCount === 1 && !isAchUnlocked('initiation', currentAchs)) ids.push('initiation');
     if (buriedCount >= 3 && !isAchUnlocked('graveyard_grows', currentAchs)) ids.push('graveyard_grows');
     if (buriedCount >= 5 && !isAchUnlocked('ghost', currentAchs)) ids.push('ghost');
     if (ids.length > 0) handleAchievementQueue(ids);
-    setGraveyardBuryTarget(null);
-  }, [graveyardBuryTarget, isAchUnlocked, handleAchievementQueue]);
+  }, [putAway, isAchUnlocked, handleAchievementQueue]);
 
-  const handleResurrect = useCallback((id: string, ts: number) => {
+  const handleBringBack = useCallback((id: string, deadline: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    saveChallenges((useAppStore.getState().challenges as Challenge[]).map(c => c.id === id ? { ...c, deadState: 'active' as DeadState, deadlineTs: ts, reviewedAt: Date.now(), wasResurrected: true, resurrectedBefore: true } : c), true);
+    saveChallenges((useAppStore.getState().challenges as Challenge[]).map(c => c.id === id ? bringBack(c, deadline, Date.now()) : c), true);
     handleAchievementQueue(['second_chance', 'narrator_noticed']);
   }, [handleAchievementQueue]);
 
@@ -3447,23 +1815,7 @@ export default function ChallengesScreen() {
   }, []);
 
   // ─── DATA PREP ───
-  const activeChallenges = useMemo(() => {
-    return challenges.filter(c => c.deadState !== 'buried' && c.deadState !== 'achieved' && c.deadState !== 'trash');
-  }, [challenges]);
-
-  // Roster split, memoized so it recomputes only when the active set changes —
-  // not on every unrelated re-render (progress taps, modal toggles, theme flips).
-  // No sort: challenges hold their natural creation order, so logging progress
-  // never reshuffles the list under you.
-  const { roster, rosterReviewable } = useMemo(() => {
-    const alive = activeChallenges.filter(c => c.deadState !== 'dead' && c.deadState !== 'resurrected');
-    const reviewable = activeChallenges.filter(c => c.deadState === 'dead' || c.deadState === 'resurrected');
-    return { roster: alive, rosterReviewable: reviewable };
-  }, [activeChallenges]);
-
-  const buriedChallenges = useMemo(() => challenges.filter(c => c.deadState === 'buried'), [challenges]);
   const trashChallenges = useMemo(() => challenges.filter(c => c.deadState === 'trash'), [challenges]);
-  const achievedCount = useMemo(() => challenges.filter(c => c.deadState === 'achieved').length, [challenges]);
   // Preset IDs that the picker should HIDE — currently active states
   // (active / dead / resurrected) and 'achieved' (already won). We
   // intentionally do NOT include 'buried' or 'trash' here, so failed
@@ -3491,21 +1843,7 @@ export default function ChallengesScreen() {
     return withWeekday(WEEKDAYS[d.getDay()], gregorianDate(d));
   }, [calSystem, today]);
 
-  // Stable detail-view callbacks. Reading the target id via the
-  // detailChallengeId in deps lets each callback close over a constant
-  // value while the detail view is open, so React.memo on the detail
-  // view's static sub-components actually hits across taps.
-  const detailOnProgress = useCallback((delta: number) => {
-    if (!detailChallengeId) return;
-    updateProgress(detailChallengeId, delta);
-  }, [detailChallengeId, updateProgress]);
-  const detailOnCustomLog = useCallback(() => {
-    if (!detailChallengeId) return;
-    const c = (useAppStore.getState().challenges as Challenge[]).find(x => x.id === detailChallengeId);
-    if (!c) return;
-    setCustomLogValue('');
-    setCustomLogChallenge(c);
-  }, [detailChallengeId]);
+  // Stable, so the memoized parts of the page rest while something is logged.
   const detailOnToggleMilestone = useCallback((mid: string) => {
     if (!detailChallengeId) return;
     const cur = useAppStore.getState().challenges as Challenge[];
@@ -3535,12 +1873,43 @@ export default function ChallengesScreen() {
       ? { ...x, noteEntries: (x.noteEntries || []).filter(e => e.id !== noteId) }
       : x));
   }, [detailChallengeId]);
-  const detailOnClose = useCallback(() => setDetailChallengeId(null), []);
-  const detailOnEdit = useCallback(() => {
-    if (!detailChallengeId) return;
-    const c = (useAppStore.getState().challenges as Challenge[]).find(x => x.id === detailChallengeId);
-    if (c) openAddEditSheet(c);
-  }, [detailChallengeId, openAddEditSheet]);
+  const detailOnClosed = useCallback(() => { setDetailChallengeId(null); setSinking(null); }, []);
+
+  const openChallenge = useCallback((c: Challenge, place: Place | null) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSinking(null);
+    setOpenedFrom(place);
+    setDetailChallengeId(c.id);
+  }, []);
+  const earned = achievements.filter(a => a.unlockedAt).length;
+  const openLedger = () => setLedgerOpen(true);
+  const openAchievements = () => setAchievementsVisible(true);
+  const openTrash = () => storageSheetRef.current?.present();
+  const seeWon = () => { if (challenges.filter(c => c.deadState === 'achieved').length >= 5) handleAchievementQueue(['witness']); };
+  const holdChallenge = useCallback((c: Challenge) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setActionsFor(c); }, []);
+  /** The + on a card. Taken back, neither the challenge nor today's plan remembers it. */
+  const logFromCard = useCallback((c: Challenge) => {
+    const planned = new Set(useAppStore.getState().intents.filter(i => !i.completed && i.sourceType === 'challenge' && i.sourceId === c.id).map(i => i.id));
+    updateProgress(c.id, 1);
+    const { challenges: all, intents } = useAppStore.getState();
+    const now = (all as Challenge[]).find(x => x.id === c.id);
+    // The last one has its own ceremony.
+    if (!now || now.deadState !== 'active' || now.current === c.current) return;
+    const ticked = new Set(intents.filter(i => i.completed && planned.has(i.id)).map(i => i.id));
+    setOffer({
+      message: tr('Logged: {count} {unit}', { count: ratio(now.current, now.target), unit: now.unit }),
+      undo: () => {
+        saveChallenges((useAppStore.getState().challenges as Challenge[]).map(x => x.id === c.id ? logProgress(x, makeLedgerEntry(-Math.min(1, x.current), 'manual')) : x));
+        if (ticked.size) useAppStore.setState(st => ({ intents: st.intents.map(i => ticked.has(i.id) ? { ...i, completed: false } : i) }));
+      },
+    });
+  }, [updateProgress]);
+  const actionHandlers = useMemo(() => ({
+    onEdit: (c: Challenge) => openAddEditSheet(c),
+    onLinkHabits: linkedHabitsUnlocked ? (c: Challenge) => { markDotSeen(FEATURE_IDS.LINKED_HABITS); setHabitLinkChallenge(c); } : undefined,
+    onReopen: (c: Challenge) => { if (detailPage.current) { setSinking(c); detailPage.current.leave(); } handleMarkIncomplete(c); },
+    onTrash: (c: Challenge) => putAway(c.id, 'trash'),
+  }), [openAddEditSheet, linkedHabitsUnlocked, markDotSeen, handleMarkIncomplete, putAway]);
 
   // ── Unlock arc gate ──────────────────────────────────────────────────────
   // Hidden before day 2. On day 2 the tab appears as a teaser — a shimmer + a
@@ -3584,131 +1953,27 @@ export default function ChallengesScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-            {/* Three icons, all destinations/creation peers. Graveyard
-                (moon) sits next to Dossier (award) only when there's
-                something buried — they're the two history surfaces.
-                Plus-circle stays the create action; long-press opens
-                the preset picker as a power-user shortcut. */}
-            <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
-              {buriedChallenges.length > 0 ? (
-                <TouchableOpacity
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setGraveyardOpen(true); }}
-                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-                >
-                  <Feather name="moon" size={20} color={theme.textMain} />
-                </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAchievedVisible(true); if (achievedCount >= 5) handleAchievementQueue(['witness']); }}
-                onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); setAchievementsVisible(true); }}
-                delayLongPress={500}
-                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-              >
-                <Feather name="award" size={20} color={theme.textMain} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleOpenAddSheet}
-                onLongPress={handleOpenPresets}
-                delayLongPress={350}
-                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-              >
-                <Feather name="plus-circle" size={22} color={theme.textMain} />
-              </TouchableOpacity>
-            </View>
+            {/* Creates one; held, it opens the ready-made ones. */}
+            <TouchableOpacity
+              onPress={handleOpenAddSheet}
+              onLongPress={handleOpenPresets}
+              delayLongPress={350}
+              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+              accessibilityRole="button" accessibilityLabel={tr('New challenge')}
+            >
+              <Feather name="plus-circle" size={22} color={theme.textMain} />
+            </TouchableOpacity>
           </View>
 
-          {/* ── ACTIVE LIST ── */}
-          <View style={styles.experimentalWrapper}>
-            <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-              {(ledgerUnlocked || stakes.length > 0) ? (
-                <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setLedgerOpen(true); }} activeOpacity={0.85}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.border, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 14 }}>
-                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: hexToRgba(theme.textMain, isDarkMode ? 0.08 : 0.06), alignItems: 'center', justifyContent: 'center' }}>
-                    <Feather name="book" size={17} color={theme.textMain} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 14, fontWeight: '800', color: theme.textMain, letterSpacing: -0.2 }}>{tr('The Ledger')}</Text>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: theme.textSub, marginTop: 1 }}>{stakes.length === 0 ? tr('Tap to set a stake') : ledgerUnsettled > 0 ? tr('{ledgerUnsettled} to settle', { ledgerUnsettled }) : tr('All settled')}</Text>
-                  </View>
-                  <Feather name={dirIcon('chevron-right')} size={20} color={theme.textSub} />
-                </TouchableOpacity>
-              ) : null}
-              {activeChallenges.length === 0 ? (
-                // Empty state — leads the user toward action without
-                // cheerleading. Replaces "Empty Sector." which read as
-                // a sci-fi placeholder. The CTA opens the same form
-                // the + button does, so it's the same path with a
-                // friendlier entry point on a fresh tab.
-                <EmptyState scene="flag" title={tr('No lines drawn.')} body={tr('A line has a target, a deadline, and a record. You hold it, or you don’t.')} theme={theme}>
-                  {/* Two CTAs — preset is primary because most first-time
-                      users don't know what to commit to yet. The blank-form
-                      path stays a click away as the secondary action. */}
-                  <TouchableOpacity
-                    onPress={handleOpenPresets}
-                    style={{ paddingHorizontal: 24, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26, marginBottom: 14 }}
-                  >
-                    <Feather name="grid" size={14} color={theme.bg} />
-                    <Text style={{ color: theme.bg, fontSize: 13, fontWeight: '900', letterSpacing: 1 }}>{tr('BROWSE PRESETS')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handleOpenAddSheet}
-                    hitSlop={{ top: 10, bottom: 10, left: 20, right: 20 }}
-                  >
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>{tr('or draw your own →')}</Text>
-                  </TouchableOpacity>
-                </EmptyState>
-              ) : (
-                <>
-                  {/* Single-column Line cards for living challenges — the
-                      Roster reads as a short stack of commitments you're
-                      holding, not a dense tile grid. Dead/resurrected ones
-                      (need-review) keep their full-width overlay and sit
-                      below until the death surfaces are reskinned. */}
-                  {(() => {
-                    // Split computed in the roster / rosterReviewable memo above
-                    // (natural creation order; the first card is the hero, the rest
-                    // hold) — read here so it doesn't recompute on every render.
-                    const sorted = roster;
-                    const reviewable = rosterReviewable;
-                    const openFrom = (c: Challenge) => (place: Place | null) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setOpenedFrom(place); setDetailChallengeId(c.id); };
-                    const editCb = (c: Challenge) => () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); openAddEditSheet(c); };
-                    return (
-                      <>
-                        {sorted.map((c, i) => (
-                          <RosterCard key={`${c.id}-${rosterAnimKey}`} challenge={c} theme={theme} calSystem={calSystem} index={i} hero={i === 0} onBump={() => updateProgress(c.id, 1)} onOpen={openFrom(c)} />
-                        ))}
-                        {reviewable.length > 0 ? (
-                          <View style={{ marginTop: sorted.length > 0 ? 24 : 0 }}>
-                            {reviewable.map(c => (
-                              <ActivityRingCard key={c.id} challenge={c} theme={theme} calSystem={calSystem} onPress={() => openFrom(c)(null)} onLongPress={editCb(c)} onReview={() => setReviewChallenge(c)} />
-                            ))}
-                          </View>
-                        ) : null}
-                      </>
-                    );
-                  })()}
-
-                  {/* Trash is recoverable — kept accessible but quiet.
-                      A monospace text link sits below the last card,
-                      intentionally low-contrast so it never competes
-                      with active challenges. Graveyard moved to a
-                      header icon since it's a peer destination to the
-                      Dossier (won) — both are history surfaces. */}
-                  {trashChallenges.length > 0 ? (
-                    <TouchableOpacity
-                      onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); storageSheetRef.current?.present(); }}
-                      style={{ alignSelf: 'center', marginTop: 24, paddingVertical: 8, paddingHorizontal: 16 }}
-                      hitSlop={{ top: 10, bottom: 10, left: 20, right: 20 }}
-                    >
-                      <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', opacity: 0.5, letterSpacing: 1 }}>
-                        {tr('Trash · {count}', { count: trashChallenges.length })}
-                      </Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </>
-              )}
-            </ScrollView>
-          </View>
+          <ChallengeLists
+            challenges={challenges} theme={theme} calSystem={calSystem} sweep={rosterAnimKey}
+            achievements={earned}
+            ledger={!(ledgerUnlocked || stakes.length) ? null : !stakes.length ? tr('Tap to set a stake') : ledgerUnsettled ? tr('{ledgerUnsettled} to settle', { ledgerUnsettled }) : tr('All settled')}
+            unsettled={ledgerUnsettled > 0}
+            onOpen={openChallenge} onHold={holdChallenge} onLog={logFromCard}
+            onLedger={openLedger} onAchievements={openAchievements} onTrash={openTrash} onSeeWon={seeWon}
+            onPresets={handleOpenPresets} onAdd={handleOpenAddSheet}
+          />
 
           {/* ── ADD/EDIT ── the same tall sheet as for tasks and habits. A window of its
               own, so it stacks above an open challenge. */}
@@ -4066,11 +2331,9 @@ export default function ChallengesScreen() {
                   ) : null}
                   <TouchableOpacity
                     onPress={() => {
-                      // Keep the edit sheet mounted and let the confirmation Modal present
-                      // on top (confirmTrash closes the sheet). Dismissing the sheet here
-                      // first races the confirm Modal's presentation on iOS.
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-                      requestTrash(editingChallenge);
+                      setAddEditOpen(false);
+                      putAway(editingChallenge.id, 'trash');
                     }}
                     style={{ flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(244,63,94,0.3)', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}
                   >
@@ -4089,11 +2352,7 @@ export default function ChallengesScreen() {
               values pre-filled. */}
           <PresetPickerSheet ref={presetsSheetRef} theme={theme} takenPresetIds={takenPresetIds} onPick={openWithPreset} onOpenChange={setPresetsOpen} />
 
-          {/* ── TRASH SHEET — was the Storage, now scoped to trash only.
-              The graveyard tab was promoted to its own full-screen
-              surface (GraveyardScreen) because it's a place you visit,
-              not a transient drawer. Trash stays here because its
-              actions (restore / delete forever) are transactional. */}
+          {/* ── TRASH ── restore, or delete for good. Its link is at the end of the graveyard. */}
           <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} onChange={index => setStorageOpen(index >= 0)} snapPoints={['85%']} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
@@ -4140,57 +2399,28 @@ export default function ChallengesScreen() {
             </BottomSheetScrollView>
           </BottomSheetModal>
 
-          {/* Full-screen Graveyard surface — case-file portrait cards
-              with ambient scan-line. Tap a card → opens the existing
-              ReviewModal so the user can resurrect (one final chance,
-              new deadline) without rebuilding the resurrection flow. */}
-          <GraveyardScreen
-            visible={graveyardOpen}
-            challenges={buriedChallenges}
-            theme={theme}
-            onClose={() => setGraveyardOpen(false)}
-            onTap={(c) => { setGraveyardOpen(false); setReviewChallenge(c); }}
-            onDelete={(c) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); saveChallenges((useAppStore.getState().challenges as Challenge[]).filter(x => x.id !== c.id), true); }}
-          />
-
-          {/* Detail view — read from current store state via id, not a
-              cached snapshot, so progress and notes update live as the
-              user logs / edits inside the view itself. */}
-          {detailChallengeId ? (() => {
-            const dc = challenges.find(c => c.id === detailChallengeId) || null;
-            if (!dc) return null;
-            return (
-              <ChallengeDetailView
-                key={dc.id}
-                page={detailPage}
-                challenge={dc}
-                theme={theme}
-                calSystem={calSystem}
-                insets={insets}
-                from={openedFrom}
-                onClose={detailOnClose}
-                onEdit={detailOnEdit}
-                onTrash={() => requestTrash(dc)}
-                onProgress={detailOnProgress}
-                onCustomLog={detailOnCustomLog}
-                onToggleMilestone={detailOnToggleMilestone}
-                onAddNote={detailOnAddNote}
-                onEditNote={detailOnEditNote}
-                onRemoveNote={detailOnRemoveNote}
+          {/* Read from the store by id, so logging and notes show at once. */}
+          {(() => {
+            const shown = sinking ?? challenges.find(c => c.id === detailChallengeId);
+            return detailChallengeId && shown ? (
+              <ChallengePage
+                key={shown.id} page={detailPage} from={openedFrom}
+                challenge={shown} habits={allHabits} theme={theme} calSystem={calSystem} bottom={insets.bottom}
+                onClosed={detailOnClosed} onProgress={(delta, source) => updateProgress(shown.id, delta, source)}
+                onToggleMilestone={detailOnToggleMilestone} onAddNote={detailOnAddNote} onEditNote={detailOnEditNote} onRemoveNote={detailOnRemoveNote}
+                onBringBack={handleBringBack} onBury={bury} {...actionHandlers}
               />
-            );
-          })() : null}
+            ) : null;
+          })()}
+          <ChallengeActions challenge={actionsFor} theme={theme} bottom={insets.bottom} onClose={() => setActionsFor(null)} {...actionHandlers} />
 
           <HabitLinkModal visible={!!habitLinkChallenge} challenge={habitLinkChallenge} habits={allHabits} theme={theme} insets={insets} onSave={saveHabitLinks} onClose={() => setHabitLinkChallenge(null)} />
-          <ReviewModal visible={!!reviewChallenge} challenge={reviewChallenge} theme={theme} insets={insets} calSystem={calSystem} onResurrect={handleResurrect} onBury={(id) => requestBury(id)} onClose={() => setReviewChallenge(null)} />
           <LedgerModal visible={ledgerOpen} theme={theme} insets={insets} onClose={() => setLedgerOpen(false)} />
-          <AchievedModal visible={achievedVisible} challenges={challenges} theme={theme} insets={insets} onClose={() => setAchievedVisible(false)} onMarkIncomplete={(c) => { handleMarkIncomplete(c); setAchievedVisible(false); }} onMoveToTrash={(c) => { requestTrash(c); setAchievedVisible(false); }} />
           <AchievementsScreen visible={achievementsVisible} achievements={achievements} theme={theme} onClose={() => setAchievementsVisible(false)} onTrigger={(id, ft) => { const narr = ACHIEVEMENT_NARRATION[id]; setCurrentNarrator({ lines: narr.lines, dismissLabel: narr.dismiss, achievementId: id, tone: narr.tone, firstTime: ft }); }} />
 
           {completionCeremony && <CompletionCeremony visible challenge={completionCeremony.challenge} isFirst={completionCeremony.isFirst} wasResurrected={completionCeremony.wasResurrected} theme={theme} onDone={() => setCompletionCeremony(null)} onAchievementQueue={handleAchievementQueue} />}
           {currentNarrator && <Modal visible animationType="fade" transparent={false}><NarratorCeremony moment={currentNarrator} theme={theme} onDone={() => setCurrentNarrator(null)} /></Modal>}
-          <SoftDeleteOverlay visible={softDeleteMode === 'trash'} title={softDeleteTarget?.title || ''} subtitle={tr("You're sure?")} confirmLabel={tr('GONE.')} cancelLabel={tr('Not yet.')} onConfirm={confirmTrash} onCancel={() => { setSoftDeleteTarget(null); setSoftDeleteMode(null); }} theme={theme} />
-          <SoftDeleteOverlay visible={softDeleteMode === 'forever'} title={softDeleteTarget?.title || ''} subtitle={tr('This cannot be undone.\nThis challenge will not be remembered.')} confirmLabel={tr('ERASE IT.')} cancelLabel={tr('KEEP IT.')} onConfirm={confirmDeleteForever} onCancel={() => { setSoftDeleteTarget(null); setSoftDeleteMode(null); }} theme={theme} />
+          <SoftDeleteOverlay visible={!!softDeleteTarget} title={softDeleteTarget?.title || ''} subtitle={tr('This cannot be undone.\nThis challenge will not be remembered.')} confirmLabel={tr('ERASE IT.')} cancelLabel={tr('KEEP IT.')} onConfirm={confirmDeleteForever} onCancel={() => setSoftDeleteTarget(null)} theme={theme} />
           <SoftDeleteOverlay visible={purgeAllVisible} title={tr('Purge all trash')} subtitle={tr('Every challenge in the trash will be erased.\nThis cannot be undone.')} confirmLabel={tr('PURGE ALL.')} cancelLabel={tr('KEEP THEM.')} onConfirm={confirmPurgeAll} onCancel={() => setPurgeAllVisible(false)} theme={theme} />
           {/* One-preset-at-a-time warning — raised from any entry point that tries to open
               the picker while a preset is already running. A Modal (not a zIndex overlay)
@@ -4207,87 +2437,7 @@ export default function ChallengesScreen() {
             </View>
           </Modal>
 
-          {/* The "preset slot occupied" status now lives passively in
-              the active list (top dashed row), so this overlay was
-              removed — no modal interrupt needed. */}
-          <GraveyardBuryOverlay visible={!!graveyardBuryTarget} challenge={graveyardBuryTarget} onConfirm={confirmBury} onCancel={() => setGraveyardBuryTarget(null)} theme={theme} />
-
-          {/* Custom-amount log modal — opened by long-pressing the +1
-              LOG button inside an expanded card. Tap outside or the X
-              to dismiss. */}
-          {customLogChallenge ? (
-            <Modal visible transparent animationType="fade" onRequestClose={() => setCustomLogChallenge(null)}>
-              <View style={{ flex: 1, backgroundColor: theme.isDark ? 'rgba(0,0,0,0.93)' : 'rgba(255,255,255,0.93)', justifyContent: 'center', alignItems: 'center', padding: 36 }}>
-                <TouchableOpacity activeOpacity={1} style={StyleSheet.absoluteFill} onPress={() => setCustomLogChallenge(null)} />
-                <View style={{ width: '100%', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 10, color: theme.textSub, letterSpacing: 2, marginBottom: 18 }}>{tr('LOG CUSTOM AMOUNT')}</Text>
-                  <Text
-                    style={{
-                      fontSize: 20, fontWeight: '900', color: theme.textMain,
-                      letterSpacing: -0.4, marginBottom: 6, textAlign: 'center',
-                      writingDirection: isRtl(customLogChallenge.title) ? 'rtl' : 'ltr',
-                    }}
-                  >
-                    {customLogChallenge.title}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: theme.textSub, marginBottom: 28, textAlign: 'center' }}>
-                    {ratio(customLogChallenge.current, customLogChallenge.target, ' / ')} {customLogChallenge.unit}
-                  </Text>
-                  <TextInput
-                    autoFocus
-                    style={{ width: '100%', maxWidth: 280, height: 56, borderRadius: 10, borderWidth: 1, textAlign: 'center', fontSize: 22, fontWeight: '900', backgroundColor: theme.bg, color: theme.textMain, borderColor: theme.border, marginBottom: 18 }}
-                    value={num(customLogValue)}
-                    onChangeText={v => setCustomLogValue(toLatinDigits(v).replace(/[^0-9]/g, ''))}
-                    keyboardType="numeric"
-                    placeholder={num('0')}
-                    placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
-                  />
-                  <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
-                    <TouchableOpacity
-                      onPress={() => {
-                        const n = parseInt(customLogValue);
-                        if (!n) return;
-                        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                        updateProgress(customLogChallenge.id, -n, 'bulk');
-                        setCustomLogChallenge(null);
-                        setCustomLogValue('');
-                      }}
-                      disabled={!parseInt(customLogValue)}
-                      style={{ paddingHorizontal: 24, paddingVertical: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 4, opacity: parseInt(customLogValue) ? 1 : 0.4 }}
-                    >
-                      <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '900', letterSpacing: 2 }}>{tr('SUBTRACT')}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        const n = parseInt(customLogValue);
-                        if (!n) return;
-                        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                        updateProgress(customLogChallenge.id, n, 'bulk');
-                        setCustomLogChallenge(null);
-                        setCustomLogValue('');
-                      }}
-                      disabled={!parseInt(customLogValue)}
-                      style={{ paddingHorizontal: 24, paddingVertical: 14, borderWidth: 1, borderColor: customLogChallenge.color, borderRadius: 4, backgroundColor: parseInt(customLogValue) ? hexToRgba(customLogChallenge.color, 0.12) : 'transparent', opacity: parseInt(customLogValue) ? 1 : 0.4 }}
-                    >
-                      <Text style={{ color: customLogChallenge.color, fontSize: 12, fontWeight: '900', letterSpacing: 2 }}>{tr('ADD')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => { setCustomLogChallenge(null); setCustomLogValue(''); }}
-                    hitSlop={{ top: 15, bottom: 15, left: 30, right: 30 }}
-                  >
-                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>{tr('CANCEL')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </Modal>
-          ) : null}
-
-          {/* The full-screen detail modal and quick-action middle modal
-              were both removed in the activity-ring redesign. Tap on a
-              card now expands inline (pace + −1 / +1 LOG); long-press
-              opens the add/edit sheet directly, where habit links,
-              trash, milestone toggling, and all other editing live. */}
+          <UndoToast tab="challenges" theme={theme} bottom={16} />
         </View>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
@@ -4296,18 +2446,10 @@ export default function ChallengesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  experimentalWrapper: { flex: 1 },
   modalSectionTitle: { fontSize: 22, fontWeight: '900', marginBottom: 8 },
-  inputLabel: { fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
   inputTitle: { fontSize: 24, fontWeight: '900', marginBottom: 15 },
   inputSub: { fontSize: 15, fontWeight: '700', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, backgroundColor: 'rgba(150,150,150,0.1)' },
-  colorRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
-  colorDot: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
-  colorDotInner: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#FFF' },
   saveBtn: { paddingHorizontal: 28, paddingVertical: 13, borderRadius: 100 },
   saveBtnText: { fontWeight: '900', fontSize: 15 },
-  habitLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 8 },
   linkCheckbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
-  list: { paddingHorizontal: 20, paddingBottom: 110, paddingTop: 8 },
-  clearDeadlineBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1 },
 });

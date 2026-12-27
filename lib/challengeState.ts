@@ -10,6 +10,16 @@ const isOpen = (c: Challenge) => c.deadState === 'active' || c.deadState === 're
 /** Past its deadline and not finished. */
 export const deadlineMissed = (c: Challenge, now: number) => isOpen(c) && !!c.deadlineTs && c.current < c.target && now > c.deadlineTs;
 
+/** Brought back once at most, from the graveyard too. */
+export const canComeBack = (c: Challenge) => (c.deadState === 'dead' || c.deadState === 'buried' || c.deadState === 'resurrected') && !c.resurrectedBefore;
+
+/** Running again, with a new deadline. */
+export const bringBack = (c: Challenge, deadlineTs: number, now: number): Challenge =>
+  canComeBack(c) ? { ...c, deadState: 'active', deadlineTs, buriedAt: undefined, reviewedAt: now, wasResurrected: true, resurrectedBefore: true } : c;
+
+/** Back in the list it was in before it went to the graveyard or the trash; what else changed since stays. */
+export const putBack = (c: Challenge, was: Challenge): Challenge => ({ ...c, deadState: was.deadState, buriedAt: was.buriedAt, deletedAt: was.deletedAt });
+
 /** How long a removed challenge waits in the trash. The sheet says so in words too. */
 export const TRASH_DAYS = 30;
 

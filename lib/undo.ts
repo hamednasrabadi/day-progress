@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { useAppStore, type NoteStatus } from '../store/useAppStore';
 import { tr } from './i18n';
 
-export type UndoTab = 'tasks' | 'habits' | 'notes';
+export type UndoTab = 'tasks' | 'habits' | 'notes' | 'challenges';
 export type UndoOffer = { id: number; tab: UndoTab; message: string; undo: () => void };
 
 export const useUndo = create<{ offer: UndoOffer | null }>(() => ({ offer: null }));
@@ -21,6 +21,7 @@ export const dropUndo = (id?: number) => { if (id === undefined || useUndo.getSt
 
 export const TO_ARCHIVE = tr('Moved to the archive');
 export const TO_TRASH = tr('Moved to the trash');
+export const TO_GRAVEYARD = tr('Moved to the graveyard');
 
 /** Archives a habit. Taken back, today's pause leaves no trace in its score or streak. */
 export function putHabitAway(id: string) {
