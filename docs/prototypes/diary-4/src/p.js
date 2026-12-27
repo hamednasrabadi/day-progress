@@ -17,7 +17,8 @@ function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t
 const R=rng(1405),days=[];
 (()=>{let m=9,d=6,w=1;const out=[];while(m>=0){out.push({m,d,w});d--;w=(w+6)%7;if(d<1){m--;if(m>=0)d=ML[m]}}
  out.reverse();const pick=()=>{const x=R()*100;return x<12?'heart':x<38?'sun':x<66?'cloud':x<82?'cloud-rain':'moon'};
- out.forEach((o,i)=>{const k=out.length-1-i,kept=R()<.74;o.k=-k;o.p=.25+R()*.75;o.mood=kept?pick():null;o.has=kept||R()<.5;o.text=kept&&R()<.38?LINES[Math.floor(R()*LINES.length)]:'';o.tasks=Math.round(R()*5);o.habits=Math.round(R()*5);o.deep=Math.round(R()*140);days.push(o)})})();
+ let mi=2;const walk=()=>{const x=R();mi=x<.5?mi:x<.72?Math.min(4,mi+1):x<.94?Math.max(0,mi-1):Math.floor(R()*5);return MOODS[mi]};
+ out.forEach((o,i)=>{const k=out.length-1-i,kept=R()<.74;o.k=-k;o.p=.25+R()*.75;o.mood=kept?walk():null;o.has=kept||R()<.5;o.text=kept&&R()<.38?LINES[Math.floor(R()*LINES.length)]:'';o.tasks=Math.round(R()*5);o.habits=Math.round(R()*5);o.deep=Math.round(R()*140);days.push(o)})})();
 const N=days.length,at=k=>k>0?null:days[N-1+k];
 Object.assign(at(0),{mood:null,has:true,p:.8,tasks:3,habits:4,deep:100,text:''});
 Object.assign(at(-1),{mood:'cloud',has:true,p:.7,text:'به یه دوست قدیمی زنگ زدم. قرار بود پنج دقیقه باشه، نیم ساعت شد.',tasks:2,habits:4,deep:70});
