@@ -31,13 +31,44 @@ const dlabel=x=>`${WD[x.w]} ${fa(x.d)} ${MN[x.m]}`,foot=x=>[x.tasks?`${fa(x.task
 function sky(x,cls=''){const t=x&&x.k===0&&!x.mood&&!st.closed&&st.mood?{...x,mood:st.mood}:x;
  if(!t)return`<i class="tile future ${cls}"></i>`;
  if(!t.mood)return`<i class="tile empty ${cls}"><svg viewBox="0 0 40 40"><rect class="es" width="40" height="40"/><circle class="eu" cx="20" cy="26" r="10"/><rect class="ee" y="26" width="40" height="14"/></svg></i>`;
- const[r,cy]=SUN[t.mood];
- return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#g-${t.mood})"/><circle cx="20" cy="${cy}" r="${r}" fill="url(#sunf)"/><rect y="26" width="40" height="14" fill="#0B1A2B"/></svg></i>`}
+ const m=t.mood,s=specOf(m),[r,cy]=SUN[m];let a='',z='';
+ if(s.glow)a+=`<circle cx="20" cy="${cy}" r="${(r*s.glow[0]).toFixed(1)}" fill="url(#r-${m})"/>`;
+ for(const[k,al]of(s.bands||[]))a+=`<circle cx="20" cy="${cy}" r="${(r*k).toFixed(1)}" fill="#fff" fill-opacity="${al}"/>`;
+ for(const[k,al]of(s.rings||[]))a+=`<circle cx="20" cy="${cy}" r="${(r*k).toFixed(1)}" fill="none" stroke="#fff" stroke-opacity="${al}" stroke-width=".6"/>`;
+ if(s.rays)for(let i=0;i<11;i++){const an=Math.PI*(1+i/10),c=Math.cos(an),sn=Math.sin(an);a+=`<line x1="${(20+c*r*1.28).toFixed(2)}" y1="${(cy+sn*r*1.28).toFixed(2)}" x2="${(20+c*r*1.58).toFixed(2)}" y2="${(cy+sn*r*1.58).toFixed(2)}" stroke="#fff" stroke-opacity="${s.rays}" stroke-width="1" stroke-linecap="round"/>`}
+ if(s.refl){const f=s.refl;z=f[0]==='glit'?[[27.4,1.5,1],[30.3,1.1,.8],[33,.75,.6],[35.4,.4,.45]].map(([y,w,o])=>`<rect x="${(20-r*w/2).toFixed(1)}" y="${y}" width="${(r*w).toFixed(1)}" height="1.1" rx=".55" fill="rgb(${f[1]})" fill-opacity="${(f[2]*o).toFixed(2)}"/>`).join(''):f[0]==='col'?`<ellipse cx="20" cy="26" rx="${(r*.8).toFixed(1)}" ry="12" fill="url(#f-${m})" clip-path="url(#cs)"/>`:`<circle cx="20" cy="${(52-cy).toFixed(1)}" r="${r}" fill="rgb(${f[1]})" fill-opacity="${f[2]}" clip-path="url(#cm)"/>`}
+ return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#k-${m})"/>${a}<circle cx="20" cy="${cy}" r="${r}" fill="url(#u-${m})"/><rect y="26" width="40" height="14" fill="#0B1A2B"/>${z}</svg></i>`}
 const legend=()=>`<div class="legend">${MOODS.map(k=>`<i><span class="lt">${sky({mood:k,has:true,k:-5})}</span>${M[k]}</i>`).join('')}<i><span class="lt">${sky({mood:null,k:-5})}</span>بدون ثبت</i></div>`;
-const DEFS=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${Object.entries(SKY).map(([k,v])=>`<linearGradient id="g-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v[0]}"/><stop offset="1" stop-color="${v[1]}"/></linearGradient>`).join('')}<linearGradient id="sunf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#E4EDFB"/></linearGradient></defs></svg>`;
+const LAB=Q.has('lab')||!!window.LABBUILD;
+const VAR={sun:Q.get('vs')||'x',heart:Q.get('vh')||'x'};
+const mix=(a,b,t=.5)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),x=p(a),y=p(b);return'#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const BASE={moon:{sky:['#465467','#97A4B5']},'cloud-rain':{sky:['#35397F','#7E73C8']},cloud:{sky:['#2F6FDE','#9CC4FF']},sun:{sky:['#D79A2B','#F5D38A']},heart:{sky:['#A9628A','#E7B5CB']}};
+/* the two bright moods have room to play: light, warmth, a reflection. sky 2 or 3 stops, sunc = sun gradient, glow [size,rgb,alpha], bands [[size,alpha]] outer to inner, rays alpha, rings, refl [type,rgb,alpha] */
+const VSPEC={sun:{
+  a:{sky:['#E4A23A','#F6C971','#FCEBBE'],sunc:['#FFFFFF','#FFEFC9'],glow:[2.3,'255,238,196',.6],refl:['glit','255,238,185',.9]},
+  b:{sky:['#E8A838','#F6CC78'],sunc:['#FFFFFF','#FFF1D2'],bands:[[1.95,.12],[1.6,.17],[1.28,.26]]},
+  c:{sky:['#DF9A26','#F7D07C'],sunc:['#FFFFFF','#FFEBC0'],rays:.7}},
+ heart:{
+  a:{sky:['#A9558A','#D88AA6','#F7CBCF'],sunc:['#FFFFFF','#FFE4E8'],glow:[2.3,'255,214,224',.6],refl:['glit','255,214,226',.9]},
+  b:{sky:['#B0608D','#F0B9C8'],sunc:['#FFFFFF','#FFE8EC'],refl:['mir','255,174,200',.5]},
+  c:{sky:['#A9628A','#E7B5CB'],sunc:['#FFFFFF','#FFE6EA'],rings:[[1.5,.55],[1.95,.34],[2.45,.2]]},
+  d:{sky:['#A9558A','#D88AA6','#F7CBCF'],sunc:['#FFFFFF','#FFE4E8'],bands:[[1.95,.1],[1.6,.15],[1.28,.22]],refl:['mir','255,184,206',.5]}}};
+const VNAME={sun:{x:'فعلی',a:'ساعت طلایی',b:'نوارهای نور',c:'پرتوها'},heart:{x:'فعلی',a:'سپیدهٔ رز',b:'بازتاب',c:'موج‌ها',d:'نور و آب'}};
+const specOf=m=>{const v=VAR[m]&&VAR[m]!=='x'?(VSPEC[m]||{})[VAR[m]]:null,s={sky:BASE[m].sky,sunc:['#FFFFFF','#E4EDFB'],...(v||{})};if(s.sky.length===2)s.sky=[s.sky[0],mix(s.sky[0],s.sky[1]),s.sky[1]];return s};
+function specVars(m){const s=specOf(m),o={'--sk1':s.sky[0],'--skm':s.sky[1],'--sk2':s.sky[2],'--su1':s.sunc[0],'--su2':s.sunc[1]},g=s.glow;
+ o['--gk']=g?g[0]:1;o['--gc']=g?g[1]:'255,255,255';o['--go']=g?g[2]:0;
+ const b=[...(s.bands||[])].reverse();for(let i=0;i<3;i++){o['--bs'+(i+1)]=b[i]?(b[i][0]-1).toFixed(2):0;o['--ba'+(i+1)]=b[i]?b[i][1]:0}
+ o['--yo']=s.rays||0;const rg=s.rings||[],rk=rg.length?rg[rg.length-1][0]+.15:2.5;o['--rk']=rk;
+ for(let i=0;i<3;i++){o['--p'+(i+1)]=rg[i]?(rg[i][0]/rk*100).toFixed(2)+'%':'0%';o['--q'+(i+1)]=rg[i]?rg[i][1]:0}
+ const f=s.refl;o['--rc']=f?f[1]:'255,255,255';o['--ro']=f?f[2]:0;return o}
+const specStyle=m=>Object.entries(specVars(m)).map(([k,v])=>k+':'+v).join(';');
+const rfClass=m=>{const f=specOf(m).refl;return f?'rf-'+f[0]:''};
+const stops=a=>a.map((c,i)=>`<stop offset="${(i/(a.length-1)).toFixed(2)}" stop-color="${c}"/>`).join('');
+const defs=()=>`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cs"><rect y="26" width="40" height="14"/></clipPath><clipPath id="cm"><rect y="26" width="40" height="3.4"/><rect y="30.6" width="40" height="2.8"/><rect y="34.6" width="40" height="2"/></clipPath>${MOODS.map(m=>{const s=specOf(m),f=s.refl,g=s.glow;return`<linearGradient id="k-${m}" x1="0" y1="0" x2="0" y2="1">${stops(s.sky)}</linearGradient><linearGradient id="u-${m}" x1="0" y1="0" x2="0" y2="1">${stops(s.sunc)}</linearGradient>`+(g?`<radialGradient id="r-${m}"><stop offset="0" stop-color="rgb(${g[1]})" stop-opacity="${g[2]}"/><stop offset="1" stop-color="rgb(${g[1]})" stop-opacity="0"/></radialGradient>`:'')+(f?`<radialGradient id="f-${m}"><stop offset="0" stop-color="rgb(${f[1]})" stop-opacity="${f[2]}"/><stop offset="1" stop-color="rgb(${f[1]})" stop-opacity="0"/></radialGradient>`:'')}).join('')}</defs></svg>`;
+const labbar=()=>`<div class="lab">${[['sun','سرحال'],['heart','دلگرم']].map(([m,n])=>`<div><b>${n}</b>${(m==='heart'?['x','a','b','c','d']:['x','a','b','c']).map(v=>`<button data-lv="${m}:${v}" class="${VAR[m]===v?'on':''}">${v==='x'?'فعلی':v.toUpperCase()}</button>`).join('')}<span>${VNAME[m][VAR[m]]}</span></div>`).join('')}</div>`;
 const TABS=()=>`<nav class="tabs"><span>${ic('repeat',22)}</span><span>${ic('check-square',22)}</span><span>${ic('award',22)}</span><span class="on">${ic('file-text',22)}یادداشت‌ها</span></nav>`;
-const st={s:Q.get('s')||'tonight',dark:Q.get('dark')==='1',mood:Q.has('m')?(Q.get('m')||null):null,q:0,line:Q.get('line')||'',closed:Q.get('s')==='closed',sel:Q.has('sheet')?+Q.get('sheet'):null};
-const T0=at(0);
+const st={s:Q.get('s')||'tonight',dark:Q.get('dark')==='1',mood:Q.has('m')?(Q.get('m')||null):(LAB?'sun':null),q:0,line:Q.get('line')||'',closed:Q.get('s')==='closed',sel:Q.has('sheet')?+Q.get('sheet'):null};
+const T0=at(0);if(st.mood)at(0).mood=st.mood;
 const SKYH=172,U=SKYH/26;
 const sunAt=t=>{const i=Math.max(0,Math.min(3,Math.floor(t))),f=t-i,a=SUN[MOODS[i]],b=SUN[MOODS[i+1]];return{sr:(a[0]+(b[0]-a[0])*f)*U,sh:(26-(a[1]+(b[1]-a[1])*f))*U,hl:0}};
 const sunVars=t=>{const s=sunAt(t);return`--sr:${s.sr.toFixed(1)}px;--sh:${s.sh.toFixed(1)}px;--hl:${s.hl.toFixed(2)};--t:${t.toFixed(2)}`};
@@ -47,8 +78,8 @@ function tonight(){const c=st.closed,mood=st.mood,i=MOODS.indexOf(mood),t=i<0?2:
  const dial=`<div class="dialw"><div class="dialtop"><span class="lbl">امشب چه‌جوری بود؟</span><span class="v" id="mv">${mood?M[mood]:'خورشید را جابه‌جا کن'}</span></div>
   <div class="sl ${mood?'':'idle'}" id="dial" role="slider" tabindex="0" aria-label="حال امشب" aria-valuemin="0" aria-valuemax="4" aria-valuenow="${t}" aria-valuetext="${mood?M[mood]:''}" style="${sunVars(t)};--kc:${mood?MC[mood]:'#B6C2D0'}"><div class="rail"></div><div class="fill"></div>${MOODS.map((k,j)=>`<i class="dt2 ${j<=i?'on':''}" style="right:${10+20*j}%"></i>`).join('')}<div class="knob" id="knob"><b></b></div></div>
   <div class="dnames" id="dn">${MOODS.map((k,j)=>`<button data-i="${j}" class="${j===i?'on':''}">${M[k]}</button>`).join('')}</div></div>`;
- const card=`<div class="card ${mood?'m-'+mood:''} ${mood||c?'':'unset'}" id="card" style="${sunVars(t)}"><div class="sky"><div class="sun" id="sun"></div>${c?`<div class="closedtag">${ic('check',14)}بسته شد</div>`:''}</div>
-  <div class="sea"><div class="dt"><b>${fa(6)} دی</b><span>یکشنبه</span></div><div class="auto"><i>${ic('check-square',15)}${fa(3)} کار</i><i>${ic('repeat',15)}${fa(4)} از ${fa(5)} عادت</i><i>${ic('clock',15)}${fa(1)}:${fa(40)} تمرکز</i></div></div></div>`;
+ const cm=mood||'cloud',card=`<div class="card ${mood?'m-'+mood+' '+rfClass(mood):''} ${mood||c?'':'unset'}" id="card" style="${sunVars(t)};${specStyle(cm)}"><div class="sky"><div class="glow"></div><div class="rings"></div><svg class="rays" viewBox="-100 -100 200 200" aria-hidden="true">${Array.from({length:11},(_,i)=>{const a=Math.PI*(1+i/10),c=Math.cos(a),s=Math.sin(a);return`<line x1="${(c*79).toFixed(1)}" y1="${(s*79).toFixed(1)}" x2="${(c*97).toFixed(1)}" y2="${(s*97).toFixed(1)}" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>`}).join('')}</svg><div class="sun" id="sun"></div>${c?`<div class="closedtag">${ic('check',14)}بسته شد</div>`:''}</div>
+  <div class="sea"><div class="rf"><i></i><i></i><i></i><i></i></div><div class="dt"><b>${fa(6)} دی</b><span>یکشنبه</span></div><div class="auto"><i>${ic('check-square',15)}${fa(3)} کار</i><i>${ic('repeat',15)}${fa(4)} از ${fa(5)} عادت</i><i>${ic('clock',15)}${fa(1)}:${fa(40)} تمرکز</i></div></div></div>`;
  const intent=`<div class="intent">${ic('check-circle',18)}<span>نیت صبح: <b>فرستادن نمونه‌کار</b></span></div>`;
  let mid;
  if(!c) mid=`${dial}<div class="ask"><div class="hr"><span class="lbl" id="fr">${st.q===0?'پرسش امشب، از نیت امروزت':'پرسش امشب'}</span><button class="swap" id="swap">${ic('refresh-cw',15)}یکی دیگر</button></div><p id="qt">${ASK[st.q]}</p></div>
@@ -59,7 +90,7 @@ function tonight(){const c=st.closed,mood=st.mood,i=MOODS.indexOf(mood),t=i<0?2:
   <button class="swap" id="reopen" style="margin:6px 22px 0">${ic('edit-3',15)}دوباره باز کن</button>`;
  const rows=[-1,-2,-3,-4,-5].map(k=>{const x=at(k);return`<div class="row">${sky(x)}<div class="t"><div class="d">${dlabel(x)}، ${M[x.mood]||''}</div><p>${x.text||'<span style="color:var(--faint)">بی‌کلام</span>'}</p><div class="f">${foot(x)}</div></div></div>`}).join('');
  return`<div class="scr"><div class="scroll"><div class="hd"><h1>روزنوشت</h1><button class="ib" aria-label="جستجو">${ic('search',22)}</button><button class="ib" data-go="year" aria-label="آسمان‌های سال">${ic('grid',22)}</button></div>
- ${card}${intent}${mid}
+ ${LAB?labbar():''}${card}${intent}${mid}
  <div class="sec"><h2>پنج هفتهٔ اخیر</h2><button data-go="year">سال${ic('chevron-left',16)}</button></div>${wkgrid()}
  ${legend()}
  <div class="sec"><h2>برمی‌گردد به تو</h2></div>
@@ -68,10 +99,11 @@ function tonight(){const c=st.closed,mood=st.mood,i=MOODS.indexOf(mood),t=i<0?2:
  <div class="sec"><h2>روزهای قبل</h2></div>${rows}<div style="height:36px"></div></div>${TABS()}</div>`}
 function wireTonight(r){
  $$('[data-go]',r).forEach(b=>b.onclick=()=>{st.s=b.dataset.go;draw()});
+ $$('[data-lv]',r).forEach(b=>b.onclick=()=>{const[m,v]=b.dataset.lv.split(':');VAR[m]=v;st.mood=m;at(0).mood=m;draw()});
  const dial=$('#dial',r),card=$('#card',r);
  if(dial){let t=st.mood?MOODS.indexOf(st.mood):2,down=false;
   const vars=v=>{const s=sunVars(v);[dial,card].forEach(e=>s.split(';').forEach(p=>{const[k,val]=p.split(':');e.style.setProperty(k,val)}))};
-  const show=v=>{const i=Math.round(v),k=MOODS[i];vars(v);card.className='card m-'+k+(card.classList.contains('drag')?' drag':'');dial.classList.remove('idle');card.classList.remove('unset');dial.style.setProperty('--kc',MC[k]);$('#mv',r).textContent=M[k];dial.setAttribute('aria-valuenow',i);dial.setAttribute('aria-valuetext',M[k]);$$('.dt2',dial).forEach((d,j)=>d.classList.toggle('on',j<=i));$$('#dn button',r).forEach((d,j)=>d.classList.toggle('on',j===i))};
+  const show=v=>{const i=Math.round(v),k=MOODS[i];vars(v);card.className='card m-'+k+' '+rfClass(k)+(card.classList.contains('drag')?' drag':'');Object.entries(specVars(k)).forEach(([p,q])=>card.style.setProperty(p,q));dial.classList.remove('idle');card.classList.remove('unset');dial.style.setProperty('--kc',MC[k]);$('#mv',r).textContent=M[k];dial.setAttribute('aria-valuenow',i);dial.setAttribute('aria-valuetext',M[k]);$$('.dt2',dial).forEach((d,j)=>d.classList.toggle('on',j<=i));$$('#dn button',r).forEach((d,j)=>d.classList.toggle('on',j===i))};
   const commit=v=>{const i=Math.round(v);st.mood=MOODS[i];at(0).mood=st.mood;show(i);const tl=$$('.wk .tile',r)[29];if(tl){const n=document.createElement('div');n.innerHTML=sky(at(0),'today');tl.replaceWith(n.firstChild)}};
   const at_=cl=>{const b=dial.getBoundingClientRect(),rel=(b.right-cl)/b.width;return Math.max(0,Math.min(4,(rel-.1)/.2))};
   dial.onpointerdown=e=>{down=true;dial.setPointerCapture(e.pointerId);card.classList.add('drag');t=at_(e.clientX);show(t)};
@@ -142,7 +174,7 @@ const S={tonight:{n:'امشب',r:tonight,w:wireTonight},closed:{n:'بسته‌ش
 function draw(){document.documentElement.classList.toggle('dark',st.dark);if(SHOT)document.documentElement.classList.add('shot');
  if(st.s==='closed'&&!st.closed){st.closed=true;at(0).mood=st.mood||'cloud';st.mood=at(0).mood}
  if(st.s==='tonight'&&Q.get('s')==='closed'&&false)st.closed=false;
- const r=$('#phone'),s=S[st.s];r.innerHTML=DEFS+s.r();s.w(r);
+ const r=$('#phone'),s=S[st.s];r.innerHTML=defs()+s.r();s.w(r);
  $('#sw').innerHTML=Object.keys(S).map(k=>`<button data-s="${k}" class="${k===st.s?'on':''}">${S[k].n}</button>`).join('')+`<button id="dk" aria-label="تیره یا روشن">${ic(st.dark?'sun':'moon',18)}</button>`}
 $('#sw').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s){st.s=b.dataset.s;if(st.s==='tonight')st.closed=false;if(st.s==='closed')st.closed=true}if(b.id==='dk')st.dark=!st.dark;draw()};
 draw();document.fonts.ready.then(()=>document.documentElement.dataset.ready=1);

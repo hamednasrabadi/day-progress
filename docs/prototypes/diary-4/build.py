@@ -9,7 +9,7 @@ icons['lock'] = '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 1
 icons['grid'] = '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>'
 icons['share'] = '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M16 6l-4-4-4 4M12 2v13"/>'
 icons['bell'] = '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'
-js = f"const IC={json.dumps(icons)};" + rd('src/p.js')
+js = ('window.LABBUILD=true;' if 'lab' in sys.argv[2:] else '') + f"const IC={json.dumps(icons)};" + rd('src/p.js')
 js = js.replace('</script', '<\\/script')
 html = f"""<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>روزنوشت، دور چهارم</title><style>{css}</style></head>
 <body><nav id="sw"></nav><div id="stage"><div id="phone"></div></div><script>{js}</script></body></html>"""
