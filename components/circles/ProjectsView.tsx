@@ -1,10 +1,11 @@
 /** The other half of the Tasks tab: circles made for shared projects, each with its own people, invite code and folders. A folder opens in place, one at a time. */
 import React, { useRef, useState } from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import { ScrollView, TouchableOpacity, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import Animated from 'react-native-reanimated';
-import { tasksOf, type Circle } from '../../lib/circles/rules';
+import { countsOf, matches, tasksOf, type Circle, type TaskFilter } from '../../lib/circles/rules';
+import { getFormatDateStr } from '../../lib/days';
 import { num, tr } from '../../lib/i18n';
 import { Text } from '../../lib/typography';
 import { Avatar } from '../Avatar';
@@ -35,6 +36,26 @@ function CircleHead({ circle, onOpen, theme }: { circle: Circle; onOpen: () => v
   );
 }
 
+const FILTERS: readonly TaskFilter[] = ['all', 'mine', 'overdue', 'blocked'];
+
+/** One row over all the folders: everything, or only what is mine, late, or stuck. */
+function Filters({ value, counts, onChange, theme }: { value: TaskFilter; counts: Record<TaskFilter, number>; onChange: (filter: TaskFilter) => void; theme: Theme }) {
+  const name = (f: TaskFilter) => (f === 'all' ? tr('All') : f === 'mine' ? tr('Mine') : f === 'overdue' ? tr('Overdue') : tr('Blocked'));
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginBottom: 14 }} contentContainerStyle={{ gap: 8 }}>
+      {FILTERS.map((f) => {
+        const on = f === value;
+        const count = f === 'all' ? 0 : counts[f];
+        return (
+          <TouchableOpacity key={f} onPress={() => { Haptics.selectionAsync(); onChange(f); }} activeOpacity={0.7} accessibilityRole="radio" accessibilityState={{ checked: on }} style={{ height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: on ? theme.textMain : theme.border, backgroundColor: on ? theme.textMain : 'transparent', justifyContent: 'center' }}>
+            <Text style={{ color: on ? theme.bg : theme.textSub, fontSize: 12.5, fontWeight: '700' }}>{name(f)}{count ? ` ${num(count)}` : ''}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 /** `starting` is the form to start or join a circle; the + in the header opens it, as in Habits. */
 export function ProjectsView({ theme, starting, onStart }: { theme: Theme; starting: StartMode | null; onStart: (mode: StartMode | null) => void }) {
   const mine = useMyCircles('tasks');
@@ -43,12 +64,14 @@ export function ProjectsView({ theme, starting, onStart }: { theme: Theme; start
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<TaskFilter>('all');
   const made = useRef<string | null>(null);
 
   const all = list.flatMap((circle) => circle.projects.map((project) => ({ circle, project })));
   // The first one with something for this person is open at the start, or the only one. After that it is their list.
   const [openId, setOpenId] = useState<string | null>();
   if (openId === undefined && ready && all.length) setOpenId((all.find(({ project }) => tasksOf(project).open.some((t) => t.assigneeId === me)) ?? (all.length === 1 ? all[0] : undefined))?.project.id ?? null);
+  const counts = me ? countsOf(all.map((a) => a.project), me, getFormatDateStr()) : null;
   const editing = all.find(({ project }) => project.id === editingId);
   const adding = list.find((c) => c.id === addingTo);
 
@@ -58,23 +81,25 @@ export function ProjectsView({ theme, starting, onStart }: { theme: Theme; start
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <CirclesList mine={mine} theme={theme} signIn={{ scene: 'folder', title: tr('Projects, together'), body: tr('Share tasks with the people of a circle, and see who does what. It needs an account.') }}>
-        {list.length ? list.map((circle) => (
+        {list.length && all.length ? <Filters value={filter} counts={counts!} onChange={setFilter} theme={theme} /> : null}
+        {list.length && counts && filter !== 'all' && !counts[filter] ? <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', paddingVertical: 8 }}>{tr('Nothing here.')}</Text> : null}
+        {list.length ? list.map((circle) => (filter !== 'all' && !circle.projects.some((p) => p.tasks.some((t) => t.doneAt === null && matches(t, filter, me!, getFormatDateStr()))) ? null : (
           <Animated.View key={circle.id} layout={GLIDE} style={{ marginBottom: 24 }}>
             <CircleHead circle={circle} onOpen={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCircleId(circle.id); }} theme={theme} />
             {circle.projects.map((project) => (
               <SharedFolder
-                key={project.id} circle={circle} project={project} me={me!} isOpen={project.id === openId} fresh={project.id === freshId} theme={theme}
+                key={project.id} circle={circle} project={project} me={me!} isOpen={project.id === openId} fresh={project.id === freshId} filter={filter} theme={theme}
                 onToggle={() => { setFreshId(null); setOpenId(project.id === openId ? null : project.id); }} onEdit={() => setEditingId(project.id)}
               />
             ))}
-            <Animated.View layout={GLIDE}>
+            {filter !== 'all' ? null : <Animated.View layout={GLIDE}>
               <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setAddingTo(circle.id); }} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={tr('New project')} accessibilityHint={circle.title} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 4 }}>
                 <Feather name="folder-plus" size={18} color={theme.textSub} />
                 <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('New project')}</Text>
               </TouchableOpacity>
-            </Animated.View>
+            </Animated.View>}
           </Animated.View>
-        ))
+        )))
           : <NoCircles scene="folder" title={tr('A circle comes first')} body={tr('A group project belongs to a circle. Create one, or join with a code.')} theme={theme} onStart={onStart} />}
       </CirclesList>
       {editing ? <ProjectForm key={editing.project.id} circle={editing.circle} project={editing.project} canDelete={editing.project.madeBy === me || editing.circle.ownerId === me} theme={theme} onClose={() => setEditingId(null)} /> : null}

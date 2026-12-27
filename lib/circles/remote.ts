@@ -26,14 +26,24 @@ export const circlesRemote = (client: () => SupabaseClient): Remote => ({
   async work(op) {
     const projects = client().from('circle_projects');
     const tasks = client().from('circle_tasks');
+    const sections = client().from('circle_sections');
     const once = { onConflict: 'id', ignoreDuplicates: true };
     const send = () => {
       switch (op.kind) {
         case 'project': return projects.upsert({ id: op.id, circle_id: op.circleId, name: op.name, icon: op.icon, color: op.color, at: op.at }, once);
         case 'projectEdit': return projects.update(op.patch).eq('id', op.id);
         case 'projectGone': return projects.delete().eq('id', op.id);
-        case 'task': return tasks.upsert({ id: op.id, circle_id: op.circleId, project_id: op.projectId, body: op.body, assignee_id: op.assigneeId, at: op.at }, once);
-        case 'edit': return tasks.update({ body: op.patch.body, assignee_id: op.patch.assigneeId, project_id: op.patch.projectId }).eq('id', op.id);
+        case 'task': return tasks.upsert({ id: op.id, circle_id: op.circleId, project_id: op.projectId, body: op.body, assignee_id: op.assigneeId, at: op.at, ...(op.sectionId ? { section_id: op.sectionId } : {}) }, once);
+        case 'edit': {
+          const p = op.patch;
+          // What is not in the patch is not sent. A null is: it clears the field.
+          return tasks.update(Object.fromEntries(Object.entries({
+            body: p.body, assignee_id: p.assigneeId, project_id: p.projectId, status: p.status, blocked_note: p.blockedNote, due_on: p.dueOn, priority: p.priority, notes: p.notes, steps: p.steps, section_id: p.sectionId,
+          }).filter(([, value]) => value !== undefined))).eq('id', op.id);
+        }
+        case 'section': return sections.upsert({ id: op.id, circle_id: op.circleId, project_id: op.projectId, name: op.name, at: op.at }, once);
+        case 'sectionEdit': return sections.update({ name: op.name }).eq('id', op.id);
+        case 'sectionGone': return sections.delete().eq('id', op.id);
         // Not over a newer change. Who ticked it is written by the server.
         case 'turn': return tasks.update({ done_at: op.done ? op.at : null, turned_at: op.at }).eq('id', op.id).lte('turned_at', op.at);
         case 'taskGone': return tasks.delete().eq('id', op.id);

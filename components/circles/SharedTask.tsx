@@ -6,9 +6,9 @@ import * as Haptics from 'expo-haptics';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { circles } from '../../lib/circles';
-import { TASK_LENGTH, type Circle, type GroupProject, type GroupTask } from '../../lib/circles/rules';
-import { getFormatDateStr } from '../../lib/days';
-import { DOT, tr } from '../../lib/i18n';
+import { TASK_LENGTH, isOverdue, stepsOf, type Circle, type GroupProject, type GroupTask } from '../../lib/circles/rules';
+import { addDays, getFormatDateStr } from '../../lib/days';
+import { DOT, num, tr } from '../../lib/i18n';
 import { clockTime, dayLabel } from '../../lib/i18n/dates';
 import { DEFAULT_COLOR } from '../../lib/palette';
 import { inputAlignFor, inputIsRtl, isRtl, persianSafeInputStyle } from '../../lib/rtl';
@@ -18,8 +18,9 @@ import { useAppStore } from '../../store/useAppStore';
 import { Avatar } from '../Avatar';
 import { DrawnTick } from '../DrawnTick';
 import { FolderIcon, folderChip } from '../tasks/FolderMark';
-import type { Theme } from '../tasks/shared';
+import { hexToRgba, type Theme } from '../tasks/shared';
 import { IntoView } from './CirclesFrame';
+import { TaskDetails } from './TaskDetails';
 import { START, colorOf, isolate } from './shared';
 
 export const TICK = 24;
@@ -36,6 +37,36 @@ function Tick({ done, theme }: { done: boolean; theme: Theme }) {
       {done ? <Svg width={TICK} height={TICK} viewBox="0 0 24 24" style={{ position: 'absolute' }}><Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" stroke={theme.success} strokeWidth={2} strokeLinecap="round" fill="none" /></Svg>
         : <Feather name="circle" size={TICK} color={theme.textSub} style={{ position: 'absolute' }} />}
       <DrawnTick shape="inCircle" size={TICK} color={theme.success} progress={drawn} />
+    </View>
+  );
+}
+
+const MetaChip = ({ icon, text, color, wash, theme }: { icon?: React.ComponentProps<typeof Feather>['name']; text?: string; color: string; wash?: boolean; theme: Theme }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, ...(wash ? { backgroundColor: hexToRgba(color, 0.13) } : null) }}>
+    {icon ? <Feather name={icon} size={11} color={color} /> : null}
+    {text ? <Text style={{ color, fontSize: 11, fontWeight: '700' }}>{text}</Text> : null}
+  </View>
+);
+
+/** What an open task says, in a line under its words: where it stands, when it is due, how much it matters, its steps. */
+function Meta({ task, theme }: { task: GroupTask; theme: Theme }) {
+  const calendar = useAppStore((s) => s.calendarType);
+  const today = getFormatDateStr();
+  const steps = stepsOf(task);
+  const late = isOverdue(task, today);
+  const note = task.status === 'blocked' && task.blockedNote ? task.blockedNote : null;
+  if (!task.status && !task.dueOn && task.priority !== 'high' && !steps.length && !task.notes) return null;
+  return (
+    <View style={{ marginTop: 3 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginStart: -6 }}>
+        {task.status === 'doing' ? <MetaChip text={tr('Doing')} color={theme.accent} wash theme={theme} /> : null}
+        {task.status === 'blocked' ? <MetaChip text={tr('Blocked')} color={theme.warning} wash theme={theme} /> : null}
+        {task.dueOn ? <MetaChip icon="calendar" text={task.dueOn === today ? tr('Today') : task.dueOn === addDays(today, 1) ? tr('Tomorrow') : dayLabel(task.dueOn, calendar)} color={late ? theme.danger : theme.textSub} wash={late} theme={theme} /> : null}
+        {task.priority === 'high' ? <MetaChip icon="flag" text={tr('High')} color={theme.warning} theme={theme} /> : null}
+        {steps.length ? <MetaChip icon="check-square" text={`${num(steps.filter((x) => x.done).length)}/${num(steps.length)}`} color={theme.textSub} theme={theme} /> : null}
+        {task.notes ? <MetaChip icon="align-left" color={theme.textSub} theme={theme} /> : null}
+      </View>
+      {note ? <Text numberOfLines={2} style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 2, textAlign: 'left', writingDirection: isRtl(note) ? 'rtl' : 'ltr' }}>{tr('Waiting on: {note}', { note })}</Text> : null}
     </View>
   );
 }
@@ -151,6 +182,7 @@ export function SharedTask({ circle, project, task, me, settled, opened, onOpen,
           <TouchableOpacity onPress={() => { Haptics.selectionAsync(); onOpen(opened === 'words' ? null : 'words'); }} activeOpacity={0.6} accessibilityRole="button" accessibilityState={{ expanded: opened === 'words' }} style={{ flex: 1, paddingVertical: 11 }}>
             <Text style={{ color: done ? theme.textSub : theme.textMain, fontSize: 15, fontWeight: '600', lineHeight: 21, textAlign: 'left', writingDirection: isRtl(body) ? 'rtl' : 'ltr', textDecorationLine: done ? 'line-through' : 'none' }}>{body}</Text>
             {settled ? <Text style={{ color: theme.textSub, fontSize: 11.5, fontWeight: '600', marginTop: 2, textAlign: 'left' }}>{START + [doer && (doer.id === me ? tr('You') : isolate(doer.name)), when()].filter(Boolean).join(DOT)}</Text> : null}
+            {settled || done ? null : <Meta task={task} theme={theme} />}
           </TouchableOpacity>
         )}
         {settled ? null : <PersonPill circle={circle} me={me} value={task.assigneeId} color={project.color ?? DEFAULT_COLOR} open={opened === 'people'} onPress={() => onOpen(opened === 'people' ? null : 'people')} theme={theme} />}
@@ -161,8 +193,14 @@ export function SharedTask({ circle, project, task, me, settled, opened, onOpen,
         </IntoView>
       ) : null}
       {opened === 'words' ? (
-        <IntoView style={{ paddingTop: 4, paddingBottom: 12, gap: 10 }}>
-          {circle.projects.length > 1 && !done ? <Folders circle={circle} project={project} onPick={(projectId) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('tap'); onOpen(null); edit({ projectId }); }} theme={theme} /> : null}
+        <IntoView style={{ paddingTop: 4, paddingBottom: 12, gap: 16 }}>
+          {done ? null : <TaskDetails project={project} task={task} color={project.color ?? DEFAULT_COLOR} onEdit={edit} onDone={turn} theme={theme} />}
+          {circle.projects.length > 1 && !done ? (
+            <View>
+              <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8, textAlign: 'left' }}>{tr('PROJECT')}</Text>
+              <Folders circle={circle} project={project} onPick={(projectId) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('tap'); onOpen(null); edit({ projectId }); }} theme={theme} />
+            </View>
+          ) : null}
           <TouchableOpacity onPress={remove} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
             <Text style={{ color: sure ? theme.danger : theme.textSub, fontSize: 13, fontWeight: '700' }}>{sure ? tr('Delete for everyone?') : tr('Delete')}</Text>
           </TouchableOpacity>

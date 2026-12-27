@@ -128,10 +128,13 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
     addProject(circleId: string, look: ProjectLook): string { const id = newId(); add({ kind: 'project', circleId, id, ...look, name: look.name.trim(), at: now() }); return id; },
     editProject(circleId: string, id: string, look: ProjectLook) { add({ kind: 'projectEdit', circleId, id, patch: { ...look, name: look.name.trim() } }); },
     removeProject(circleId: string, id: string) { add({ kind: 'projectGone', circleId, id }); },
-    addTask(circleId: string, projectId: string, text: string, assigneeId: string | null) {
+    addTask(circleId: string, projectId: string, text: string, assigneeId: string | null, sectionId: string | null = null) {
       const body = text.trim();
-      if (body) add({ kind: 'task', circleId, projectId, id: newId(), body, assigneeId, at: now() });
+      if (body) add({ kind: 'task', circleId, projectId, id: newId(), body, assigneeId, at: now(), ...(sectionId ? { sectionId } : {}) });
     },
+    addSection(circleId: string, projectId: string, name: string) { const id = newId(); add({ kind: 'section', circleId, projectId, id, name: name.trim(), at: now() }); return id; },
+    renameSection(circleId: string, projectId: string, id: string, name: string) { add({ kind: 'sectionEdit', circleId, projectId, id, name: name.trim() }); },
+    removeSection(circleId: string, projectId: string, id: string) { add({ kind: 'sectionGone', circleId, projectId, id }); },
     /** New words, another person, or another project of the circle. */
     editTask(circleId: string, projectId: string, id: string, patch: TaskPatch) { add({ kind: 'edit', circleId, projectId, id, patch }); },
     /** Ticks a task or takes the tick back, whoever made it. Later than what is seen here, also on a phone whose clock is behind. */

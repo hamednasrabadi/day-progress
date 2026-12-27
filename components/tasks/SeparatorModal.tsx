@@ -9,13 +9,16 @@ import type { ProjectSection } from '../../store/useAppStore';
 import { persianSafeInputStyle, rtlInputStyle, type Theme } from './shared';
 
 /** `thenOrder`: asked for from the folder's drag list, so go back there to put it in place. */
-export type SeparatorRequest = { projectId: string; section?: ProjectSection; thenOrder?: boolean };
+export type SeparatorRequest = { projectId: string; section?: Pick<ProjectSection, 'id' | 'name'>; thenOrder?: boolean };
+/** What it does when it is not about one's own folders: the shared projects of a circle bring their own. */
+export type SeparatorActions = { add: (name: string) => void; rename: (id: string, name: string) => void; remove: (id: string) => void; maxLength?: number };
 
-export function SeparatorModal({ projectId, section, theme, onClose }: SeparatorRequest & { theme: Theme; onClose: () => void }) {
+export function SeparatorModal({ projectId, section, actions, theme, onClose }: SeparatorRequest & { actions?: SeparatorActions; theme: Theme; onClose: () => void }) {
   const [name, setName] = useState(section?.name ?? '');
+  const act: SeparatorActions = actions ?? { add: (n) => addSection(projectId, n), rename: (id, n) => renameSection(projectId, id, n), remove: (id) => deleteSection(projectId, id) };
   const save = () => {
     if (!name.trim()) return;
-    if (section) renameSection(projectId, section.id, name.trim()); else addSection(projectId, name.trim());
+    if (section) act.rename(section.id, name.trim()); else act.add(name.trim());
     onClose();
   };
   return (
@@ -30,13 +33,14 @@ export function SeparatorModal({ projectId, section, theme, onClose }: Separator
             onChangeText={setName}
             onSubmitEditing={save}
             returnKeyType="done"
+            maxLength={act.maxLength}
             placeholder={tr('Name, like "This week"')}
             placeholderTextColor={theme.textSub}
             style={[{ backgroundColor: theme.bg, color: theme.textMain, paddingHorizontal: 14, paddingVertical: 13, borderRadius: 12, fontSize: 15, fontWeight: '700', borderWidth: 1, borderColor: theme.border, marginBottom: 16 }, persianSafeInputStyle, rtlInputStyle(name)]}
           />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {section ? (
-              <TouchableOpacity onPress={() => { deleteSection(projectId, section.id); onClose(); }} style={{ paddingVertical: 14, paddingHorizontal: 18, borderRadius: 12, borderWidth: 1, borderColor: theme.border }}>
+              <TouchableOpacity onPress={() => { act.remove(section.id); onClose(); }} style={{ paddingVertical: 14, paddingHorizontal: 18, borderRadius: 12, borderWidth: 1, borderColor: theme.border }}>
                 <Text style={{ color: theme.danger, fontSize: 13, fontWeight: '800' }}>{tr('Delete')}</Text>
               </TouchableOpacity>
             ) : null}

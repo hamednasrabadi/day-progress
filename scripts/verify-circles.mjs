@@ -121,10 +121,18 @@ function makeServer() {
       if (o.kind === 'project') { if (!p) c.projects.unshift({ id: o.id, name: o.name, icon: o.icon, color: o.color, madeBy: me, at: Math.min(o.at, clock), tasks: [] }); }
       else if (o.kind === 'projectEdit') { if (p) Object.assign(p, o.patch); }
       else if (o.kind === 'projectGone') { if (p && (p.madeBy === me || c.ownerId === me)) c.projects = c.projects.filter((x) => x !== p); }
-      else if (o.kind === 'task') { if (!p) throw new Refused('foreign key'); if (!t) p.tasks.push({ id: o.id, body: o.body, assigneeId: c.members.some((m) => m.id === o.assigneeId) ? o.assigneeId : null, at: Math.min(o.at, clock), doneAt: null, doneBy: null, turnedAt: 0 }); }
+      else if (o.kind === 'section') { if (!p) throw new Refused('foreign key'); p.sections ??= []; if (!p.sections.some((x) => x.id === o.id)) { if (p.sections.length >= 20) throw new Refused('too_many_sections'); p.sections.push({ id: o.id, name: o.name, at: Math.min(o.at, clock) }); } }
+      else if (o.kind === 'sectionEdit' || o.kind === 'sectionGone') {
+        // The separator by its own id, in whichever project it is.
+        const sp = c?.projects.find((x) => (x.sections ?? []).some((y) => y.id === o.id));
+        if (sp && o.kind === 'sectionEdit') sp.sections.find((y) => y.id === o.id).name = o.name;
+        if (sp && o.kind === 'sectionGone') { sp.sections = sp.sections.filter((y) => y.id !== o.id); for (const k of sp.tasks) if (k.sectionId === o.id) k.sectionId = null; }
+      }
+      else if (o.kind === 'task') { if (!p) throw new Refused('foreign key'); if (o.sectionId && !(p.sections ?? []).some((x) => x.id === o.sectionId)) throw new Refused('foreign key'); if (!t) p.tasks.push({ id: o.id, body: o.body, assigneeId: c.members.some((m) => m.id === o.assigneeId) ? o.assigneeId : null, at: Math.min(o.at, clock), doneAt: null, doneBy: null, turnedAt: 0, ...(o.sectionId ? { sectionId: o.sectionId } : {}) }); }
       else if (o.kind === 'edit') {
         const { projectId: to, ...patch } = o.patch;
-        if (t && to !== undefined && to !== p.id) { const q = c.projects.find((x) => x.id === to); if (!q) throw new Refused('foreign key'); p.tasks = p.tasks.filter((x) => x !== t); q.tasks.push(t); }
+        if (t && to !== undefined && to !== p.id) { const q = c.projects.find((x) => x.id === to); if (!q) throw new Refused('foreign key'); p.tasks = p.tasks.filter((x) => x !== t); q.tasks.push(t); if (patch.sectionId === undefined) t.sectionId = null; }
+        if (t && patch.sectionId && !(c.projects.find((x) => x.tasks.includes(t)).sections ?? []).some((x) => x.id === patch.sectionId)) throw new Refused('foreign key');
         if (t) Object.assign(t, patch);
       }
       else if (o.kind === 'taskGone') { if (t) p.tasks = p.tasks.filter((x) => x !== t); }
@@ -345,4 +353,72 @@ for (let run = 0; run < 150; run++) {
 }
 
 if (failures.length) { console.error(`FAIL — circles: ${failures.length}`); process.exit(1); }
-console.log('PASS — circles: days, codes, progress, projects, separate workspaces, the queue, and 150 random runs.');
+// ─── TOOLS FOR A WORK PROJECT: separators, status, dates, steps, filters ───
+{
+  const { countsOf, matches, partsOf, isOverdue, stepsOf } = await import('../lib/circles/rules.ts');
+  const T = (id, more = {}) => ({ id, body: id, assigneeId: null, at: Number(id.replace(/\D/g, '')) || 0, doneAt: null, doneBy: null, turnedAt: 0, ...more });
+  const project = { id: 'p', name: 'P', madeBy: 'a', at: 1, sections: [{ id: 's2', name: 'Launch', at: 7 }, { id: 's1', name: 'Design', at: 3 }], tasks: [T('t1'), T('t2', { sectionId: 's1' }), T('t3', { sectionId: 's2' }), T('t4', { sectionId: 'gone' }), T('t5', { sectionId: 's1' })] };
+  const names = (parts, keepEmpty) => partsOf(project, parts, keepEmpty).map((p) => `${p.section?.name ?? '-'}:${p.tasks.map((t) => t.id).join('')}`);
+  same('parts: the loose first, then each separator in the order it was made; a task of a deleted one is loose', names(project.tasks), ['-:t1t4', 'Design:t2t5', 'Launch:t3']);
+  same('an empty separator shows unless a filter hides it', [names([]).length, names([], false)], [3, ['-:']]);
+  const today = '2026-12-28';
+  const mix = [T('a1', { assigneeId: 'me', dueOn: '2026-12-27' }), T('a2', { dueOn: today }), T('a3', { status: 'blocked', assigneeId: 'me' }), T('a4', { doneAt: 5, dueOn: '2026-01-01', status: 'blocked' }), T('a5')];
+  same('overdue is open and before today', mix.map((t) => isOverdue(t, today)), [true, false, false, false, false]);
+  same('filters', ['mine', 'overdue', 'blocked', 'all'].map((f) => mix.filter((t) => matches(t, f, 'me', today)).map((t) => t.id).join('')), ['a1a3', 'a1', 'a3a4', 'a1a2a3a4a5']);
+  same('counts leave out what is done', countsOf([{ ...project, tasks: mix }], 'me', today), { all: 4, mine: 2, overdue: 1, blocked: 1 });
+  same('a task from before these existed has none of it', [stepsOf(T('x')), isOverdue(T('x'), today)], [[], false]);
+
+  // The queue: separators, and what waits for them.
+  const at = { circleId: 'c' };
+  const sec = { kind: 'section', ...at, projectId: 'p', id: 's9', name: 'New', at: 9 };
+  const inSec = { kind: 'task', ...at, projectId: 'p', id: 'k1', body: 'k', assigneeId: null, at: 10, sectionId: 's9' };
+  const moveIn = { kind: 'edit', ...at, projectId: 'p', id: 'k2', patch: { sectionId: 's9' } };
+  const gone = { kind: 'sectionGone', ...at, projectId: 'p', id: 's9' };
+  const q = enqueue(enqueue(enqueue([sec], inSec), moveIn), gone);
+  same('a separator deleted before it was sent: its making and renaming are not sent', q.map((o) => o.kind), ['task', 'edit', 'sectionGone']);
+  same('and what waited to stand under it goes without one', [q[0].sectionId, q[1].patch.sectionId], [null, null]);
+  const e = (patch) => ({ kind: 'edit', ...at, projectId: 'p', id: 'k1', patch });
+  same('changes to one task in a row are one', enqueue(enqueue([], e({ status: 'doing' })), e({ dueOn: '2027-01-01' })).map((o) => o.patch), [{ status: 'doing', dueOn: '2027-01-01' }]);
+  same('another task in between: kept apart', enqueue(enqueue(enqueue([], e({ status: 'doing' })), { ...e({ notes: 'x' }), id: 'k9' }), e({ dueOn: null })).length, 3);
+  const circ = circle({ projects: [{ ...project, tasks: [T('k2')] }] });
+  const shown = withPending([circ], [{ ...sec, id: 's9' }, { kind: 'task', ...at, projectId: 'p', id: 'k3', body: 'k3', assigneeId: null, at: 11, sectionId: 's9' }, { kind: 'edit', ...at, projectId: 'p', id: 'k2', patch: { sectionId: 's9', status: 'blocked', blockedNote: 'price list', steps: [{ id: '1', text: 'one', done: true }] } }], 'a')[0].projects[0];
+  same('offline: the separator, a task under it, a task given a status and steps', [shown.sections.map((x) => x.name).sort(), shown.tasks.map((t) => [t.id, t.sectionId ?? null, t.status ?? null])], [['Design', 'Launch', 'New'], [['k2', 's9', 'blocked'], ['k3', 's9', null]]]);
+  const away = withPending([{ ...circ, projects: [{ ...project, tasks: [T('k2', { sectionId: 's1' })], sections: [{ id: 's1', name: 'D', at: 1 }] }, { ...project, id: 'q', sections: [], tasks: [] }] }], [{ kind: 'edit', ...at, projectId: 'p', id: 'k2', patch: { projectId: 'q' } }], 'a')[0].projects;
+  same('a task moved to another project leaves its separator behind', away.map((p) => [p.id, p.tasks.map((t) => t.sectionId ?? null)]), [['p', []], ['q', [null]]]);
+
+  // Two phones and a server: it all arrives, offline too.
+  const s = makeServer();
+  const [x, y] = ['a', 'b'].map((who) => makePhone(s, who));
+  const home = await x.app.create('Work', 365, D1, x.name, 'team', 'tasks');
+  await y.app.join(s.circles[0].code, D1, y.name);
+  const folder = x.app.addProject(home, { name: 'Launch' });
+  const des = x.app.addSection(home, folder, 'Design');
+  x.app.addTask(home, folder, 'Offer page', 'b', des);
+  await x.app.refresh(); await y.app.refresh();
+  const work = (phone) => phone.shown()[0].projects[0];
+  same('the other phone sees the separator and the task under it', [work(y).sections.map((z) => z.name), work(y).tasks.map((t) => [t.body, t.sectionId === des, t.assigneeId])], [['Design'], [['Offer page', true, 'b']]]);
+  const t1 = work(x).tasks[0].id;
+  const sent = s.sent;
+  x.app.editTask(home, folder, t1, { status: 'doing' }); x.app.editTask(home, folder, t1, { dueOn: '2027-01-03' }); x.app.editTask(home, folder, t1, { steps: [{ id: 's', text: 'draft', done: false }] });
+  x.app.editTask(home, folder, t1, { priority: 'high', notes: 'two prices' });
+  await x.app.refresh(); await y.app.refresh();
+  same('five changes in a row: two requests at most (the first was already on its way)', s.sent - sent <= 2, true);
+  same('and they arrive', (({ status, dueOn, steps, priority, notes }) => ({ status, dueOn, steps, priority, notes }))(work(y).tasks[0]), { status: 'doing', dueOn: '2027-01-03', steps: [{ id: 's', text: 'draft', done: false }], priority: 'high', notes: 'two prices' });
+  y.app.editTask(home, folder, t1, { status: null, dueOn: null, priority: null, notes: null });
+  await y.app.refresh(); await x.app.refresh();
+  same('a null clears it', (({ status, dueOn, priority, notes }) => [status, dueOn, priority, notes])(work(x).tasks[0]), [null, null, null, null]);
+  x.app.renameSection(home, folder, des, 'Build'); await x.app.refresh(); await y.app.refresh();
+  same('renamed for both', [work(x).sections[0].name, work(y).sections[0].name], ['Build', 'Build']);
+  // Offline: a separator, a task in it, then the separator is deleted: nothing is refused, the task stays.
+  s.online = false;
+  const tmp = x.app.addSection(home, folder, 'Later');
+  x.app.addTask(home, folder, 'Under Later', null, tmp);
+  x.app.removeSection(home, folder, tmp);
+  same('offline: the task is there, without the separator that went', work(x).tasks.map((t) => [t.body, t.sectionId ?? null]).sort(), [['Offer page', des], ['Under Later', null]]);
+  s.online = true; await x.app.refresh(); await y.app.refresh();
+  same('online again: nothing was refused, the other phone has the same', [x.state().refused, work(y).sections.map((z) => z.name), work(y).tasks.map((t) => [t.body, t.sectionId ?? null]).sort()], [null, ['Build'], [['Offer page', des], ['Under Later', null]]]);
+  x.app.removeSection(home, folder, des); await x.app.refresh(); await y.app.refresh();
+  same('a separator that goes keeps its tasks', [work(y).sections.length, work(y).tasks.map((t) => t.sectionId ?? null)], [0, [null, null]]);
+}
+
+console.log('PASS — circles: days, codes, progress, projects, tools for tasks, separate workspaces, the queue, and 150 random runs.');
