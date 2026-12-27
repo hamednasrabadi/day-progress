@@ -28,7 +28,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outli
 .sec{display:flex;align-items:baseline;gap:8px;padding:30px 22px 12px}.sec h2{flex:1;font-size:17px;font-weight:700}.sec button{font-size:13px;font-weight:700;color:var(--acc);display:flex;align-items:center;gap:2px}
 /* the day card: sky above, sea below. The only crafted moment. */
 .card{margin:0 16px;border-radius:30px;overflow:hidden;position:relative;box-shadow:0 14px 28px -18px rgba(11,26,43,.55);--sk1:#A8B6C6;--sk2:#DCE4EC}
-.m-heart{--sk1:#A9628A;--sk2:#E7B5CB}.m-sun{--sk1:#D79A2B;--sk2:#F5D38A}.m-cloud{--sk1:#2F6FDE;--sk2:#9CC4FF}.m-cloud-rain{--sk1:#566579;--sk2:#A5B2C2}.m-moon{--sk1:#35397F;--sk2:#7E73C8}
+.m-heart{--sk1:#A9628A;--sk2:#E7B5CB}.m-sun{--sk1:#D79A2B;--sk2:#F5D38A}.m-cloud{--sk1:#2F6FDE;--sk2:#9CC4FF}.m-cloud-rain{--sk1:#35397F;--sk2:#7E73C8}.m-moon{--sk1:#465467;--sk2:#97A4B5}
 .sky{position:relative;height:172px;overflow:hidden;background:linear-gradient(var(--sk1),var(--sk2));transition:--sk1 .35s,--sk2 .35s}
 .sun{position:absolute;left:50%;bottom:0;width:calc(var(--sr)*2);height:calc(var(--sr)*2);margin-left:calc(var(--sr)*-1);margin-bottom:calc(var(--sh) - var(--sr));border-radius:50%;background:linear-gradient(#fff,#E4EDFB);box-shadow:0 0 0 calc(var(--sr)*.16) rgba(255,255,255,calc(var(--hl)*.22)),0 0 0 calc(var(--sr)*.34) rgba(255,255,255,calc(var(--hl)*.1));transition:width .3s cubic-bezier(.2,1.25,.4,1),height .3s cubic-bezier(.2,1.25,.4,1),margin .3s cubic-bezier(.2,1.25,.4,1),box-shadow .3s}
 .card.drag .sun{transition:none}.card.unset .sun{background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.85)}

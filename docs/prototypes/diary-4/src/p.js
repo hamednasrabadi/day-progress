@@ -8,8 +8,8 @@ const WD=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارش
 const M={moon:'گرفته','cloud-rain':'به‌هم‌ریخته',cloud:'آرام',sun:'سرحال',heart:'دلگرم'},MOODS=Object.keys(M);
 /* the sun is the mood: [radius, centre y] in a 40-unit tile whose horizon is at 26. Heavy = sinking, calm = the Dawn icon, loved = risen and glowing */
 const SUN={moon:[9,27.5],'cloud-rain':[9.5,27],cloud:[10,26],sun:[10.5,24.5],heart:[11,23]};
-const MC={heart:'#D58BB0',sun:'#E8B24A',cloud:'#5B93EA','cloud-rain':'#7C8CA0',moon:'#6B62BF'};
-const SKY={heart:['#A9628A','#E7B5CB'],sun:['#D79A2B','#F5D38A'],cloud:['#2F6FDE','#9CC4FF'],'cloud-rain':['#566579','#A5B2C2'],moon:['#35397F','#7E73C8'],none:['#A8B6C6','#DCE4EC']};
+const MC={heart:'#D58BB0',sun:'#E8B24A',cloud:'#5B93EA','cloud-rain':'#6B62BF',moon:'#7A8798'};
+const SKY={heart:['#A9628A','#E7B5CB'],sun:['#D79A2B','#F5D38A'],cloud:['#2F6FDE','#9CC4FF'],'cloud-rain':['#35397F','#7E73C8'],moon:['#465467','#97A4B5'],none:['#A8B6C6','#DCE4EC']};
 const ASK=['نمونه‌کار رو فرستادی. چی کمک کرد که بالاخره شد؟','کجای امروز یه نفس راحت کشیدی؟','اگه امروز یه تیتر داشت، چی بود؟','یه چیز کوچیک که امروز توجهت رو جلب کرد؟','چی رو دلت می‌خواد فردا هم داشته باشی؟'];
 const LINES=['کف پیاده‌رو پر از برگ خیس بود و نور ماشین‌ها افتاده بود روش.','به یه دوست قدیمی زنگ زدم. قرار بود پنج دقیقه باشه، نیم ساعت شد.','روز شلوغی بود. شب با بابا چای خوردیم و همون کافی بود.','تولد مامان. کیک کج شد، ولی کلی خندیدیم.','خوابم نمی‌برد. فکرم پیش امتحان بود.','کلاس نیم‌ساعت زودتر تموم شد و تا غروب قدم زدم.','برف اومد و کلاس‌ها تعطیل شد.','بالاخره فصل سه رو تموم کردم.'];
 /* ---- sample year: 1 Farvardin 1405 to today (6 Dey), written backwards so weekdays are right ---- */
