@@ -40,7 +40,7 @@ import { VideoNoteRecorder } from './VideoNoteRecorder';
 
 // 2–3 prompts per mood, rotated by a tap so the daily ritual never goes stale. `_none`
 // is for a page without a mood.
-const PROMPTS: Record<string, string[]> = {
+export const PROMPTS: Record<string, string[]> = {
   sun:          [tr('A bright day. What made it good?'), tr('What lifted you today?'), tr('What do you want to remember about this one?')],
   heart:        [tr('Loved. Who or what brought that?'), tr('What felt warm today?'), tr('Who are you grateful for tonight?')],
   cloud:        [tr('Calm. What settled you today?'), tr('What gave you a moment of quiet?'), tr('What felt steady today?')],

@@ -17,6 +17,7 @@ import type { CalendarSystem, Note } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { entryDateOf, pickEntryDate } from '../../lib/diaryDate';
+import { addDays } from '../../lib/days';
 import { diaryRows, entriesByDay, type DiaryRow } from '../../lib/diaryDays';
 import { withoutMedia } from '../../lib/noteMedia';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
@@ -167,7 +168,8 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
     return (
       // Rows are recycled: the key gives every day its own players.
       <DiaryDay
-        key={item.day} day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} player={player} search={search} picked={item.day === picked?.day}
+        key={item.day} day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} search={search} picked={item.day === picked?.day}
+        onYesterday={() => goTo(addDays(today, -1))}
         onOpen={onOpen} onLongPress={onLongPress} onCreate={() => onCreate(momentOf(item.day))} onMood={(mood, entry) => onMood(momentOf(item.day), mood, entry)}
       />
     );

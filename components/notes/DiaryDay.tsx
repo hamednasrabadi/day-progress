@@ -21,6 +21,7 @@ import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { StickerRow } from '../habits/Stickers';
 import { AudioPlayer } from './AudioPlayer';
+import { DiaryToday } from './DiaryToday';
 import { monthLabel } from './DiaryCalendar';
 import { MarkdownContent } from './MarkdownContent';
 import type { PlayerState } from './MediaBlock';
@@ -104,8 +105,8 @@ function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
   );
 }
 
-export function DiaryDay({ day, today, entries, calSystem, paper: C, player, search, picked, onOpen, onLongPress, onCreate, onMood }: {
-  day: string; today: string; entries: Note[]; calSystem: CalendarSystem; paper: Paper; player: PlayerState;
+export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, player, search, picked, onOpen, onLongPress, onCreate, onMood, onYesterday }: {
+  day: string; today: string; entries: Note[]; calSystem: CalendarSystem; paper: Paper; dark: boolean; player: PlayerState;
   /** Found words are marked, and entries are shown whole. */
   search: string;
   /** The day was gone to in the calendar. */
@@ -115,6 +116,8 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, player, sea
   onCreate: () => void;
   /** Keep a mood for this day, in `entry` when it is only a mood so far. Null takes it back. */
   onMood: (mood: string | null, entry: Note | null) => void;
+  /** Go to yesterday's page. */
+  onYesterday: () => void;
 }) {
   const { date } = partsOf(day, calSystem);
   const ago = diffInDays(day, today);
@@ -122,6 +125,21 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, player, sea
   const only = entries.length === 1 && (picked || ago === 0) && isWordless(fieldsOf(entries[0])) ? entries[0] : null;
   const asking = !search && (entries.length === 0 || !!only);
   const tap = (act: () => void) => () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); act(); };
+  // Today is a sky first: its mood is moved with the sun, and the words come under it.
+  if (ago === 0 && !search) {
+    const held = entries.find((n) => n.mood) ?? null;
+    const words = only ? [] : entries;
+    return (
+      <View style={{ paddingBottom: 26 }}>
+        <DiaryToday day={day} today={today} mood={held?.mood ?? null} calSystem={calSystem} paper={C} dark={dark} onMood={(mood) => onMood(mood, held)} onCreate={onCreate} onYesterday={onYesterday} />
+        {words.length ? (
+          <View style={{ gap: 26, paddingHorizontal: 24, paddingTop: 28 }}>
+            {words.map((note) => <Entry key={note.id} note={note} paper={C} player={player} search={search} onOpen={() => onOpen(note)} onLongPress={() => onLongPress(note)} />)}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
   return (
     <View style={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 26 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: asking ? 18 : 14 }}>
