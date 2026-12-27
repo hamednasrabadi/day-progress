@@ -362,4 +362,21 @@ stopChallenges();
   check('due today at nine: still ahead at eight, gone at ten', [plan({ shared: [given('t', TODAY)] }, NOON - 4 * 3600000).length, plan({ shared: [given('t', TODAY)] }, NOON + 3600000).length], [1, 0]);
 }
 
+// The diary asks how the day was: only when switched on, only on days with no mood kept, and the lock screen sees the question alone unless the plan may be named.
+{
+  const asks = (data, now = NOON) => plan({ diaryReminder: true, diaryReminderTime: '21:30', ...data }, now).filter(([, r]) => r.kind === 'diary');
+  const kept = (d, extra = {}) => ({ id: `m${d}`, kind: 'diary', status: 'active', mood: 'cloud', createdAt: 1, entryDate: momentOf(d, '12:00'), ...extra });
+  check('off, it says nothing', plan({ diaryReminder: false }).filter(([, r]) => r.kind === 'diary'), []);
+  check('on, it asks every evening for two weeks, at the time chosen', [days(asks({})), asks({}).every(([, r]) => r.at === momentOf(getFormatDateStr(new Date(r.at)), '21:30'))], [ahead(0, DAYS_PLANNED - 1), true]);
+  check('a mood kept today: from tomorrow', days(asks({ notes: [kept(TODAY)] }))[0], day(1));
+  check('a mood kept tomorrow already: tomorrow is skipped', days(asks({ notes: [kept(day(1))] })).slice(0, 2), [TODAY, day(2)]);
+  check('words without a mood, a bin entry, a note that is not the diary: still asked', days(asks({ notes: [kept(TODAY, { mood: undefined }), kept(TODAY, { status: 'trash' }), kept(TODAY, { kind: 'note' })] }))[0], TODAY);
+  check('the lock screen has only the question', asks({}).map(([, r]) => `${r.title}|${r.body}`).every((t) => t === 'How was it?|'), true);
+  const planned = { intents: [{ id: 'i', date: TODAY, label: 'Send the portfolio', completed: false }, { id: 'j', date: TODAY, label: 'Walk', completed: true }] };
+  check('even with a plan, unless allowed', asks(planned).every(([, r]) => r.body === ''), true);
+  check('allowed: today names its first open item, other days do not', asks({ ...planned, diaryReminderPlan: true }).map(([, r]) => r.body).slice(0, 2), ['Plan for the day: Send the portfolio', '']);
+  check('a plan that is all done is not named', asks({ intents: [{ id: 'j', date: TODAY, label: 'Walk', completed: true }], diaryReminderPlan: true })[0][1].body, '');
+  check('its time has passed: from tomorrow', days(asks({}, momentOf(TODAY, '22:00')))[0], day(1));
+}
+
 process.exit(failures.length ? 1 : 0);

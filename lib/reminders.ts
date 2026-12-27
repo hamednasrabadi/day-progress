@@ -10,13 +10,13 @@ import { useAppStore } from '../store/useAppStore';
 import type { SharedMine } from './circles/rules';
 import { ALARMS, alarmsWork, heldAlarms, setAlarms } from './alarms';
 import { DEEP_WORK_PREFIX } from './deepWork';
-import { CAPSULE_CHANNEL_ID, CHALLENGE_CHANNEL_ID, HABIT_CHANNEL_ID, SMALL_ICON, TASK_CHANNEL_ID, alarmManager, ensureAppChannels } from './notifChannels';
+import { CAPSULE_CHANNEL_ID, CHALLENGE_CHANNEL_ID, DIARY_CHANNEL_ID, HABIT_CHANNEL_ID, SMALL_ICON, TASK_CHANNEL_ID, alarmManager, ensureAppChannels } from './notifChannels';
 import { planReminders, type Reminder, type ReminderKind } from './reminderPlan';
 
 const ANDROID = Platform.OS === 'android';
 // Android refuses a 501st alarm, iPhone keeps 64. Deep Work needs a few of its own.
 const LIMIT = ANDROID ? 300 : 50;
-const CHANNEL: Record<ReminderKind, string> = { habit: HABIT_CHANNEL_ID, task: TASK_CHANNEL_ID, challenge: CHALLENGE_CHANNEL_ID, capsule: CAPSULE_CHANNEL_ID };
+const CHANNEL: Record<ReminderKind, string> = { habit: HABIT_CHANNEL_ID, task: TASK_CHANNEL_ID, challenge: CHALLENGE_CHANNEL_ID, capsule: CAPSULE_CHANNEL_ID, diary: DIARY_CHANNEL_ID };
 
 // What is given to me in the circles, as this phone knows it. The circles say where to read it and when it changed,
 // so this file does not have to know them.
@@ -141,7 +141,7 @@ export async function habitRemindersBroken(): Promise<boolean> {
   return [...plan()].some(([id, r]) => r.kind === 'habit' && !have.has(id));
 }
 
-const SOURCES = ['habits', 'pact', 'streakRemindersEnabled', 'eveningReminderTime', 'tasks', 'projects', 'challenges', 'notes'] as const;
+const SOURCES = ['habits', 'pact', 'streakRemindersEnabled', 'eveningReminderTime', 'tasks', 'projects', 'challenges', 'notes', 'intents', 'diaryReminder', 'diaryReminderTime', 'diaryReminderPlan'] as const;
 
 /** Keeps reminders in step for as long as the app lives. Returns how to stop. */
 export function watchReminders(): () => void {

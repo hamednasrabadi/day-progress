@@ -172,6 +172,12 @@ export const SettingsRows = React.memo(function SettingsRows({ theme, exportAll,
   const streakRemindersEnabled    = useAppStore(s => s.streakRemindersEnabled);
   const setStreakRemindersEnabled = useAppStore(s => s.setStreakRemindersEnabled);
   const eveningReminderTime       = useAppStore(s => s.eveningReminderTime);
+  const diaryReminder             = useAppStore(s => s.diaryReminder);
+  const setDiaryReminder          = useAppStore(s => s.setDiaryReminder);
+  const diaryReminderTime         = useAppStore(s => s.diaryReminderTime);
+  const setDiaryReminderTime      = useAppStore(s => s.setDiaryReminderTime);
+  const diaryReminderPlan         = useAppStore(s => s.diaryReminderPlan);
+  const setDiaryReminderPlan      = useAppStore(s => s.setDiaryReminderPlan);
   const setEveningReminderTime    = useAppStore(s => s.setEveningReminderTime);
   const soundEnabled              = useAppStore(s => s.soundEnabled);
   const setSoundEnabled           = useAppStore(s => s.setSoundEnabled);
@@ -238,6 +244,15 @@ export const SettingsRows = React.memo(function SettingsRows({ theme, exportAll,
           <Row theme={theme} title={tr('Alert time')}>
             <TimeInput required value={eveningReminderTime} onChange={setEveningReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
           </Row>
+        ) : null}
+        <SwitchRow theme={theme} title={tr('Diary reminder')} note={tr('Asks how the day was, only on days you have not kept a mood.')} on={diaryReminder} onChange={setDiaryReminder} />
+        {diaryReminder ? (
+          <>
+            <Row theme={theme} title={tr('Alert time')}>
+              <TimeInput required value={diaryReminderTime} onChange={setDiaryReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
+            </Row>
+            <SwitchRow theme={theme} title={tr('Show my plan on the lock screen')} note={tr('Off: the lock screen only asks how it was. On: it also names the first open item of your plan.')} on={diaryReminderPlan} onChange={setDiaryReminderPlan} />
+          </>
         ) : null}
         {/* Turning it on plays a sample, so the choice can be heard. */}
         <SwitchRow theme={theme} title={tr('Sounds')} note={tr('Soft taps and chimes as you check things off. Respects your silent switch.')} on={soundEnabled} onChange={on => { setSoundEnabled(on); if (on) playSfx('check'); }} />

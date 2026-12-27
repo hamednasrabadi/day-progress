@@ -106,12 +106,14 @@ export function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
   );
 }
 
-export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, player, search, look, onOpen, onLongPress, onCreate, onMood, onYesterday, onOpenDay, onYear }: {
+export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, player, search, look, since, onOpen, onLongPress, onCreate, onMood, onYesterday, onOpenDay, onYear }: {
   day: string; today: string; entries: Note[]; calSystem: CalendarSystem; paper: Paper; dark: boolean; player: PlayerState;
   /** Found words are marked, and entries are shown whole. */
   search: string;
   /** How a day shows in the weeks of today's page. */
   look: (ymd: string) => DayLook;
+  /** The first day with something in it, or null. */
+  since: string | null;
   onOpen: (note: Note) => void;
   onLongPress: (note: Note) => void;
   onCreate: () => void;
@@ -136,7 +138,7 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, playe
     const words = only ? [] : entries;
     return (
       <View style={{ paddingBottom: 26 }}>
-        <DiaryToday day={day} today={today} mood={held?.mood ?? null} calSystem={calSystem} paper={C} dark={dark} onMood={(mood) => onMood(mood, held)} look={look} onCreate={onCreate} onYesterday={onYesterday} onOpenDay={onOpenDay} onYear={onYear} />
+        <DiaryToday day={day} today={today} first={since} mood={held?.mood ?? null} calSystem={calSystem} paper={C} dark={dark} onMood={(mood) => onMood(mood, held)} look={look} onCreate={onCreate} onYesterday={onYesterday} onOpenDay={onOpenDay} onYear={onYear} />
         {words.length ? (
           <View style={{ gap: 26, paddingHorizontal: 24, paddingTop: 28 }}>
             {words.map((note) => <Entry key={note.id} note={note} paper={C} player={player} search={search} onOpen={() => onOpen(note)} onLongPress={() => onLongPress(note)} />)}

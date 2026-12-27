@@ -250,7 +250,7 @@ const RULES = {
   union: (mine: any, theirs: any) => ({ ...theirs, ...mine }),
 };
 const SETTINGS: Partial<Record<keyof AppState, keyof typeof RULES>> = {
-  themeMode: 'last', calendarType: 'last', endOfWeekDay: 'last', customColors: 'last', diaryLocked: 'last',
+  themeMode: 'last', calendarType: 'last', endOfWeekDay: 'last', customColors: 'last', diaryLocked: 'last', diaryReminder: 'last', diaryReminderTime: 'last', diaryReminderPlan: 'last',
   soundEnabled: 'last', challengePace: 'last', noteAutoSave: 'last', autoSweep: 'last',
   globalNotifsEnabled: 'last', streakRemindersEnabled: 'last', eveningReminderTime: 'last', ongoingBlockEnabled: 'last', preNotifOffset: 'last',
   promiseStats: 'last', sovereignOverreachGate: 'last',

@@ -10,15 +10,20 @@ import * as Haptics from 'expo-haptics';
 import type { CalendarSystem } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
+import { firstWeeksDay, periodOf } from '../../lib/diaryYear';
+import { useMinute } from '../../lib/useMinute';
 import { dirIcon } from '../../lib/rtl';
 import { DiaryIntent } from './DiaryIntent';
 import { PROMPTS } from './MoodDiaryComposer';
 import { MoodCard } from './MoodCard';
 import type { Paper } from './shared';
+import { FirstWeeks } from './FirstWeeks';
 import { WeekGrid, type DayLook } from './WeekGrid';
 
-export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, onMood, onCreate, onYesterday, onOpenDay, onYear }: {
+export function DiaryToday({ day, today, first, mood, calSystem, paper: C, dark, look, onMood, onCreate, onYesterday, onOpenDay, onYear }: {
   day: string; today: string;
+  /** The first day with something in it, or null. */
+  first: string | null;
   /** The mood kept for today, or null. */
   mood: string | null;
   calSystem: CalendarSystem;
@@ -37,6 +42,12 @@ export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, 
   onYear: () => void;
 }) {
   const question = (PROMPTS[mood ?? '_none'] ?? PROMPTS._none)[0];
+  // In the morning the plan comes before the sky: it is what the day starts with.
+  const morning = periodOf(new Date(useMinute()).getHours()) === 'morning';
+  const plan = <DiaryIntent today={today} paper={C} />;
+  const weeks = firstWeeksDay(first, today) !== null
+    ? <FirstWeeks first={first} today={today} calSystem={calSystem} paper={C} dark={dark} look={look} onOpen={onOpenDay} onYear={onYear} />
+    : <WeekGrid today={today} calSystem={calSystem} paper={C} dark={dark} look={look} onOpen={onOpenDay} onYear={onYear} />;
   const pill = (
     <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onYesterday(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Yesterday')}
       style={{ position: 'absolute', top: 12, start: 12, height: 30, paddingStart: 8, paddingEnd: 12, borderRadius: 15, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: 'rgba(11,26,43,0.32)' }}>
@@ -46,8 +57,9 @@ export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, 
   );
   return (
     <View style={{ paddingHorizontal: 22, paddingTop: 12, gap: 12 }}>
+      {morning ? plan : null}
       <MoodCard day={day} today={today} mood={mood} calSystem={calSystem} paper={C} dark={dark} onMood={onMood} corner={pill} />
-      <DiaryIntent today={today} paper={C} />
+      {morning ? null : plan}
       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onCreate(); }} activeOpacity={0.8} accessibilityRole="button"
         style={{ borderRadius: 22, paddingHorizontal: 18, paddingVertical: 14, gap: 10, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line }}>
         <Text style={{ color: C.ink, fontSize: 17, lineHeight: 28 }}>{question}</Text>
@@ -56,7 +68,7 @@ export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, 
           <Text numberOfLines={1} style={{ flex: 1, color: C.sub, fontSize: 16 }}>{tr('What’s on your mind?')}</Text>
         </View>
       </TouchableOpacity>
-      <WeekGrid today={today} calSystem={calSystem} paper={C} dark={dark} look={look} onOpen={onOpenDay} onYear={onYear} />
+      {weeks}
     </View>
   );
 }

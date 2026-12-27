@@ -1,13 +1,12 @@
 /**
  * MoodDiaryComposer: where a diary entry is written. One warm page: the day it is about,
  * how it felt, a question to start from, and the words. New entries open with the
- * keyboard up; the mood is one optional tap above it, and up to three stickers go on the
- * corner of the page. The day can be any day up to today,
- * for new and old entries alike.
+ * keyboard up; the mood is one optional tap above it. The day can be any day up to today,
+ * for new and old entries alike. Stickers are no longer added here (the sky of the day says
+ * how it felt); an entry that has some keeps them, and they can still be taken off.
  *
  * It saves the entry itself. Every way out keeps the words: Close and Back save quietly,
- * and a draft covers the app being closed mid-sentence. A mood or a sticker without words is
- * an entry too. Mount it with a new `key` for every opening.
+ * and a draft covers the app being closed mid-sentence. A mood without words is an entry too. Mount it with a new `key` for every opening.
  */
 import React, { useMemo, useRef, useState } from 'react';
 import { Modal, TouchableOpacity, View } from 'react-native';
@@ -21,11 +20,11 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { tr } from '../../lib/i18n';
 import { DEFAULT_COLOR } from '../../lib/palette';
 import { daysSince, entryDateOf } from '../../lib/diaryDate';
-import { MAX_DIARY_STICKERS, emptyFields, fieldsOf, isEmpty, isWordless, sameFields, type NoteFields, type NoteTarget } from '../../lib/noteFields';
+import { emptyFields, fieldsOf, isEmpty, isWordless, sameFields, type NoteFields, type NoteTarget } from '../../lib/noteFields';
 import { mediaUris, openBody } from '../../lib/noteMedia';
 import { saveNote } from '../../lib/noteSave';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
-import { StickerRow, StickerTray } from '../habits/Stickers';
+import { StickerRow } from '../habits/Stickers';
 import { DiaryDatePicker } from './DiaryDatePicker';
 import { EditorToolbar } from './EditorToolbar';
 import { MoodRow } from './MoodRow';
@@ -51,9 +50,6 @@ export const PROMPTS: Record<string, string[]> = {
   _none:        [tr('What’s on your mind?'), tr('How was today?'), tr('Anything you want to keep from today?'), tr('What did you learn today?')],
 };
 
-/** Height of the open sticker tray. */
-const TRAY = 128;
-
 export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, marks, onClosed }: {
   visible: boolean;
   note: Note | null;       // null = new entry
@@ -70,8 +66,8 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
     : { ...emptyFields(DEFAULT_COLOR), entryDate: forDay ?? Date.now() }));
   const page = useNoteDoc(() => ({ title: initial.title, content: initial.content, imageUris: initial.imageUris, audio: initial.audio, videos: initial.videos }));
   const [mood, setMood] = useState(initial.mood);
+  // Kept as they are; none can be added.
   const [stickers, setStickers] = useState(initial.stickers);
-  const [sticking, setSticking] = useState(false);
   const [day, setDay] = useState(initial.entryDate ?? 0);
   const fields = useMemo<NoteFields>(() => ({ ...initial, ...page.doc, mood, stickers, entryDate: day }), [initial, page.doc, mood, stickers, day]);
   const changed = useMemo(() => !sameFields(initial, fields), [initial, fields]);
@@ -140,15 +136,15 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
                 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Feather name="check" size={16} color={accent} /><Text style={{ color: accent, fontSize: 15, fontWeight: '800' }}>{tr('Kept')}</Text></View>
                 : <TouchableOpacity onPress={() => commit(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}><Text style={{ color: C.accent, fontSize: 15, fontWeight: '800' }}>{tr('Done')}</Text></TouchableOpacity>}
             </View>
-            <KeyboardAwareScrollView bottomOffset={sticking ? 96 + TRAY : 96} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 28, paddingTop: 14 }} keyboardShouldPersistTaps="handled">
+            <KeyboardAwareScrollView bottomOffset={96} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 28, paddingTop: 14 }} keyboardShouldPersistTaps="handled">
               {/* The day this is about, as the title of the page. */}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', rowGap: 4, minHeight: 52, marginBottom: 12 }}>
                 <TouchableOpacity onPress={() => step(() => setPickingDate(true))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${tr('Date for this entry')}: ${dayLabel(day, calSystem)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Text style={{ color: C.ink, fontSize: 30, lineHeight: 42 }}>{dayLabel(day, calSystem)}</Text>
                   <Feather name="chevron-down" size={20} color={C.sub} />
                 </TouchableOpacity>
-                {/* On the corner of the page; a long date sends them to a line of their own. */}
-                <StickerRow ids={stickers} size={48} onRemove={(place) => setStickers((on) => on.filter((_, i) => i !== place))} />
+                {/* Stickers an old entry already has, on the corner of the page; a long date sends them to a line of their own. */}
+                {stickers.length ? <StickerRow ids={stickers} size={48} onRemove={(place) => setStickers((on) => on.filter((_, i) => i !== place))} /> : null}
               </View>
               <MoodRow small mood={mood} paper={C} onPick={(next) => { setMood(next); setPromptBump(0); }} />
               <TouchableOpacity activeOpacity={0.7} onPress={() => setPromptBump(b => b + 1)} accessibilityRole="button" accessibilityHint={tr('Asks something else')} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 22, marginBottom: 12 }}>
@@ -163,13 +159,7 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
               />
             </KeyboardAwareScrollView>
             <KeyboardStickyView offset={{ opened: insets.bottom }} style={{ backgroundColor: C.bg, paddingBottom: insets.bottom }}>
-              {sticking ? (
-                <Animated.View entering={FadeIn.duration(160)} style={{ height: TRAY, justifyContent: 'center', borderTopWidth: 1, borderTopColor: C.line }}>
-                  <StickerTray full={stickers.length >= MAX_DIARY_STICKERS} chosen={stickers} onPick={(id) => setStickers((on) => (on.includes(id) ? on.filter((s) => s !== id) : on.length < MAX_DIARY_STICKERS ? [...on, id] : on))} />
-                </Animated.View>
-              ) : null}
               <EditorToolbar
-                stickers={{ open: sticking, toggle: () => step(() => setSticking((open) => !open)) }}
                 theme={{ ...skin, danger: '#C2413A' }}
                 onUndo={() => step(page.undo)} onRedo={() => step(page.redo)} canUndo={page.canUndo} canRedo={page.canRedo}
                 media={{ photo: () => media.addPhotos('library'), camera: () => media.addPhotos('camera'), voice: media.toggleRecording, videoNote: media.film, video: media.addVideo }}

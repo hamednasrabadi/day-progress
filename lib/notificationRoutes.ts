@@ -11,6 +11,7 @@ const PREFIXES: [string, NotificationTarget][] = [
   ['given_', '/todo'], // a task that was just given to me
   ['ch-', '/challenges'],
   ['capsule-unlock-', '/notes'],
+  ['diary_', '/notes'], // the diary asks how the day was
   ['dw_', 'deep-work'],
 ];
 

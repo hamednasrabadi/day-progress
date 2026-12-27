@@ -95,6 +95,8 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
   const top = stack[stack.length - 1] ?? null;
 
   const byDay = useMemo(() => entriesByDay(notes), [notes]);
+  // The first day with something in it: a new diary shows its first weeks until it is a month old.
+  const since = useMemo(() => [...byDay.keys()].sort()[0] ?? null, [byDay]);
   const memories = useMemo(() => {
     const [year, date] = [today.slice(0, 4), today.slice(4)];
     return [...byDay].filter(([ymd]) => ymd.slice(4) === date && ymd.slice(0, 4) < year).flatMap(([, entries]) => entries.filter((n) => n.title || withoutMedia(n.content).trim()));
@@ -150,7 +152,7 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
     return (
       // Rows are recycled: the key gives every day its own players.
       <DiaryDay
-        key={item.day} day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} search={search} look={look}
+        key={item.day} day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} search={search} look={look} since={since}
         onYesterday={() => openDay(addDays(today, -1))} onOpenDay={openDay} onYear={openYear}
         onOpen={onOpen} onLongPress={onLongPress} onCreate={() => onCreate(momentOf(item.day))} onMood={(mood, entry) => onMood(momentOf(item.day), mood, entry)}
       />

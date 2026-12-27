@@ -31,6 +31,8 @@ export const CHALLENGE_CHANNEL_ID = 'challenge-deadlines';
 // via a notifee TIMESTAMP trigger at session start so it lands even if the app was
 // backgrounded or killed mid-session. Own channel so it's mutable independently.
 export const DEEPWORK_CHANNEL_ID = 'deep-work';
+// The diary's evening question. Its own channel so it can be muted without losing the others.
+export const DIARY_CHANNEL_ID = 'diary-evening';
 
 /** Android draws a notification's icon from its outline only; the launcher icon would be a blank square. Made by the expo-notifications plugin (app.json). */
 export const SMALL_ICON = 'notification_icon';
@@ -87,6 +89,14 @@ export async function ensureAppChannels(): Promise<void> {
   await Notifications.setNotificationChannelAsync(CHALLENGE_CHANNEL_ID, {
     name: tr('Challenge deadlines'),
     importance: Notifications.AndroidImportance.MAX,
+    sound: 'default',
+  });
+
+  // The diary asks how the day was. Quiet: a question, not a deadline.
+  await notifee.createChannel({
+    id: DIARY_CHANNEL_ID,
+    name: tr('Diary reminder'),
+    importance: AndroidImportance.DEFAULT,
     sound: 'default',
   });
 

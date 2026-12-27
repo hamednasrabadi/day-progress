@@ -985,6 +985,15 @@ export interface AppState {
   // up with "user forgot diary password" data-loss scenarios.
   diaryLocked: boolean;
   setDiaryLocked: (v: boolean) => void;
+  // The diary's evening question: a reminder at this time on the days no mood has been kept.
+  // The lock screen shows only "How was it?" unless `diaryReminderPlan` lets it name the first
+  // open item of the day's plan too.
+  diaryReminder: boolean;
+  setDiaryReminder: (v: boolean) => void;
+  diaryReminderTime: string;
+  setDiaryReminderTime: (time: string) => void;
+  diaryReminderPlan: boolean;
+  setDiaryReminderPlan: (v: boolean) => void;
 
   // ── Reflection acknowledgement ──
   // Set of `${YYYY-MM-DD}_${activityId}` keys for committed blocks the user
@@ -1681,6 +1690,12 @@ export const useAppStore = create<AppState>()(
 
       diaryLocked: false,
       setDiaryLocked: (v) => set({ diaryLocked: v }),
+      diaryReminder: false,
+      setDiaryReminder: (v) => set({ diaryReminder: v }),
+      diaryReminderTime: '21:00',
+      setDiaryReminderTime: (time) => set({ diaryReminderTime: time }),
+      diaryReminderPlan: false,
+      setDiaryReminderPlan: (v) => set({ diaryReminderPlan: v }),
 
       // ── Reflection acknowledgement ──
       // Append-only with a hard cap. Newest at the end; on overflow we drop

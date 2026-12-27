@@ -5,6 +5,7 @@
  * lib/reminders.ts makes the phone match it. Deep Work has its own (lib/deepWork.ts).
  */
 import type { AppState, Challenge, Habit, Task } from '../store/useAppStore';
+import { entryDateOf, toYmd } from './diaryDate';
 import { getUnlockMoment } from './capsule';
 import type { SharedMine } from './circles/rules';
 import { momentOf, readTime } from './clockTime';
@@ -14,13 +15,13 @@ import { DOT, LIST_SEPARATOR, num, tr } from './i18n';
 import { completionsOn, getPactStatus } from './pactRules';
 import { upcomingReminders } from './taskRules';
 
-export type ReminderKind = 'habit' | 'task' | 'challenge' | 'capsule';
+export type ReminderKind = 'habit' | 'task' | 'challenge' | 'capsule' | 'diary';
 export type Reminder = {
   kind: ReminderKind; at: number; title: string; body: string;
   /** Rings as an alarm (lib/alarms.ts), in this colour, where the phone can do that. */
   alarm?: string;
 };
-export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'> & {
+export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'> & Partial<Pick<AppState, 'intents' | 'diaryReminder' | 'diaryReminderTime' | 'diaryReminderPlan'>> & {
   /** Tasks given to me in the shared projects of a circle. */
   shared?: SharedMine[];
 };
@@ -30,6 +31,7 @@ const DAY_MS = 86400000;
 export const DAYS_PLANNED = 14;
 const EVENING = '20:00';
 const MORNING = '08:00';
+const DIARY_TIME = '21:00';
 /** A run shorter than this isn't worth a nudge. */
 const STREAK_WORTH_KEEPING = 3;
 
@@ -140,6 +142,22 @@ const hash = (s: string) => {
 };
 
 /**
+ * The diary asks how the day was, at the time chosen, on each day no mood has been kept for. The
+ * lock screen sees only the question; with `diaryReminderPlan` on, today's also names the first
+ * open item of the plan of the day. Keeping a mood takes that day's question back (the notes change).
+ */
+function* diaryNudges(s: ReminderSource, days: string[], today: string): Generator<[string, Reminder]> {
+  if (!s.diaryReminder) return;
+  const kept = new Set(s.notes.filter((n) => n.kind === 'diary' && n.status !== 'trash' && n.mood).map((n) => toYmd(entryDateOf(n))));
+  const open = s.diaryReminderPlan ? s.intents?.find((i) => i.date === today && !i.completed) : undefined;
+  for (const day of days) {
+    const at = momentOf(day, readTime(s.diaryReminderTime) || DIARY_TIME);
+    if (at === null || kept.has(day)) continue;
+    yield [`diary_day_${day}`, { kind: 'diary', at, title: tr('How was it?'), body: day === today && open ? tr('Plan for the day: {label}', { label: open.label }) : '' }];
+  }
+}
+
+/**
  * Everything to schedule from `now` on, by id, the soonest `limit` of it: phones refuse
  * more than a few hundred. An id carries the day and the text, so an edit makes a new
  * one and no id is ever used twice.
@@ -152,6 +170,7 @@ export function planReminders(s: ReminderSource, now: number, limit: number): Ma
   const all: [string, Reminder][] = [
     ...habitReminders(habits, days),
     ...(s.streakRemindersEnabled ? streakNudges(habits, days, s.eveningReminderTime) : []),
+    ...diaryNudges(s, days, today),
     ...pactReminders(s.pact, s.habits, today),
     ...s.tasks.filter(t => !t.projectId || !hiddenProjects.has(t.projectId)).flatMap(t => [...taskReminders(t, now, now + DAYS_PLANNED * DAY_MS)]),
     ...(s.shared ? [...sharedReminders(s.shared)] : []),
