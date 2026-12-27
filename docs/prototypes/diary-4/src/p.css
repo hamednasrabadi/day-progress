@@ -208,3 +208,11 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outli
 
 
 .sl{height:50px}.knob{top:3px}.rail,.fill{top:23.5px}.dt2{top:17.5px}.dnames{margin-top:0}
+
+.card{--U:calc(128px / 26)}.card.done{--U:calc(172px / 26)}
+.sky{transition:height .35s cubic-bezier(.2,.8,.2,1),--sk1 .35s,--skm .35s,--sk2 .35s}.card.done .sky{height:172px;cursor:pointer}
+.dialbody{overflow:hidden;max-height:96px;transition:max-height .32s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.dialw.done .dialbody{max-height:0;opacity:0;pointer-events:none}
+.dialtop .rt{display:flex;align-items:center;gap:10px}
+.chg{display:none;padding:4px 12px;border-radius:99px;box-shadow:0 0 0 1px var(--line);font-size:12.5px;font-weight:700;color:var(--sub)}
+.dialw.done .chg{display:inline-flex}.dialw.done .dialtop{margin-bottom:0}.dialw.done{margin-top:10px}
