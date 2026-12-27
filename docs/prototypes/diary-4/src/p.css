@@ -31,7 +31,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outli
 .card{margin:0 16px;border-radius:30px;overflow:hidden;position:relative;box-shadow:0 14px 28px -18px rgba(11,26,43,.55);--sk1:#A8B6C6;--sk2:#DCE4EC}
 .m-heart{--sk1:#A9628A;--sk2:#E7B5CB}.m-sun{--sk1:#D79A2B;--sk2:#F5D38A}.m-cloud{--sk1:#2F6FDE;--sk2:#9CC4FF}.m-cloud-rain{--sk1:#35397F;--sk2:#7E73C8}.m-moon{--sk1:#465467;--sk2:#97A4B5}
 .sky{position:relative;height:172px;overflow:hidden;background:linear-gradient(var(--sk1),var(--skm),var(--sk2));transition:--sk1 .35s,--skm .35s,--sk2 .35s}
-.sun{position:absolute;left:50%;bottom:0;width:calc(var(--sr)*2);height:calc(var(--sr)*2);margin-left:calc(var(--sr)*-1);margin-bottom:calc(var(--sh) - var(--sr));border-radius:50%;background:linear-gradient(var(--su1,#fff),var(--su2,#E4EDFB));box-shadow:0 0 0 calc(var(--sr)*var(--bs1,0)) rgba(255,255,255,var(--ba1,0)),0 0 0 calc(var(--sr)*var(--bs2,0)) rgba(255,255,255,var(--ba2,0)),0 0 0 calc(var(--sr)*var(--bs3,0)) rgba(255,255,255,var(--ba3,0));transition:width .3s cubic-bezier(.2,1.25,.4,1),height .3s cubic-bezier(.2,1.25,.4,1),margin .3s cubic-bezier(.2,1.25,.4,1)}
+.sun{position:absolute;left:50%;bottom:0;width:calc(var(--sr)*2);height:calc(var(--sr)*2);margin-left:calc(var(--sr)*-1);margin-bottom:calc(var(--sh) - var(--sr));border-radius:50%;background:linear-gradient(var(--su1,#fff),var(--su2,#E4EDFB));box-shadow:0 0 0 calc(var(--sr)*var(--bs1,0)) rgba(var(--bc,255,255,255),var(--ba1,0)),0 0 0 calc(var(--sr)*var(--bs2,0)) rgba(var(--bc,255,255,255),var(--ba2,0)),0 0 0 calc(var(--sr)*var(--bs3,0)) rgba(var(--bc,255,255,255),var(--ba3,0));transition:width .3s cubic-bezier(.2,1.25,.4,1),height .3s cubic-bezier(.2,1.25,.4,1),margin .3s cubic-bezier(.2,1.25,.4,1)}
 .card.drag .sun{transition:none}.card.unset .sun{background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.85)}
 .card.unset .sun{border:2px dashed rgba(255,255,255,.9);box-shadow:none}
 .sea{background:linear-gradient(#17375A,#0B1A2B 70%);color:#E8F0F8;padding:14px 22px 16px;position:relative}
@@ -156,3 +156,6 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outli
 .rf-glit .rf i:nth-child(2){top:17px;width:calc(var(--sr)*1.1);margin-left:calc(var(--sr)*-.55);opacity:.8}
 .rf-glit .rf i:nth-child(3){top:27px;width:calc(var(--sr)*.75);margin-left:calc(var(--sr)*-.375);opacity:.6}
 .rf-glit .rf i:nth-child(4){top:37px;width:calc(var(--sr)*.4);margin-left:calc(var(--sr)*-.2);opacity:.45}
+
+.star{position:absolute;left:20%;top:30px;width:16px;height:16px;opacity:var(--so,0);pointer-events:none;transition:opacity .3s}.card.unset .star{display:none}
+.rf-road .rf{display:block;left:50%;width:calc(var(--sr)*2.2);margin-left:calc(var(--sr)*-1.1);top:0;height:84px;clip-path:polygon(34% 0,66% 0,100% 100%,0 100%);background:linear-gradient(rgba(var(--rc),var(--ro)),rgba(var(--rc),0))}
