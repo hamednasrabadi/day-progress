@@ -9,8 +9,8 @@
   ],
   "waterWidth": 3.5,
   "looks": {
-    "dark": { "sun": ["#FFF0C8", "#F9BE8C"], "line": "#F9BE8C", "water": "#F6D6AE" },
-    "light": { "sun": ["#F9A66C", "#D4537F"], "line": "#D4537F", "water": "#E27C78" }
+    "dark": { "sun": ["#FFFFFF", "#D3E2FF"], "line": "#6BA3FF", "water": "#6BA3FF" },
+    "light": { "sun": ["#6BA3FF", "#2A6BE6"], "line": "#17375A", "water": "#2A6BE6" }
   },
   "grounds": {
     "light": "#F8F9FA",
