@@ -7,7 +7,7 @@ const MN=['فروردین','اردیبهشت','خرداد','تیر','مرداد'
 const WD=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'],WI=['ش','ی','د','س','چ','پ','ج'];
 const M={moon:'گرفته','cloud-rain':'به‌هم‌ریخته',cloud:'آرام',sun:'سرحال',heart:'دلگرم'},MOODS=Object.keys(M);
 /* the sun is the mood: [radius, centre y] in a 40-unit tile whose horizon is at 26. Heavy = sinking, calm = the Dawn icon, loved = risen and glowing */
-const SUN={moon:[7,30],'cloud-rain':[8.5,28],cloud:[10,26],sun:[11.5,21],heart:[12,13]};
+const SUN={moon:[9,27.5],'cloud-rain':[9.5,27],cloud:[10,26],sun:[10.5,24.5],heart:[11,23]};
 const MC={heart:'#D58BB0',sun:'#E8B24A',cloud:'#5B93EA','cloud-rain':'#7C8CA0',moon:'#6B62BF'};
 const SKY={heart:['#A9628A','#E7B5CB'],sun:['#D79A2B','#F5D38A'],cloud:['#2F6FDE','#9CC4FF'],'cloud-rain':['#566579','#A5B2C2'],moon:['#35397F','#7E73C8'],none:['#A8B6C6','#DCE4EC']};
 const ASK=['نمونه‌کار رو فرستادی. چی کمک کرد که بالاخره شد؟','کجای امروز یه نفس راحت کشیدی؟','اگه امروز یه تیتر داشت، چی بود؟','یه چیز کوچیک که امروز توجهت رو جلب کرد؟','چی رو دلت می‌خواد فردا هم داشته باشی؟'];
@@ -30,18 +30,16 @@ const dlabel=x=>`${WD[x.w]} ${fa(x.d)} ${MN[x.m]}`,foot=x=>[x.tasks?`${fa(x.task
 /* ---- the sky of a day: the app's own icon, made small. sky = mood, sun = how much got done, sea = navy ---- */
 function sky(x,cls=''){const t=x&&x.k===0&&!x.mood&&!st.closed&&st.mood?{...x,mood:st.mood}:x;
  if(!t)return`<i class="tile future ${cls}"></i>`;
- if(!t.has&&!t.mood)return`<i class="tile empty ${cls}"></i>`;
- const g=t.mood||'none';let sun;
- if(g==='none')sun='<circle cx="20" cy="26" r="9.5" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.3" stroke-dasharray="2.4 2.4"/>';
- else{const[r,cy]=SUN[g];sun=(g==='heart'?`<circle cx="20" cy="${cy}" r="${r+4.5}" fill="#fff" fill-opacity=".2"/>`:'')+`<circle cx="20" cy="${cy}" r="${r}" fill="url(#sunf)"/>`}
- return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#g-${g})"/>${sun}<rect y="26" width="40" height="14" fill="#0B1A2B"/></svg></i>`}
-const legend=()=>`<div class="legend">${MOODS.map(k=>`<i><span class="lt">${sky({mood:k,has:true,k:-5})}</span>${M[k]}</i>`).join('')}</div>`;
+ if(!t.mood)return`<i class="tile empty ${cls}"><svg viewBox="0 0 40 40"><rect class="es" width="40" height="40"/><circle class="eu" cx="20" cy="26" r="10"/><rect class="ee" y="26" width="40" height="14"/></svg></i>`;
+ const[r,cy]=SUN[t.mood];
+ return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#g-${t.mood})"/><circle cx="20" cy="${cy}" r="${r}" fill="url(#sunf)"/><rect y="26" width="40" height="14" fill="#0B1A2B"/></svg></i>`}
+const legend=()=>`<div class="legend">${MOODS.map(k=>`<i><span class="lt">${sky({mood:k,has:true,k:-5})}</span>${M[k]}</i>`).join('')}<i><span class="lt">${sky({mood:null,k:-5})}</span>بدون ثبت</i></div>`;
 const DEFS=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${Object.entries(SKY).map(([k,v])=>`<linearGradient id="g-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v[0]}"/><stop offset="1" stop-color="${v[1]}"/></linearGradient>`).join('')}<linearGradient id="sunf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#E4EDFB"/></linearGradient></defs></svg>`;
 const TABS=()=>`<nav class="tabs"><span>${ic('repeat',22)}</span><span>${ic('check-square',22)}</span><span>${ic('award',22)}</span><span class="on">${ic('file-text',22)}یادداشت‌ها</span></nav>`;
 const st={s:Q.get('s')||'tonight',dark:Q.get('dark')==='1',mood:Q.has('m')?(Q.get('m')||null):null,q:0,line:Q.get('line')||'',closed:Q.get('s')==='closed',sel:Q.has('sheet')?+Q.get('sheet'):null};
 const T0=at(0);
 const SKYH=172,U=SKYH/26;
-const sunAt=t=>{const i=Math.max(0,Math.min(3,Math.floor(t))),f=t-i,a=SUN[MOODS[i]],b=SUN[MOODS[i+1]];return{sr:(a[0]+(b[0]-a[0])*f)*U,sh:(26-(a[1]+(b[1]-a[1])*f))*U,hl:Math.max(0,Math.min(1,t-3))}};
+const sunAt=t=>{const i=Math.max(0,Math.min(3,Math.floor(t))),f=t-i,a=SUN[MOODS[i]],b=SUN[MOODS[i+1]];return{sr:(a[0]+(b[0]-a[0])*f)*U,sh:(26-(a[1]+(b[1]-a[1])*f))*U,hl:0}};
 const sunVars=t=>{const s=sunAt(t);return`--sr:${s.sr.toFixed(1)}px;--sh:${s.sh.toFixed(1)}px;--hl:${s.hl.toFixed(2)};--t:${t.toFixed(2)}`};
 /* ---- 1. tonight ---- */
 function wkgrid(){let h=WI.map(x=>`<div class="h">${x}</div>`).join('');for(let k=-29;k<=5;k++){const x=at(k);h+=sky(x,k===0?'today':'')}return`<div class="wk">${h}</div>`}
