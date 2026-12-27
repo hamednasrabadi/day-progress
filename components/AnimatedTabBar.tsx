@@ -26,7 +26,7 @@
  * To switch the active colour to white, change ACCENT below.
  */
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, View, Pressable, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
@@ -37,7 +37,7 @@ import { FEATURE_IDS, useIsUnlocked, useIsNew, useDaysSinceInstall } from '../li
 import { useAppStore } from '../store/useAppStore';
 import { useNotesMode } from '../lib/notesMode';
 import { useTabBarMetrics } from '../lib/tabBarMetrics';
-import { getTheme, hexToRgba } from '../lib/timelineTheme';
+import { getTheme } from '../lib/timelineTheme';
 import { tr } from '../lib/i18n';
 import { uiFont } from '../lib/typography';
 import { DeepWorkStrip } from './deepwork/DeepWorkStrip';
@@ -45,10 +45,6 @@ import { DeepWorkStrip } from './deepwork/DeepWorkStrip';
 const ACCENT = '#3B82F6';     // active icon + label — a blue that reads on every theme
 const SOFT = { damping: 20, stiffness: 150, mass: 1 };
 const BOUNCE = { damping: 8, stiffness: 240, mass: 0.7 };
-const PILL_WIDTH = 58;
-const PILL_HEIGHT = 32;
-const FRONT_EDGE = { damping: 30, stiffness: 420, mass: 0.8 };
-const BACK_EDGE = { damping: 26, stiffness: 210, mass: 0.9 };
 // bg / border / inactive now come from the active theme (light / graphite / navy),
 // computed per-render in AnimatedTabBar and passed down so the footer matches.
 
@@ -63,7 +59,7 @@ const META: Record<string, Face> = {
 /** What a tab shows while it holds its other side. */
 const OTHER_FACE: Record<string, Face | undefined> = { notes: { icon: 'book-open', label: tr('Diary') } };
 
-const TabButton = React.memo(function TabButton({ index, active, name, showLabel, isNew, focused, turned, onPress, onPlace, inactive, bg, accent }: { index: number; active: SharedValue<number>; onPlace: (index: number, middle: number) => void; name: string; showLabel: boolean; isNew: boolean; focused: boolean; turned: boolean; onPress: () => void; inactive: string; bg: string; accent: string }) {
+const TabButton = React.memo(function TabButton({ index, active, name, showLabel, isNew, focused, turned, onPress, inactive, bg, accent }: { index: number; active: SharedValue<number>; name: string; showLabel: boolean; isNew: boolean; focused: boolean; turned: boolean; onPress: () => void; inactive: string; bg: string; accent: string }) {
   const other = OTHER_FACE[name];
   const faces = other ? [META[name], other] : [META[name]];
   // Driven off `active` (optimistic), NOT a `focused` prop — so it starts on tap.
@@ -82,7 +78,7 @@ const TabButton = React.memo(function TabButton({ index, active, name, showLabel
   const front = useAnimatedStyle(() => ({ opacity: 1 - turn.value }));
   const back = useAnimatedStyle(() => ({ opacity: turn.value }));
   return (
-    <Pressable onPress={onPress} onLayout={({ nativeEvent: { layout } }) => onPlace(index, layout.x + layout.width / 2)} onPressIn={() => { held.value = withTiming(1, { duration: 80 }); }} onPressOut={() => { held.value = withSpring(0, BOUNCE); }} style={styles.tab} accessibilityRole="button" accessibilityState={{ selected: focused }} accessibilityLabel={faces[turned ? 1 : 0].label}>
+    <Pressable onPress={onPress} onPressIn={() => { held.value = withTiming(1, { duration: 80 }); }} onPressOut={() => { held.value = withSpring(0, BOUNCE); }} style={styles.tab} accessibilityRole="button" accessibilityState={{ selected: focused }} accessibilityLabel={faces[turned ? 1 : 0].label}>
       <Animated.View style={[{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }, iconWrap]}>
         {faces.map(({ icon }, i) => (
           <Animated.View key={icon} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }, i ? back : front]}>
@@ -98,30 +94,6 @@ const TabButton = React.memo(function TabButton({ index, active, name, showLabel
     </Pressable>
   );
 });
-
-/** The faint pill behind the active icon. Each edge has its own spring, so it stretches on the way and is itself again when it arrives. */
-function GlidingPill({ active, places, color }: { active: SharedValue<number>; places: SharedValue<Record<number, number>>; color: string }) {
-  const left = useSharedValue(0);
-  const right = useSharedValue(0);
-  const stands = useSharedValue(false);
-  useAnimatedReaction(() => places.value[active.value], (middle, before) => {
-    if (middle === undefined) { stands.value = false; return; }
-    const from = middle - PILL_WIDTH / 2;
-    const to = middle + PILL_WIDTH / 2;
-    // The first place, and a bar that was laid out again: it simply stands there.
-    if (before === undefined || before === null || !stands.value) { left.value = from; right.value = to; stands.value = true; return; }
-    if (middle === before) return;
-    left.value = withSpring(from, middle < before ? FRONT_EDGE : BACK_EDGE);
-    right.value = withSpring(to, middle < before ? BACK_EDGE : FRONT_EDGE);
-  });
-  const style = useAnimatedStyle(() => ({ opacity: stands.value ? 1 : 0, width: Math.max(0, right.value - left.value), transform: [{ translateX: left.value }] }));
-  return (
-    // Measured places count from the left in both languages, so this layer does too.
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { direction: 'ltr' }]}>
-      <Animated.View style={[{ position: 'absolute', top: 8, height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2, backgroundColor: hexToRgba(color, 0.13) }, style]} />
-    </View>
-  );
-}
 
 const styles = StyleSheet.create({ tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 } });
 
@@ -140,8 +112,6 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
   // navigation index for external changes (back gesture, deep links).
   const active = useSharedValue(state.index);
   useEffect(() => { active.value = state.index; }, [state.index]);
-  const places = useSharedValue<Record<number, number>>({});
-  const onPlace = useCallback((index: number, middle: number) => { places.value = { ...places.value, [index]: middle }; }, [places]);
 
   // Publish the bar's REAL rendered height so keyboard-anchored bars (Tasks
   // quick-add) can sit flush on the keyboard. See lib/tabBarMetrics.
@@ -154,7 +124,6 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
     >
       <DeepWorkStrip theme={theme} />
       <View style={{ flexDirection: 'row', paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10) + 6 }}>
-      <GlidingPill active={active} places={places} color={accent} />
       {state.routes.map((route, index) => {
         if (route.name === 'index') return null;            // hidden redirect
         if (!META[route.name]) return null;                 // unknown route guard
@@ -176,7 +145,7 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
           navigation.navigate(route.name);
         };
 
-        return <TabButton key={route.key} index={index} active={active} name={route.name} showLabel={showLabel} isNew={isNew} focused={focused} onPlace={onPlace} turned={route.name === 'notes' && diary} onPress={onPress} inactive={theme.textSub} bg={theme.bg} accent={accent} />;
+        return <TabButton key={route.key} index={index} active={active} name={route.name} showLabel={showLabel} isNew={isNew} focused={focused} turned={route.name === 'notes' && diary} onPress={onPress} inactive={theme.textSub} bg={theme.bg} accent={accent} />;
       })}
       </View>
     </View>
