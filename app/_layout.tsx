@@ -27,6 +27,7 @@ import { DeepWorkHost } from '../components/deepwork/DeepWorkHost';
 import { closeDeepWork, openSession } from '../components/deepwork/session';
 import { GrowthIntro } from '../components/GrowthIntro';
 import { UpdateBanner } from '../components/UpdateBanner';
+import { LaunchScreen } from '../components/LaunchScreen';
 import { getTheme } from '../lib/timelineTheme';
 import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlocked, FEATURE_IDS } from '../lib/unlocks';
 import { useUnlockTriggers } from '../lib/unlockTriggers';
@@ -261,6 +262,9 @@ export default function RootLayout() {
       {/* "A new version is out" check — best-effort GitHub manifest fetch on launch.
           Renders nothing when up to date or offline; see lib/updateCheck. */}
       <UpdateBanner theme={theme} />
+
+      {/* Last, so it lies over all of the above: the launch screen opening into the app. */}
+      <LaunchScreen ready={hydrated && canNavigate} mode={themeMode} theme={theme} />
     </KeyboardProvider>
   );
 }

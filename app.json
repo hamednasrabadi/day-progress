@@ -51,6 +51,7 @@
       "./arm64-plugin.js",
       "./gradle-network-plugin.js",
       "./text-width-plugin.js",
+      "./launch-plugin.js",
       [
         "expo-notifications",
         {
@@ -124,11 +125,11 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 400,
+          "imageWidth": 288,
           "resizeMode": "contain",
-          "backgroundColor": "#000000",
+          "backgroundColor": "#121214",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#121214"
           }
         }
       ],

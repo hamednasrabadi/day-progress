@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by scripts/generate-launch.mjs. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <style name="DawnLaunch" />
+  <style name="DawnLaunch.light" parent="android:Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowSplashScreenBackground">#F8F9FA</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/dawn_launch_light</item>
+    <item name="android:windowSplashScreenAnimationDuration">1000</item>
+    <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+  </style>
+  <style name="DawnLaunch.dark" parent="android:Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowSplashScreenBackground">#121214</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/dawn_launch_dark</item>
+    <item name="android:windowSplashScreenAnimationDuration">1000</item>
+    <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+  </style>
+  <style name="DawnLaunch.blue" parent="android:Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowSplashScreenBackground">#0B1A2B</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/dawn_launch_dark</item>
+    <item name="android:windowSplashScreenAnimationDuration">1000</item>
+    <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+  </style>
+  <style name="DawnLaunch.sovereign" parent="android:Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowSplashScreenBackground">#0E0B15</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/dawn_launch_dark</item>
+    <item name="android:windowSplashScreenAnimationDuration">1000</item>
+    <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+  </style>
+</resources>

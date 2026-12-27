@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by scripts/generate-launch.mjs. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+<vector android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+  <group>
+    <clip-path android:pathData="M0,0h288v146h-288z" />
+    <group android:name="sun" android:translateY="46">
+      <path android:pathData="M100,146a44,44 0 0,1 88,0z">
+        <aapt:attr name="android:fillColor">
+          <gradient android:type="linear" android:startX="144" android:startY="102" android:endX="144" android:endY="146" android:startColor="#F9A66C" android:endColor="#D4537F" />
+        </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <path android:name="line" android:pathData="M74,146h140" android:strokeColor="#D4537F" android:strokeWidth="2" android:trimPathStart="0.5" android:trimPathEnd="0.5" />
+  <path android:name="water0" android:pathData="M118,161h52" android:strokeColor="#E27C78" android:strokeAlpha="0.9" android:strokeWidth="3.5" android:strokeLineCap="round" android:trimPathStart="0.5" android:trimPathEnd="0.5" />
+  <path android:name="water1" android:pathData="M127,173h34" android:strokeColor="#E27C78" android:strokeAlpha="0.6" android:strokeWidth="3.5" android:strokeLineCap="round" android:trimPathStart="0.5" android:trimPathEnd="0.5" />
+  <path android:name="water2" android:pathData="M135,185h18" android:strokeColor="#E27C78" android:strokeAlpha="0.35" android:strokeWidth="3.5" android:strokeLineCap="round" android:trimPathStart="0.5" android:trimPathEnd="0.5" />
+</vector>
+  </aapt:attr>
+  <target android:name="line"><aapt:attr name="android:animation"><set>
+    <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="0" android:startOffset="0" android:duration="420"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+    <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="1" android:startOffset="0" android:duration="420"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+  </set></aapt:attr></target>
+  <target android:name="sun"><aapt:attr name="android:animation"><set>
+    <objectAnimator android:propertyName="translateY" android:valueType="floatType" android:valueFrom="46" android:valueTo="0" android:startOffset="60" android:duration="720"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+  </set></aapt:attr></target>
+  <target android:name="water0"><aapt:attr name="android:animation"><set>
+    <set android:ordering="sequentially">
+      <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="0" android:startOffset="420" android:duration="360"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+      <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType" android:valueFrom="0" android:valueTo="0.09" android:startOffset="220" android:duration="1200" android:repeatCount="19" android:repeatMode="reverse"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.4" android:controlY1="0" android:controlX2="0.6" android:controlY2="1" /></aapt:attr></objectAnimator>
+    </set>
+    <set android:ordering="sequentially">
+      <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="1" android:startOffset="420" android:duration="360"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+      <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType" android:valueFrom="1" android:valueTo="0.91" android:startOffset="220" android:duration="1200" android:repeatCount="19" android:repeatMode="reverse"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.4" android:controlY1="0" android:controlX2="0.6" android:controlY2="1" /></aapt:attr></objectAnimator>
+    </set>
+  </set></aapt:attr></target>
+  <target android:name="water1"><aapt:attr name="android:animation"><set>
+    <set android:ordering="sequentially">
+      <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="0" android:startOffset="500" android:duration="360"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+      <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType" android:valueFrom="0" android:valueTo="0.09" android:startOffset="300" android:duration="1200" android:repeatCount="19" android:repeatMode="reverse"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.4" android:controlY1="0" android:controlX2="0.6" android:controlY2="1" /></aapt:attr></objectAnimator>
+    </set>
+    <set android:ordering="sequentially">
+      <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="1" android:startOffset="500" android:duration="360"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+      <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType" android:valueFrom="1" android:valueTo="0.91" android:startOffset="300" android:duration="1200" android:repeatCount="19" android:repeatMode="reverse"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.4" android:controlY1="0" android:controlX2="0.6" android:controlY2="1" /></aapt:attr></objectAnimator>
+    </set>
+  </set></aapt:attr></target>
+  <target android:name="water2"><aapt:attr name="android:animation"><set>
+    <set android:ordering="sequentially">
+      <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="0" android:startOffset="580" android:duration="360"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+      <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType" android:valueFrom="0" android:valueTo="0.09" android:startOffset="380" android:duration="1200" android:repeatCount="19" android:repeatMode="reverse"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.4" android:controlY1="0" android:controlX2="0.6" android:controlY2="1" /></aapt:attr></objectAnimator>
+    </set>
+    <set android:ordering="sequentially">
+      <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType" android:valueFrom="0.5" android:valueTo="1" android:startOffset="580" android:duration="360"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.2" android:controlY1="0.7" android:controlX2="0.2" android:controlY2="1" /></aapt:attr></objectAnimator>
+      <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType" android:valueFrom="1" android:valueTo="0.91" android:startOffset="380" android:duration="1200" android:repeatCount="19" android:repeatMode="reverse"><aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="0.4" android:controlY1="0" android:controlX2="0.6" android:controlY2="1" /></aapt:attr></objectAnimator>
+    </set>
+  </set></aapt:attr></target>
+</animated-vector>

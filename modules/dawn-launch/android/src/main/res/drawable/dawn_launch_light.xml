@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by scripts/generate-launch.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+  <group>
+    <clip-path android:pathData="M0,0h288v146h-288z" />
+    <group android:name="sun" android:translateY="0">
+      <path android:pathData="M100,146a44,44 0 0,1 88,0z">
+        <aapt:attr name="android:fillColor">
+          <gradient android:type="linear" android:startX="144" android:startY="102" android:endX="144" android:endY="146" android:startColor="#F9A66C" android:endColor="#D4537F" />
+        </aapt:attr>
+      </path>
+    </group>
+  </group>
+  <path android:name="line" android:pathData="M74,146h140" android:strokeColor="#D4537F" android:strokeWidth="2" />
+  <path android:name="water0" android:pathData="M118,161h52" android:strokeColor="#E27C78" android:strokeAlpha="0.9" android:strokeWidth="3.5" android:strokeLineCap="round" />
+  <path android:name="water1" android:pathData="M127,173h34" android:strokeColor="#E27C78" android:strokeAlpha="0.6" android:strokeWidth="3.5" android:strokeLineCap="round" />
+  <path android:name="water2" android:pathData="M135,185h18" android:strokeColor="#E27C78" android:strokeAlpha="0.35" android:strokeWidth="3.5" android:strokeLineCap="round" />
+</vector>

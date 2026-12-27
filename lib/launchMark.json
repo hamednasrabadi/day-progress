@@ -1,0 +1,21 @@
+{
+  "size": 288,
+  "horizon": { "y": 146, "half": 70, "width": 2 },
+  "sun": 44,
+  "water": [
+    { "y": 161, "half": 26, "alpha": 0.9 },
+    { "y": 173, "half": 17, "alpha": 0.6 },
+    { "y": 185, "half": 9, "alpha": 0.35 }
+  ],
+  "waterWidth": 3.5,
+  "looks": {
+    "dark": { "sun": ["#FFF0C8", "#F9BE8C"], "line": "#F9BE8C", "water": "#F6D6AE" },
+    "light": { "sun": ["#F9A66C", "#D4537F"], "line": "#D4537F", "water": "#E27C78" }
+  },
+  "grounds": {
+    "light": "#F8F9FA",
+    "dark": "#121214",
+    "blue": "#0B1A2B",
+    "sovereign": "#0E0B15"
+  }
+}

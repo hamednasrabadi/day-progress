@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by scripts/generate-launch.mjs. -->
+<resources>
+  <color name="dawn_launch">#121214</color>
+  <drawable name="dawn_launch">@drawable/dawn_launch_dark</drawable>
+  <bool name="dawn_launch_light">false</bool>
+</resources>

@@ -34,12 +34,6 @@ const mono = wrap(
   `<line x1="44" y1="61" x2="56" y2="61" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>` +
   `<line x1="46.5" y1="67.5" x2="53.5" y2="67.5" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>`
 );
-// Rounded icon with transparent corners — sits on the black splash background.
-const splash = wrap(
-  `<g clip-path="url(#r)">${skySea}${horizon}${sun}${taps}</g>`,
-  `<clipPath id="r"><rect width="100" height="100" rx="22"/></clipPath>`
-);
-
 function render(svg, size, file, background) {
   const opts = { fitTo: { mode: 'width', value: size } };
   if (background) opts.background = background;
@@ -53,6 +47,5 @@ render(full, 1024, 'icon.png', '#2A1248');
 render(full, 1024, 'android-icon-foreground.png', '#2A1248');
 render(bg, 1024, 'android-icon-background.png', '#2A1248');
 render(mono, 1024, 'android-icon-monochrome.png');
-render(splash, 1024, 'splash-icon.png');
 render(full, 64, 'favicon.png', '#2A1248');
 console.log('Done.');
