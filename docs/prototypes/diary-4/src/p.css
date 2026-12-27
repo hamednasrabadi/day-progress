@@ -172,6 +172,36 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outli
 .ytiles{display:flex;gap:8px}.ytiles button{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--sub);min-height:44px}.ytiles .yt{width:100%;aspect-ratio:1}.ytiles .yt .tile{width:100%;height:100%}
 .echo.yd{align-items:center}.intentin0{margin-top:0}
 
-.shot .proto{display:none}
+.shot #protoBox{display:none}
 
 .yest,.echo.yd{margin-top:16px}.echo.yd{margin-bottom:4px}
+
+#stage{gap:28px}
+#protoBox{width:210px;flex:none;align-self:center;padding:12px;border:1px dashed var(--line);border-radius:16px;font-size:12px;display:flex;flex-direction:column;gap:9px;color:var(--faint);font-weight:600}
+#protoBox[hidden]{display:none}#protoBox>span{font-size:11px}#protoBox div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#protoBox b{font-weight:800;width:100%;color:var(--sub)}
+#protoBox button{padding:5px 11px;border-radius:99px;box-shadow:0 0 0 1px var(--line);font-weight:700;color:var(--sub)}#protoBox button.on{background:var(--ink);color:var(--bg)}
+@media(max-width:760px){#stage{flex-direction:column-reverse;gap:8px}#protoBox{width:auto;flex-direction:row;flex-wrap:wrap;padding:6px 10px}#protoBox b{width:auto}}
+.proto{display:none}
+/* compact Today */
+.sky{height:140px}
+.sea{padding:9px 20px 11px}.dt b{font-size:26px}.dt span{font-size:13px}.auto{margin-top:6px;gap:14px;font-size:12.5px}
+.hd{padding:calc(var(--top) + 0px) 22px 8px}
+.dialw{margin:12px 22px 0}.sl{height:44px}.dnames button{padding:5px 0}
+.sl.idle .knob{opacity:0;pointer-events:none}
+.intent{margin:8px 22px 0}.intent.ev{flex-wrap:wrap;row-gap:6px}.mk{display:flex;gap:6px;margin-inline-start:auto}
+.mk button,.undo{padding:4px 11px;border-radius:99px;box-shadow:0 0 0 1px var(--line);font-size:12.5px;font-weight:700;color:var(--sub)}.undo{margin-inline-start:auto;box-shadow:none;color:var(--faint)}
+.ask{margin:10px 22px 0}.ask p{font-size:18px;line-height:1.5;margin-top:2px}
+.say{margin:10px 22px 0;min-height:48px}
+.saved{margin:8px 22px 0;font-size:12.5px;min-height:18px}
+.yest{margin:10px 22px 0;padding:12px 12px 10px}.yest p{font-size:18px;margin:0 4px 10px}
+.fine{margin-top:8px}
+
+.hd h1{font-size:26px}.hd{padding-bottom:4px}
+.sea{display:flex;align-items:center;gap:12px;padding:10px 20px}.dt b{font-size:24px}.dt span{font-size:12.5px}.auto{margin:0 0 0;margin-inline-start:auto;gap:12px;font-size:13px;font-weight:700}
+.dialtop .v{font-size:22px;display:flex;align-items:center;gap:8px}.dialtop .v small.ok{font-size:12px;font-weight:700;color:var(--sub);display:inline-flex;align-items:center;gap:3px}.dialtop .v small.ok .ic{color:var(--acc)}
+.dialw{margin-top:8px}
+.ask{display:flex;gap:10px;align-items:flex-start;margin:8px 22px 0}.ask p{flex:1;margin:0}.ask .swap{margin:2px 0 0;padding:4px;color:var(--faint)}
+.fine4{margin:10px 22px 0;text-align:center;font-size:12px;color:var(--faint);font-weight:600}
+.say{margin-top:8px}
+
+.sky{height:128px}.sl{height:38px}.dt2{top:15px}.dnames button{padding:3px 0}.dialw{margin-top:6px}

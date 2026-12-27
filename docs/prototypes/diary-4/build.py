@@ -12,5 +12,5 @@ icons['bell'] = '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d=
 js = ('window.LABBUILD=true;' if 'lab' in sys.argv[2:] else '') + f"const IC={json.dumps(icons)};" + rd('src/p.js')
 js = js.replace('</script', '<\\/script')
 html = f"""<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>روزنوشت، دور چهارم</title><style>{css}</style></head>
-<body><nav id="sw"></nav><div id="stage"><div id="phone"></div></div><script>{js}</script></body></html>"""
+<body><nav id="sw"></nav><div id="stage"><div id="protoBox"></div><div id="phone"></div></div><script>{js}</script></body></html>"""
 open(sys.argv[1], 'w', encoding='utf-8').write(html); print(sys.argv[1], len(html) // 1024, 'KB')
