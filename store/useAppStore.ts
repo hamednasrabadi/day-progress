@@ -836,6 +836,9 @@ export interface AppState {
   // UI sound effects (taps, completions, milestones). Default on; always
   // respects the phone's silent switch. This is the app-wide mute.
   soundEnabled: boolean;
+  /** A faint patch on a running challenge's card where it should be by now, when it is behind. */
+  challengePace: boolean;
+  setChallengePace: (v: boolean) => void;
   setSoundEnabled: (v: boolean) => void;
   unlock: (featureId: string) => void;
   unlockAll: () => void;
@@ -1338,6 +1341,8 @@ export const useAppStore = create<AppState>()(
       setWidgetNames: (v) => set({ widgetNames: v }),
       soundEnabled: true,
       setSoundEnabled: (v) => set({ soundEnabled: v }),
+      challengePace: true,
+      setChallengePace: (v) => set({ challengePace: v }),
       unlock: (featureId) => set((s) => {
         // Idempotent — already-unlocked features are no-ops, no spurious
         // state change, no React re-render.

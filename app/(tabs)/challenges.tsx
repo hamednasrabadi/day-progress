@@ -36,6 +36,8 @@ import { calculateGlobalStrength } from '../../lib/habitScore';
 import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { ChallengeActions } from '../../components/challenges/ChallengeActions';
 import { ChallengeLists } from '../../components/challenges/ChallengeLists';
+import { DRAFT_ICON, draftColor, draftTitle, draftUnit } from '../../components/challenges/ChallengeDrafts';
+import { draftPresetId, makeDrafts, type Draft } from '../../lib/challengeDrafts';
 import { ChallengePage } from '../../components/challenges/ChallengePage';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
 import { UndoToast } from '../../components/UndoToast';
@@ -1646,6 +1648,25 @@ export default function ChallengesScreen() {
     openAddEditSheet();
   }, [openAddEditSheet]);
 
+  // A draft becomes a real challenge that starts with its work already on the bar.
+  const startDraft = useCallback((d: Draft) => {
+    const now = Date.now();
+    const end = new Date(now + d.days * 86_400_000); end.setHours(23, 59, 59, 999);
+    const unit = draftUnit(d);
+    const created: Challenge = {
+      id: now.toString(), title: draftTitle(d), icon: DRAFT_ICON[d.kind], color: draftColor(d),
+      current: d.current, target: d.target, unit, deadlineTs: end.getTime(), createdAt: now,
+      links: [], ledger: d.current > 0 ? [makeLedgerEntry(d.current, 'manual')] : [], logDates: [],
+      cadence: inferChallengeCadence(d.target, unit), deadState: 'active', presetId: draftPresetId(d.kind),
+    } as Challenge;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    [130, 260].forEach(ms => setTimeout(() => Haptics.selectionAsync(), ms));
+    const current = useAppStore.getState().challenges as Challenge[];
+    saveChallenges([...current, created], true);
+    useAppStore.getState().incrementTotalChallengesCreated();
+    if (current.length + 1 >= 5) handleAchievementQueue(['architect']);
+  }, [handleAchievementQueue]);
+
   const handleSaveChallenge = useCallback(async () => {
     if (!title.trim() || !targetV.trim()) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1836,6 +1857,14 @@ export default function ChallengesScreen() {
   }, [challenges]);
 
   const today = useToday();
+  // Challenges drafted from what he has already done (lib/challengeDrafts.ts).
+  const draftSessions = useAppStore(st => st.deepWorkSessions);
+  const draftTasks = useAppStore(st => st.tasks);
+  const draftHabits = useAppStore(st => st.habits);
+  const drafts = useMemo(
+    () => makeDrafts({ sessions: draftSessions, tasks: draftTasks as any, habits: draftHabits as Habit[], challenges: challenges as Challenge[], today }),
+    [draftSessions, draftTasks, draftHabits, challenges, today],
+  );
   const todayLabel = useMemo(() => {
     // 3-letter month abbreviations to match Tasks/Notes/Habits/Timeline
     // headers. The full names live in SHAMSI_MONTHS / GREG_MONTHS for
@@ -1976,6 +2005,7 @@ export default function ChallengesScreen() {
             onOpen={openChallenge} onHold={holdChallenge} onLog={logFromCard}
             onLedger={openLedger} onAchievements={openAchievements} onTrash={openTrash} onSeeWon={seeWon}
             onPresets={handleOpenPresets} onAdd={handleOpenAddSheet}
+            drafts={drafts} onStartDraft={startDraft}
           />
 
           {/* ── ADD/EDIT ── the same tall sheet as for tasks and habits. A window of its

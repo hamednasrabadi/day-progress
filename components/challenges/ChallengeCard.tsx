@@ -3,13 +3,14 @@
  * The colour fills as far as the challenge has come. In the graveyard, one that can still
  * come back says so.
  */
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, FadeOut, LinearTransition, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import type { CalendarSystem, Challenge } from '../../store/useAppStore';
+import { useAppStore, type CalendarSystem, type Challenge } from '../../store/useAppStore';
 import { computeChain } from '../../lib/challengeChain';
+import { paceBehind } from '../../lib/challengePace';
 import { canComeBack } from '../../lib/challengeState';
 import { inkOn } from '../../lib/color';
 import { getFormatDateStr } from '../../lib/days';
@@ -51,6 +52,12 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
   const pressing = running && daysLeft !== null && daysLeft <= 3;
   const loggedToday = !!c.logDates?.includes(getFormatDateStr());
 
+  // Behind its own schedule: a faint patch of its colour from the end of the bar to where it should be.
+  const paceOn = useAppStore(st => st.challengePace);
+  const gap = running && paceOn ? paceBehind(c) : 0;
+  const want = gap > 0 ? Math.min(1, (c.current + gap) / c.target) : 0;
+  const [barW, setBarW] = useState(0);
+
   const card = useRef<View>(null);
   const fill = useSharedValue(still ? pct : 0);
   const press = useSharedValue(0);
@@ -63,12 +70,17 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
   }, [pct, fill, index, still]);
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.value * 0.02 }] }));
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
+  const ghostStyle = useAnimatedStyle(() => ({
+    width: Math.max(0, want - fill.value) * barW,
+    left: IS_RTL ? undefined : fill.value * barW,
+    right: IS_RTL ? fill.value * barW : undefined,
+  }), [want, barW]);
   const pctProps = useAnimatedProps(() => { const text = percentText(Math.round(fill.value * 100)); return { text, defaultValue: text } as any; });
 
   return (
     <Animated.View exiting={still ? undefined : FadeOut.duration(200)} layout={still ? undefined : LinearTransition.duration(220)} style={[{ marginBottom: 10 }, cardStyle]}>
       <Pressable
-        ref={card} onPress={() => placeOf(card, place => onOpen(c, place))} onLongPress={() => onHold(c)} delayLongPress={350}
+        ref={card} onLayout={e => setBarW(e.nativeEvent.layout.width)} onPress={() => placeOf(card, place => onOpen(c, place))} onLongPress={() => onHold(c)} delayLongPress={350}
         onPressIn={() => { press.value = withTiming(1, { duration: 90 }); }}
         onPressOut={() => { press.value = withTiming(0, { duration: 160 }); }}
         accessibilityRole="button" accessibilityLabel={`${c.title}. ${meta}`}
@@ -78,6 +90,7 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', transformOrigin: IS_RTL ? 'right' : 'left' }, fillStyle]}>
           <LinearGradient colors={[hexToRgba(color, 0.06), hexToRgba(color, over ? 0.16 : theme.isDark ? 0.42 : 0.34)] as [string, string]} start={{ x: IS_RTL ? 1 : 0, y: 0 }} end={{ x: IS_RTL ? 0 : 1, y: 0 }} style={StyleSheet.absoluteFill} />
         </Animated.View>
+        {want > 0 ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, backgroundColor: hexToRgba(color, 0.15) }, ghostStyle]} /> : null}
 
         <View style={{ flex: 1 }}>
           <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', letterSpacing: -0.2, opacity: over ? 0.75 : 1, textAlign: textAlignFor(rtl), writingDirection: rtl ? 'rtl' : 'ltr' }}>{c.title}</Text>

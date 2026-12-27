@@ -14,6 +14,8 @@ import { EmptyState } from '../EmptyState';
 import type { Place } from '../motion/Expand';
 import { GlidePills } from '../motion/GlidePills';
 import { ChallengeCard, isRunning, isWaiting } from './ChallengeCard';
+import { Drafts } from './ChallengeDrafts';
+import type { Draft } from '../../lib/challengeDrafts';
 
 type List = 'running' | 'won' | 'buried';
 const LISTS: List[] = ['running', 'won', 'buried'];
@@ -34,7 +36,7 @@ const Tile = ({ icon, title, sub, theme, onPress }: { icon: React.ComponentProps
   </TouchableOpacity>
 );
 
-export function ChallengeLists({ challenges, theme, calSystem, achievements, ledger, unsettled, sweep, onOpen, onHold, onLog, onLedger, onAchievements, onTrash, onSeeWon, onPresets, onAdd }: {
+export function ChallengeLists({ challenges, theme, calSystem, achievements, ledger, unsettled, sweep, onOpen, onHold, onLog, onLedger, onAchievements, onTrash, onSeeWon, onPresets, onAdd, drafts, onStartDraft }: {
   challenges: Challenge[]; theme: Theme; calSystem: CalendarSystem;
   /** How many were earned. */
   achievements: number;
@@ -46,6 +48,8 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
   sweep: number;
   onOpen: (c: Challenge, place: Place | null) => void; onHold: (c: Challenge) => void; onLog: (c: Challenge) => void;
   onLedger: () => void; onAchievements: () => void; onTrash: () => void; onSeeWon: () => void; onPresets: () => void; onAdd: () => void;
+  /** Started from the person's own work; shown while little is running. */
+  drafts: Draft[]; onStartDraft: (d: Draft) => void;
 }) {
   const [picked, setPicked] = useState<List>('running');
   const scroll = useRef<ScrollView>(null);
@@ -60,6 +64,7 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
   // A tab nobody has used yet is only an invitation.
   const used = challenges.length > 0 || achievements > 0 || ledger !== null;
   const list = used ? picked : 'running';
+  const offered = by.running.length < 3 ? drafts : [];
 
   const pick = (next: List) => {
     if (next === list) { scroll.current?.scrollTo({ y: 0, animated: true }); return; }
@@ -67,6 +72,11 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
     setPicked(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
     if (next === 'won') onSeeWon();
+  };
+  // Held: Achieved opens the report on what was earned, Graveyard opens the trash.
+  const hold = (id: List) => {
+    if (id === 'won') { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onAchievements(); }
+    else if (id === 'buried') { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onTrash(); }
   };
   const cards = (items: Challenge[]) => items.map((c, i) => (
     <ChallengeCard key={`${c.id}-${sweep}`} challenge={c} theme={theme} calSystem={calSystem} index={i} onOpen={onOpen} onHold={onHold} onLog={onLog} />
@@ -80,7 +90,7 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
         <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <GlidePills
-              ids={LISTS} value={list} onPress={pick} label={id => LABEL[id]}
+              ids={LISTS} value={list} onPress={pick} onLongPress={hold} label={id => LABEL[id]}
               style={{ gap: 8 }} chip={{ paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}
               off={{ backgroundColor: theme.surface, borderColor: theme.border }} on={theme.textMain}
             >
@@ -102,7 +112,7 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
                 onPress={() => (by.waiting.length === 1 ? onOpen(by.waiting[0], null) : scroll.current?.scrollTo({ y: waitingY.current - 8, animated: true }))} /> : null,
               unsettled ? <React.Fragment key="ledger">{ledgerTile}</React.Fragment> : null,
             )}
-            {by.running.length ? cards(by.running) : by.waiting.length ? null : (
+            {by.running.length ? cards(by.running) : by.waiting.length || offered.length ? null : (
               <EmptyState scene="flag" title={used ? tr('Nothing is running right now.') : tr('No lines drawn.')} body={tr('A line has a target, a deadline, and a record. You hold it, or you don’t.')} theme={theme}>
                 <TouchableOpacity onPress={onPresets} style={{ paddingHorizontal: 24, paddingVertical: 14, borderRadius: 12, backgroundColor: theme.textMain, flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26, marginBottom: 14 }}>
                   <Feather name="grid" size={14} color={theme.bg} />
@@ -118,6 +128,17 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
                 <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Your call')}</Text>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', marginTop: 2, marginBottom: 12 }}>{tr('Their deadline has passed.')}</Text>
                 {cards(by.waiting)}
+              </View>
+            ) : null}
+            <Drafts drafts={offered} theme={theme} onStart={onStartDraft} first={!by.running.length && !by.waiting.length} />
+            {offered.length && !by.running.length && !by.waiting.length ? (
+              <View style={{ alignItems: 'center', gap: 14, marginTop: 14 }}>
+                <TouchableOpacity onPress={onPresets} hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}>
+                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{tr('BROWSE PRESETS')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={onAdd} hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}>
+                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>{tr('or draw your own →')}</Text>
+                </TouchableOpacity>
               </View>
             ) : null}
           </>

@@ -175,6 +175,9 @@ export const SettingsRows = React.memo(function SettingsRows({ theme, exportAll,
   const setEveningReminderTime    = useAppStore(s => s.setEveningReminderTime);
   const soundEnabled              = useAppStore(s => s.soundEnabled);
   const setSoundEnabled           = useAppStore(s => s.setSoundEnabled);
+  const challengePace             = useAppStore(s => s.challengePace);
+  const setChallengePace          = useAppStore(s => s.setChallengePace);
+  const challengesUnlocked        = useAppStore(s => s.challengesUnlocked);
   const noteAutoSave              = useAppStore(s => s.noteAutoSave);
   const setNoteAutoSave           = useAppStore(s => s.setNoteAutoSave);
   const autoSweep                 = useAppStore(s => s.autoSweep);
@@ -238,6 +241,7 @@ export const SettingsRows = React.memo(function SettingsRows({ theme, exportAll,
         ) : null}
         {/* Turning it on plays a sample, so the choice can be heard. */}
         <SwitchRow theme={theme} title={tr('Sounds')} note={tr('Soft taps and chimes as you check things off. Respects your silent switch.')} on={soundEnabled} onChange={on => { setSoundEnabled(on); if (on) playSfx('check'); }} />
+        {challengesUnlocked ? <SwitchRow theme={theme} title={tr('Show when a challenge is behind')} note={tr('A faint patch of the card’s colour between the bar and where it should be today.')} on={challengePace} onChange={setChallengePace} /> : null}
       </Group>
 
       <Group label={tr('NOTES AND TASKS')} theme={theme}>

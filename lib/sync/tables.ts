@@ -251,7 +251,7 @@ const RULES = {
 };
 const SETTINGS: Partial<Record<keyof AppState, keyof typeof RULES>> = {
   themeMode: 'last', calendarType: 'last', endOfWeekDay: 'last', customColors: 'last', diaryLocked: 'last',
-  soundEnabled: 'last', noteAutoSave: 'last', autoSweep: 'last',
+  soundEnabled: 'last', challengePace: 'last', noteAutoSave: 'last', autoSweep: 'last',
   globalNotifsEnabled: 'last', streakRemindersEnabled: 'last', eveningReminderTime: 'last', ongoingBlockEnabled: 'last', preNotifOffset: 'last',
   promiseStats: 'last', sovereignOverreachGate: 'last',
   unlockedFeatures: 'union', dotsSeen: 'union', whispersSeen: 'union',
