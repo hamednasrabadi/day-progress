@@ -25,12 +25,15 @@ Object.assign(at(-1),{mood:'cloud',has:true,p:.7,text:'به یه دوست قدی
 Object.assign(at(-2),{mood:'cloud-rain',has:true,p:.45,text:'روز شلوغی بود. شب با بابا چای خوردیم و همون کافی بود.',tasks:1,habits:2,deep:0});
 Object.assign(at(-3),{mood:'sun',has:true,p:.9,text:'بالاخره فصل سه رو تموم کردم.',tasks:4,habits:5,deep:150});
 Object.assign(at(-30),{mood:'heart',has:true,p:.85,text:'کلاس نیم‌ساعت زودتر تموم شد و تا غروب قدم زدم.',tasks:3,habits:4,deep:60});
+days.forEach((o,i)=>{if(o.k<0&&!o.mood&&o.has&&i%3===0&&!o.text)o.text=LINES[i%LINES.length];if(o.text&&o.k<0){const h=(i*7)%10;o.media=h<2?['photo']:h===2?['voice']:h===3?['photo','voice']:h===4?['video']:h===5?['photo','photo']:[]}});
+Object.assign(at(-1),{media:['photo','voice']});Object.assign(at(-3),{media:['photo']});Object.assign(at(-30),{media:['voice']});
 const kept=days.filter(x=>x.mood).length;
-const dlabel=x=>`${WD[x.w]} ${fa(x.d)} ${MN[x.m]}`,foot=x=>[x.tasks?`${fa(x.tasks)} کار`:'',x.habits?`${fa(x.habits)} عادت`:'',x.deep?`${fa(Math.floor(x.deep/60))}:${fa(String(x.deep%60).padStart(2,'0'))} تمرکز`:''].filter(Boolean).map(t=>`<span style="margin-inline-end:12px;display:inline-block">${t}</span>`).join('');
+const dlabel=x=>`${WD[x.w]} ${fa(x.d)} ${MN[x.m]}`,foot=x=>[x.tasks?`${fa(x.tasks)} کار`:'',x.habits?`${fa(x.habits)} عادت`:'',x.deep?`${fa(Math.floor(x.deep/60))}:${fa(String(x.deep%60).padStart(2,'0'))} تمرکز`:''].filter(Boolean).map(t=>`<span style="margin-inline-end:12px;display:inline-block">${t}</span>`).join('')+(x.media&&x.media.length?`<span class="mi">${x.media.map(m=>ic(m==='photo'?'image':m==='voice'?'mic':'video',13)).join('')}</span>`:'');
 /* ---- the sky of a day: the app's own icon, made small. sky = mood, sun = how much got done, sea = navy ---- */
+const wdot=t=>(t.text||(t.k===0&&(st.line||st.media.length)))?'<circle class="wd" cx="33.5" cy="6.5" r="3"/>':'';
 function sky(x,cls=''){const t=x&&x.k===0&&!x.mood&&st.time!=='morning'&&st.mood?{...x,mood:st.mood}:x;
  if(!t)return`<i class="tile future ${cls}"></i>`;
- if(!t.mood)return`<i class="tile empty ${cls}"><svg viewBox="0 0 40 40"><rect class="es" width="40" height="40"/><circle class="eu" cx="20" cy="26" r="10"/><rect class="ee" y="26" width="40" height="14"/></svg></i>`;
+ if(!t.mood)return`<i class="tile empty ${cls}"><svg viewBox="0 0 40 40"><rect class="es" width="40" height="40"/><circle class="eu" cx="20" cy="26" r="10"/><rect class="ee" y="26" width="40" height="14"/>${wdot(t)}</svg></i>`;
  const m=t.mood,s=specOf(m),[r,cy]=SUN[m];let a='',z='';
  if(s.glow)a+=`<circle cx="20" cy="${cy}" r="${(r*s.glow[0]).toFixed(1)}" fill="url(#r-${m})"/>`;
  for(const[k,al]of(s.bands||[]))a+=`<circle cx="20" cy="${cy}" r="${(r*k).toFixed(1)}" fill="rgb(${s.bandc||'255,255,255'})" fill-opacity="${al}"/>`;
@@ -38,8 +41,8 @@ function sky(x,cls=''){const t=x&&x.k===0&&!x.mood&&st.time!=='morning'&&st.mood
  for(const[k,al]of(s.rings||[]))a+=`<circle cx="20" cy="${cy}" r="${(r*k).toFixed(1)}" fill="none" stroke="#fff" stroke-opacity="${al}" stroke-width=".6"/>`;
  if(s.rays)for(let i=0;i<11;i++){const an=Math.PI*(1+i/10),c=Math.cos(an),sn=Math.sin(an);a+=`<line x1="${(20+c*r*1.28).toFixed(2)}" y1="${(cy+sn*r*1.28).toFixed(2)}" x2="${(20+c*r*1.58).toFixed(2)}" y2="${(cy+sn*r*1.58).toFixed(2)}" stroke="#fff" stroke-opacity="${s.rays}" stroke-width="1" stroke-linecap="round"/>`}
  if(s.refl){const f=s.refl;z=f[0]==='road'?`<polygon points="${(20-r*.35).toFixed(1)},26 ${(20+r*.35).toFixed(1)},26 ${(20+r*1.1).toFixed(1)},40 ${(20-r*1.1).toFixed(1)},40" fill="url(#f-${m})"/>`:f[0]==='glit'?[[27.4,1.5,1],[30.3,1.1,.8],[33,.75,.6],[35.4,.4,.45]].map(([y,w,o])=>`<rect x="${(20-r*w/2).toFixed(1)}" y="${y}" width="${(r*w).toFixed(1)}" height="1.1" rx=".55" fill="rgb(${f[1]})" fill-opacity="${(f[2]*o).toFixed(2)}"/>`).join(''):f[0]==='col'?`<ellipse cx="20" cy="26" rx="${(r*.8).toFixed(1)}" ry="12" fill="url(#f-${m})" clip-path="url(#cs)"/>`:`<circle cx="20" cy="${(52-cy).toFixed(1)}" r="${r}" fill="rgb(${f[1]})" fill-opacity="${f[2]}" clip-path="url(#cm)"/>`}
- return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#k-${m})"/>${a}<circle cx="20" cy="${cy}" r="${r}" fill="url(#u-${m})"/><rect y="26" width="40" height="14" fill="#0B1A2B"/>${z}</svg></i>`}
-const legend=()=>`<div class="legend">${MOODS.map(k=>`<i><span class="lt">${sky({mood:k,has:true,k:-5})}</span>${M[k]}</i>`).join('')}<i><span class="lt">${sky({mood:null,k:-5})}</span>بدون ثبت</i></div>`;
+ return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#k-${m})"/>${a}<circle cx="20" cy="${cy}" r="${r}" fill="url(#u-${m})"/><rect y="26" width="40" height="14" fill="#0B1A2B"/>${z}${wdot(t)}</svg></i>`}
+const legend=()=>`<div class="legend">${MOODS.map(k=>`<i><span class="lt">${sky({mood:k,has:true,k:-5})}</span>${M[k]}</i>`).join('')}<i><span class="lt">${sky({mood:null,k:-5})}</span>بدون ثبت</i><i><span class="lt">${sky({mood:'cloud',has:true,k:-5,text:'x'})}</span>نوشته دارد</i></div>`;
 const LAB=Q.has('lab')||!!window.LABBUILD;
 const VAR={sun:Q.get('vs')||'b',heart:Q.get('vh')||'i'};
 const mix=(a,b,t=.5)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),x=p(a),y=p(b);return'#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')};
@@ -74,7 +77,9 @@ const stops=a=>a.map((c,i)=>`<stop offset="${(i/(a.length-1)).toFixed(2)}" stop-
 const defs=()=>`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cs"><rect y="26" width="40" height="14"/></clipPath><clipPath id="cm"><rect y="26" width="40" height="3.4"/><rect y="30.6" width="40" height="2.8"/><rect y="34.6" width="40" height="2"/></clipPath>${MOODS.map(m=>{const s=specOf(m),f=s.refl,g=s.glow;return`<linearGradient id="k-${m}" x1="0" y1="0" x2="0" y2="1">${stops(s.sky)}</linearGradient><linearGradient id="u-${m}" x1="0" y1="0" x2="0" y2="1">${stops(s.sunc)}</linearGradient>`+(g?`<radialGradient id="r-${m}"><stop offset="0" stop-color="rgb(${g[1]})" stop-opacity="${g[2]}"/><stop offset="1" stop-color="rgb(${g[1]})" stop-opacity="0"/></radialGradient>`:'')+(f&&f[0]==='road'?`<linearGradient id="f-${m}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(${f[1]})" stop-opacity="${f[2]}"/><stop offset="1" stop-color="rgb(${f[1]})" stop-opacity="0"/></linearGradient>`:f?`<radialGradient id="f-${m}"><stop offset="0" stop-color="rgb(${f[1]})" stop-opacity="${f[2]}"/><stop offset="1" stop-color="rgb(${f[1]})" stop-opacity="0"/></radialGradient>`:'')}).join('')}</defs></svg>`;
 const labbar=()=>`<div class="lab">${[['sun','سرحال'],['heart','دلگرم']].map(([m,n])=>`<div><b>${n}</b>${(m==='heart'?['x','a','e','f','g','h','i','j']:['x','a','b','c']).map(v=>`<button data-lv="${m}:${v}" class="${VAR[m]===v?'on':''}">${v==='x'?'فعلی':v.toUpperCase()}</button>`).join('')}<span>${VNAME[m][VAR[m]]}</span></div>`).join('')}</div>`;
 const TABS=()=>`<nav class="tabs"><span>${ic('repeat',22)}</span><span>${ic('check-square',22)}</span><span>${ic('award',22)}</span><span class="on">${ic('file-text',22)}یادداشت‌ها</span></nav>`;
-const st={s:(Q.get('s')==='closed'?'tonight':Q.get('s'))||'tonight',time:Q.get('t')||'evening',intent:Q.get('i')||'open',itext:'',edit:Q.has('e'),ymood:Q.get('y')||null,dark:Q.get('dark')==='1',mood:Q.has('m')?(Q.get('m')||null):(LAB?'sun':null),q:0,line:Q.get('line')||'',closed:false,sel:Q.has('sheet')?+Q.get('sheet'):null};
+const DOC='به یه دوست قدیمی زنگ زدم. قرار بود پنج دقیقه باشه، نیم ساعت شد.\nاز وقتی رفته بود شهر دیگه، این اولین باره که این‌طور بی‌هدف حرف می‌زنیم. چیزهایی یادم اومد که فکر می‌کردم یادم رفته.\nشب با چای نشستم و یه ویس برای خودم گذاشتم که یادم بمونه.';
+const STK={sun:'<svg viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="6" fill="#E8B24A"/></svg>',star:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2Q12 12 22 12Q12 12 12 22Q12 12 2 12Q12 12 12 2Z" fill="#5B93EA"/></svg>',heart:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 21S3 14.5 3 8.5A4.5 4.5 0 0 1 12 6a4.5 4.5 0 0 1 9 2.5C21 14.5 12 21 12 21Z" fill="#D58BB0"/></svg>',cloud:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M7 18a4.5 4.5 0 1 1 1-8.9A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18Z" fill="#9CC4FF"/></svg>',moon:'<svg viewBox="0 0 24 24" width="26" height="26"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" fill="#7A8798"/></svg>'};
+const st={s:(Q.get('s')==='closed'?'tonight':Q.get('s'))||'tonight',time:Q.get('t')||'evening',intent:Q.get('i')||'open',itext:'',edit:Q.has('e'),media:Q.get('d')==='1'?[{t:'photo'},{t:'voice',d:'۰:۴۲'}]:[],doc:Q.get('d')==='1'?DOC:'',lock:Q.get('lk')==='1',tray:Q.get('tray')==='1',ymood:Q.get('y')||null,dark:Q.get('dark')==='1',mood:Q.has('m')?(Q.get('m')||null):(LAB?'sun':null),q:0,line:Q.get('line')||'',closed:false,sel:Q.has('sheet')?+Q.get('sheet'):null};
 const T0=at(0);if(st.mood)at(0).mood=st.mood;
 const SKYH=128,U=SKYH/26;
 const sunAt=t=>{const i=Math.max(0,Math.min(3,Math.floor(t))),f=t-i,a=SUN[MOODS[i]],b=SUN[MOODS[i+1]];return{sr:(a[0]+(b[0]-a[0])*f),sh:(26-(a[1]+(b[1]-a[1])*f)),hl:0}};
@@ -96,7 +101,8 @@ function tonight(){const c=false,tm=st.time,mood=tm==='morning'?null:st.mood,i=M
  const ichip=(tick)=>it==='none'?'':tick?`<button class="intent tick" id="tick"><span class="tk ${it==='done'?'on':''}">${ic('check',14)}</span><span>نیت امروز: <b>${IT}</b></span></button>`:`<div class="intent ev"><span class="tk ${it==='done'?'on':''}">${it==='done'?ic('check',14):''}</span><span>نیت امروز: <b>${IT}</b>${it==='open'?'':`<em class="res">${it==='done'?'، انجام شد':'، نشد'}</em>`}</span>${it==='open'?`<span class="mk"><button data-mk="done">انجام شد</button><button data-mk="skipped">نشد</button></span>`:`<button class="undo" data-mk="open">تغییر</button>`}</div>`;
  const iin=`<div class="say intentin"><div class="in" contenteditable="true" id="intl" data-ph="${tm==='morning'?'امروز چی مهمه؟ یه خط':'هنوز نیتی نگذاشتی. اگه خواستی بنویس'}"></div></div>`;
  const saved=`<div class="fine4">روز ساعت ۴ صبح خودش بسته می‌شود.</div>`;
- const say=`<div class="say"><button class="ib" aria-label="عکس">${ic('camera',22)}</button><div class="in" contenteditable="true" id="line" data-ph="${tm==='day'?'یه خط از الان…':'یه خط برای امشب…'}">${st.line}</div><button class="ib mic" aria-label="صدا">${ic('mic',22)}</button></div>`;
+ const chips=()=>st.media.length?`<div class="chips">${st.media.map((m,j)=>`<span class="chip ${m.t}">${m.t==='photo'?`<i class="ph p${j%3}"></i>`:m.t==='voice'?`${ic('play',13)}<em>${m.d||'۰:۱۲'}</em>`:m.t==='video'?`${ic('video',13)}<em>۰:۱۸</em>`:`<b class="stk">${STK[m.k]}</b>`}<button data-rm="${j}" aria-label="حذف">${ic('x',12)}</button></span>`).join('')}</div>`:'';
+ const say=`<div class="sayw"><div class="say"><button class="ib" id="cam" aria-label="عکس">${ic('camera',22)}</button><div class="in" contenteditable="true" id="line" data-ph="${tm==='day'?'یه خط از الان…':'یه خط برای امشب…'}">${st.line}</div><button class="ib mic" id="mic" aria-label="صدا">${ic('mic',22)}</button><button class="ib" id="more" aria-label="بنویس بیشتر" title="بنویس بیشتر">${ic('maximize-2',20)}</button></div>${chips()}</div>`;
  const q0=it==='done'?`نیتت انجام شد: «${IT}». چی کمک کرد؟`:it==='skipped'?'نیتت امروز پیش نرفت، و اشکالی نداره. چی سر راهش بود؟':it==='open'?`نیت امروز «${IT}» بود. چطور شد؟`:ASKG[0];
  const qtext=st.q===0?q0:ASKG[st.q%ASKG.length];
  const ask=`<div class="ask"><p id="qt">${qtext}</p><button class="swap" id="swap" aria-label="یکی دیگر" title="یکی دیگر">${ic('refresh-cw',16)}</button></div>`;
@@ -117,6 +123,10 @@ function tonight(){const c=false,tm=st.time,mood=tm==='morning'?null:st.mood,i=M
  <div class="sec"><h2>روزهای قبل</h2></div>${rows}<div style="height:36px"></div></div>${TABS()}</div>`}
 function wireTonight(r){
  $$('[data-go]',r).forEach(b=>b.onclick=()=>{st.s=b.dataset.go;draw()});
+ const cam=$('#cam',r);if(cam)cam.onclick=()=>{st.media.push({t:'photo'});draw();$('.sayw').scrollIntoView({block:'end'})};
+ const mic=$('#mic',r);if(mic)mic.onclick=()=>{st.media.push({t:'voice',d:VDUR[st.media.length%3]});draw();$('.sayw').scrollIntoView({block:'end'})};
+ const mo=$('#more',r);if(mo)mo.onclick=()=>{st.s='write';draw()};
+ $$('[data-rm]',r).forEach(b=>b.onclick=()=>{st.media.splice(+b.dataset.rm,1);draw()});
  $$('[data-mk]',r).forEach(b=>b.onclick=()=>{st.intent=b.dataset.mk;st.q=0;draw()});
  $$('[data-y]',r).forEach(b=>b.onclick=()=>{st.ymood=b.dataset.y;draw()});
  const tk=$('#tick',r);if(tk)tk.onclick=()=>{st.intent=st.intent==='done'?'open':'done';draw()};
@@ -138,6 +148,25 @@ function wireTonight(r){
  const sw=$('#swap',r);if(sw)sw.onclick=()=>{st.q=(st.q+1)%(ASKG.length+1);draw()};
  const ln=$('#line',r);if(ln)ln.oninput=()=>st.line=ln.textContent.trim();
 }
+
+/* ---- writing: the full editor behind «بنویس بیشتر» ---- */
+const VDUR=['۰:۱۲','۰:۴۲','۱:۰۵'];
+function write(){const m=st.mood,text=st.doc||st.line||'',paras=text?text.split('\n').map(p=>`<p>${p}</p>`).join(''):'',wc=text.trim()?text.trim().split(/\s+/).length:0;
+ const wave=Array.from({length:30},(_,i)=>`<s style="height:${(6+Math.abs(Math.sin(i*1.7)*13+Math.sin(i*.6)*6)).toFixed(0)}px"></s>`).join('');
+ const items=st.media.map((x,j)=>{const rm=`<button class="rm" data-rm="${j}" aria-label="حذف">${ic('x',13)}</button>`;
+  return x.t==='photo'?`<div class="att photo"><i class="ph p${j%3}"></i>${rm}</div>`:x.t==='video'?`<div class="att video"><i class="ph p${(j+1)%3}"></i><span class="pl">${ic('play',20)}</span><em>۰:۱۸</em>${rm}</div>`:x.t==='voice'?`<div class="att voice"><button class="pp">${ic('play',16)}</button><div class="wv">${wave}</div><em>${x.d||'۰:۱۲'}</em>${rm}</div>`:`<div class="att stk">${STK[x.k]}${rm}</div>`}).join('');
+ const tray=st.tray?`<div class="tray">${Object.keys(STK).map(k=>`<button data-sk="${k}" aria-label="استیکر">${STK[k]}</button>`).join('')}</div>`:'';
+ const tb=[['image','ph','عکس از گالری'],['camera','cm','دوربین'],['mic','mc','صدا'],['video','vd','ویدیو'],['smile','sk','استیکر'],['lock','lk','قفل این روز']];
+ return`<div class="scr wr"><div class="wtop"><button class="ib" data-back aria-label="بستن">${ic('x',22)}</button><div class="wd2"><div style="width:30px;height:30px">${sky({k:-5,mood:m})}</div><span><b>یکشنبه ${fa(6)} دی</b>${m?M[m]:'بدون حال'}</span></div><button class="pill" data-back>تمام</button></div>
+ <div class="wbody"><div class="wtext" contenteditable="true" id="wtxt" data-ph="امروز چی گذشت؟">${paras}</div>${items?`<div class="atts">${items}</div>`:''}</div>
+ ${st.lock?`<div class="lockn">${ic('lock',14)}این روز قفل است. فقط با اثر انگشت باز می‌شود.</div>`:''}${tray}
+ <div class="wbar">${tb.map(([i,k,l])=>`<button data-t="${k}" class="${(k==='sk'&&st.tray)||(k==='lk'&&st.lock)?'on':''}" aria-label="${l}" title="${l}">${ic(i,22)}</button>`).join('')}<span class="wc">${fa(wc)} کلمه</span></div></div>`}
+function wireWrite(r){const wt=$('#wtxt',r),keep=()=>{if(wt){st.doc=[...wt.querySelectorAll('p')].map(p=>p.textContent).join('\n')||wt.textContent;st.line=st.doc.split('\n')[0]||''}};
+ if(wt)wt.oninput=()=>{keep()};
+ $$('[data-back]',r).forEach(b=>b.onclick=()=>{keep();st.s='tonight';draw()});
+ $$('[data-rm]',r).forEach(b=>b.onclick=()=>{keep();st.media.splice(+b.dataset.rm,1);draw()});
+ $$('[data-sk]',r).forEach(b=>b.onclick=()=>{keep();st.media.push({t:'sticker',k:b.dataset.sk});draw()});
+ $$('[data-t]',r).forEach(b=>b.onclick=()=>{keep();const k=b.dataset.t;if(k==='ph'||k==='cm')st.media.push({t:'photo'});else if(k==='mc')st.media.push({t:'voice',d:VDUR[st.media.length%3]});else if(k==='vd')st.media.push({t:'video'});else if(k==='sk')st.tray=!st.tray;else if(k==='lk')st.lock=!st.lock;draw()})}
 /* ---- 2. a year of skies ---- */
 function year(){const sel=st.sel!==null?at(st.sel):null;let g=`<div class="ygrid"><div></div>`+MN.map(n=>`<div class="mh">${n.slice(0,2)}</div>`).join('');
  for(let d=1;d<=31;d++){g+=`<div class="dn">${fa(d)}</div>`;for(let m=0;m<12;m++){const x=days.find(y=>y.m===m&&y.d===d);g+=(m<12&&d>ML[m])?'<i></i>':x?`<span data-k="${x.k}">${sky(x,st.sel===x.k?'sel':'')}</span>`:`<i class="tile future"></i>`}}
@@ -192,7 +221,7 @@ function chapter(){const az=days.filter(x=>x.m===8),cnt={};MOODS.forEach(k=>cnt[
  <p class="pat">روزهایی که <b>پیاده‌روی</b> کردی، ${fa(6)} بار از ${fa(8)} بار «آرام» یا «سرحال» بودی.</p>
  <p class="pat">«گرفته»ترین روزهایت <b>چهارشنبه‌ها</b> بود.</p>
  <div class="note3">الگوها از ۲۱ روز نوشتن به بعد پیدا می‌شوند و فقط روی گوشی حساب می‌شوند.</div><div style="height:40px"></div></div>${TABS()}</div>`}
-const S={tonight:{n:'امروز',r:tonight,w:wireTonight},year:{n:'آسمان‌های سال',r:year,w:wireYear},touch:{n:'برگرداننده‌ها',r:touch,w:wireTouch},away:{n:'بعد از غیبت',r:away,w:wireAway},chapter:{n:'فصلِ ماه',r:chapter,w:wireTouch}};
+const S={tonight:{n:'امروز',r:tonight,w:wireTonight},write:{n:'نوشتن',r:write,w:wireWrite},year:{n:'آسمان‌های سال',r:year,w:wireYear},touch:{n:'برگرداننده‌ها',r:touch,w:wireTouch},away:{n:'بعد از غیبت',r:away,w:wireAway},chapter:{n:'فصلِ ماه',r:chapter,w:wireTouch}};
 function drawProto(){const b=$('#protoBox');if(!b)return;b.innerHTML=st.s==='tonight'?proto():'';b.hidden=st.s!=='tonight';$$('[data-tm]',b).forEach(x=>x.onclick=()=>{st.time=x.dataset.tm;st.q=0;draw()});$$('[data-it]',b).forEach(x=>x.onclick=()=>{st.intent=x.dataset.it;st.q=0;draw()})}
 function draw(){document.documentElement.classList.toggle('dark',st.dark);if(SHOT)document.documentElement.classList.add('shot');
  if(st.s==='tonight'&&Q.get('s')==='closed'&&false)st.closed=false;
