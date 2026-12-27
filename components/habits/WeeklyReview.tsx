@@ -24,6 +24,7 @@ import {
 import { useAppStore, type DayRating, type Note } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
 import { MOOD_OPTIONS, moodById } from '../notes/shared';
+import { SkyTile } from '../notes/SkyTile';
 import { ReviewLook } from './ReviewHeader';
 import { Sticker, StickerTray, leanAt, stickerLabel } from './Stickers';
 
@@ -125,8 +126,8 @@ export function WeeklyReview({ anchor, draft: kept, isDark, onClose }: {
                     return (
                       <TouchableOpacity key={m.id} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); change({ mood: on ? null : m.id }); setOther(0); setOpened(true); }}
                         accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={m.label} style={{ flex: 1, alignItems: 'center', gap: 7 }}>
-                        <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: on ? m.color : C.border, backgroundColor: on ? hexToRgba(m.color, 0.24) : C.raised }}>
-                          <Feather name={m.icon} size={21} color={m.color} />
+                        <View style={{ padding: 3, borderRadius: 21, borderWidth: 2, borderColor: on ? C.textMain : 'transparent' }}>
+                          <SkyTile mood={m.id} size={46} radius={15} style={{ opacity: draft.mood && !on ? 0.55 : 1 }} />
                         </View>
                         <Text style={{ color: on ? C.textMain : C.textSub, fontSize: 12, fontWeight: '700' }}>{m.label}</Text>
                       </TouchableOpacity>

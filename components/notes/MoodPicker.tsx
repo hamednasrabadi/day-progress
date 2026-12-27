@@ -4,13 +4,13 @@
  */
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { Sheet, SheetPull } from '../motion/Sheet';
-import { MOOD_OPTIONS, hexToRgba, type Theme } from './shared';
+import { MOOD_OPTIONS, type Theme } from './shared';
+import { SkyTile } from './SkyTile';
 
 export function MoodPicker({ visible, mood, onPick, onClose, theme }: {
   visible: boolean; mood: string | null; onPick: (mood: string | null) => void; onClose: () => void; theme: Theme;
@@ -35,22 +35,10 @@ export function MoodPicker({ visible, mood, onPick, onClose, theme }: {
                 }}
                 style={{ alignItems: 'center', flex: 1 }}
               >
-                <View
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 26,
-                    backgroundColor: hexToRgba(opt.color, selected ? 0.25 : 0.12),
-                    borderWidth: 2,
-                    borderColor: selected ? opt.color : 'transparent',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginBottom: 6,
-                  }}
-                >
-                  <Feather name={opt.icon} size={22} color={opt.color} />
+                <View style={{ padding: 3, borderRadius: 21, borderWidth: 2, borderColor: selected ? theme.textMain : 'transparent', marginBottom: 6 }}>
+                  <SkyTile mood={opt.id} size={46} radius={15} style={{ opacity: mood && !selected ? 0.55 : 1 }} />
                 </View>
-                <Text style={{ color: selected ? theme.textMain : theme.textSub, fontSize: 11, fontWeight: '700', letterSpacing: 0.2 }}>
+                <Text style={{ color: selected ? theme.textMain : theme.textSub, fontSize: 12, fontWeight: '700', letterSpacing: 0.2 }}>
                   {opt.label}
                 </Text>
               </TouchableOpacity>

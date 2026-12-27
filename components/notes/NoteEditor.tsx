@@ -44,6 +44,7 @@ import { PhotoViewer, type ViewedPhotos } from './PhotoViewer';
 import { SealPill } from './SealPill';
 import { SealSheet } from './SealSheet';
 import { artAccent, dayLabel, formatDisplayDate, groupLabel, hexToRgba, moodById, type Theme } from './shared';
+import { SkyTile } from './SkyTile';
 import { useDraft } from './useDraft';
 import { useNoteDoc, type NoteDoc } from './useNoteDoc';
 import { useNoteMedia } from './useNoteMedia';
@@ -262,7 +263,7 @@ function EditorPage({ shown, onBack, note, draft, parentId, read = false, group,
                 {target.diary && moodUnlocked && (
                   <Animated.View entering={FadeIn.duration(300)}>
                     <TouchableOpacity onPress={() => step(() => setSheet('mood'))} style={[pill, { backgroundColor: hexToRgba(chipColor, 0.15) }]}>
-                      <Feather name={moodOption?.icon ?? 'smile'} size={12} color={chipColor} />
+                      {moodOption ? <SkyTile mood={moodOption.id} size={18} radius={6} /> : <Feather name="smile" size={12} color={chipColor} />}
                       <Text style={{ color: chipColor, fontWeight: '900', fontSize: 13 }}>{moodOption?.label ?? tr('Mood')}</Text>
                     </TouchableOpacity>
                   </Animated.View>

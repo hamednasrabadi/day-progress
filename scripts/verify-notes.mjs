@@ -369,4 +369,15 @@ check('dropped', readDrafts(disk).map((d) => d.target.id), ['a']);
 dropAllDrafts(disk);
 check('start fresh', disk.getAllKeys(), ['titan-app-storage-v28']);
 
+// The sky of each mood: one for each of the five ids, and the sun a little higher and larger the
+// more loved the day, so the height still tells it apart when the colours cannot.
+const { SKY, mixColors, HORIZON } = await load('components/notes/skyTile.ts');
+const heavyToLoved = ['moon', 'cloud-rain', 'cloud', 'sun', 'heart'];
+check('a sky for each mood', Object.keys(SKY).sort(), [...heavyToLoved].sort());
+check('the sun rises with the mood', heavyToLoved.map((m) => SKY[m].cy).every((cy, i, all) => i === 0 || cy < all[i - 1]), true);
+check('and grows a little', heavyToLoved.map((m) => SKY[m].radius).every((r, i, all) => i === 0 || r >= all[i - 1]), true);
+check('only a little: no more than 8 units between the lowest and the highest', SKY.moon.cy - SKY.heart.cy <= 8, true);
+check('the calm day sits on the horizon', SKY.cloud.cy, HORIZON);
+check('the colour halfway', mixColors('#000000', '#FFFFFF'), '#808080');
+
 process.exit(failures.length ? 1 : 0);

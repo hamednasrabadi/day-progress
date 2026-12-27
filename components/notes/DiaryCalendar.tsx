@@ -16,6 +16,7 @@ import { dayToDate } from '../../lib/days';
 import { monthOf, partsOf, turnTo, weekOf } from '../../lib/diaryDays';
 import { dirIcon } from '../../lib/rtl';
 import { hexToRgba, moodById, type Paper } from './shared';
+import { SkyTile } from './SkyTile';
 
 /** "Dey", with its year when it is not this one. */
 export function monthLabel(day: string, today: string, calSystem: CalendarSystem): string {
@@ -103,7 +104,7 @@ export function DiaryCalendar({ today, day, shown, open, moods, calSystem, paper
                 <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: mood ? hexToRgba(mood.color, 0.3) : written ? C.line : 'transparent', borderWidth: 2, borderColor: here ? C.ink : 'transparent' }}>
                   <Text style={{ color: ymd === today ? C.accent : written ? C.ink : C.sub, fontSize: 15, fontWeight: ymd === today || here ? '800' : '600', fontVariant: ['tabular-nums'] }}>{num(date)}</Text>
                 </View>
-                {open ? null : <View style={{ height: 16, justifyContent: 'flex-end' }}>{mood ? <Feather name={mood.icon} size={12} color={mood.color} /> : null}</View>}
+                {open ? null : <View style={{ height: 16, justifyContent: 'flex-end' }}>{mood ? <SkyTile mood={mood.id} size={14} radius={4} /> : null}</View>}
               </TouchableOpacity>
             );
           })}

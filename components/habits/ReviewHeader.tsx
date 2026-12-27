@@ -1,12 +1,11 @@
 /** A weekly review as it is read: in the past weeks, and as a note. */
 import React from 'react';
 import { View } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
-import { hexToRgba } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { MAX_RATING, RATINGS } from '../../lib/weeklyReview';
 import { useAppStore, type WeeklyReflection } from '../../store/useAppStore';
 import { moodById } from '../notes/shared';
+import { SkyTile } from '../notes/SkyTile';
 import { StickerRow } from './Stickers';
 
 type Ink = { textMain: string; textSub: string; border: string };
@@ -21,9 +20,7 @@ export function ReviewLook({ review, ink, size }: { review: Pick<WeeklyReflectio
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           {mood ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: hexToRgba(mood.color, 0.18) }}>
-                <Feather name={mood.icon} size={15} color={mood.color} />
-              </View>
+              <SkyTile mood={mood.id} size={32} radius={10} />
               <Text style={{ color: ink.textMain, fontSize: 14, fontWeight: '800' }}>{mood.label}</Text>
             </View>
           ) : <View />}

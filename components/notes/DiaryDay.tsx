@@ -26,6 +26,7 @@ import { MarkdownContent } from './MarkdownContent';
 import type { PlayerState } from './MediaBlock';
 import { MoodRow } from './MoodRow';
 import { moodById, paperTheme, type Paper } from './shared';
+import { SkyTile } from './SkyTile';
 import { VideoBlock } from './VideoBlock';
 
 const PREVIEW_LINES = 6;
@@ -77,7 +78,7 @@ function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
     >
       {mood || time !== null || note.stickers?.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-          {mood ? <Feather name={mood.icon} size={15} color={mood.color} /> : null}
+          {mood ? <SkyTile mood={mood.id} size={22} radius={7} /> : null}
           {mood ? <Text style={{ color: C.sub, fontSize: 13, fontWeight: '700' }}>{mood.label}</Text> : null}
           <View style={{ flex: 1 }} />
           {note.stickers?.length ? <View style={{ marginEnd: 8 }}><StickerRow ids={note.stickers} size={40} /></View> : null}

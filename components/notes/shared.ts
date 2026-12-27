@@ -7,6 +7,7 @@ import { num, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, dayMonth } from '../../lib/i18n/dates';
 import { daysSince } from '../../lib/diaryDate';
 import { g2j } from '../../lib/shamsi';
+import { MOOD_ACCENT } from './skyTile';
 import { getTheme as baseTheme, type Theme as BaseTheme, type ThemeMode } from '../../lib/timelineTheme';
 
 export const artAccent = '#8B5CF6';
@@ -61,13 +62,14 @@ export const storedDuration = (seconds: number): string => `${Math.floor(seconds
 export type MoodOption = { id: string; label: string; icon: 'heart' | 'sun' | 'cloud' | 'cloud-rain' | 'moon'; color: string };
 
 // Five vibes rather than a happy-to-sad scale: atmospheres you can scan past
-// entries by. A note stores the id.
+// entries by. A note stores the id. Heavy to loved: the last one in a row is the loved one.
+// The day shows as a SkyTile; `color` is the accent for lines and washes.
 export const MOOD_OPTIONS: MoodOption[] = [
-  { id: 'heart',       label: tr('Loved'),  icon: 'heart',          color: '#F472B6' },
-  { id: 'sun',         label: tr('Bright'), icon: 'sun',            color: '#FACC15' },
-  { id: 'cloud',       label: tr('Calm'),   icon: 'cloud',          color: '#60A5FA' },
-  { id: 'cloud-rain',  label: tr('Rough'),  icon: 'cloud-rain',     color: '#94A3B8' },
-  { id: 'moon',        label: tr('Heavy'),  icon: 'moon',           color: '#A78BFA' },
+  { id: 'moon',        label: tr('Heavy'),  icon: 'moon',           color: MOOD_ACCENT.moon },
+  { id: 'cloud-rain',  label: tr('Rough'),  icon: 'cloud-rain',     color: MOOD_ACCENT['cloud-rain'] },
+  { id: 'cloud',       label: tr('Calm'),   icon: 'cloud',          color: MOOD_ACCENT.cloud },
+  { id: 'sun',         label: tr('Bright'), icon: 'sun',            color: MOOD_ACCENT.sun },
+  { id: 'heart',       label: tr('Loved'),  icon: 'heart',          color: MOOD_ACCENT.heart },
 ];
 export const moodById = (id?: string | null): MoodOption | undefined => MOOD_OPTIONS.find((m) => m.id === id);
 
