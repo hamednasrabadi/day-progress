@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { circles } from '../../lib/circles';
 import { circleProblem } from '../../lib/circles/problem';
-import { CIRCLE_DAYS, TITLE_LENGTH, isWholeCode, readCode, spellCode, type Mode } from '../../lib/circles/rules';
+import { CIRCLE_DAYS, TASK_CIRCLE_DAYS, TITLE_LENGTH, isWholeCode, readCode, spellCode, type Kind, type Mode } from '../../lib/circles/rules';
 import { getFormatDateStr } from '../../lib/days';
 import { num, toLatinDigits, tr } from '../../lib/i18n';
 import { inputAlignFor, inputIsRtl, persianSafeInputStyle } from '../../lib/rtl';
@@ -18,7 +18,7 @@ import { Sheet, SheetScroll, type SheetHandle } from '../motion/Sheet';
 
 export type StartMode = 'create' | 'join';
 
-export function StartSheet({ mode: first, code: invited = '', theme, onClose, onStarted }: { mode: StartMode; code?: string; theme: Theme; onClose: () => void; onStarted: (circleId: string) => void }) {
+export function StartSheet({ kind, mode: first, code: invited = '', theme, onClose, onStarted }: { /** The tab it is opened in. One for tasks has only a name: no days, no daily part. */ kind: Kind; mode: StartMode; code?: string; theme: Theme; onClose: () => void; onStarted: (circleId: string) => void }) {
   const insets = useSafeAreaInsets();
   const profile = useAppStore((s) => s.profile);
   const setProfile = useAppStore((s) => s.setProfile);
@@ -33,6 +33,7 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const forTasks = kind === 'tasks';
   const called = (asksName ? name : profile?.name ?? '').trim();
   const ready = !!called && (mode === 'create' ? !!title.trim() : isWholeCode(code));
   const go = async () => {
@@ -41,7 +42,7 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
     setProblem(null);
     if (asksName) setProfile({ name: called });
     const today = getFormatDateStr();
-    const request = mode === 'create' ? circles.create(title, Number(days), today, called, progress) : circles.join(code, today, called);
+    const request = mode === 'create' ? circles.create(title, forTasks ? TASK_CIRCLE_DAYS : Number(days), today, called, progress, kind) : circles.join(code, today, called);
     const id = await request.catch((error) => { setProblem(circleProblem(error)); setBusy(false); return null; });
     if (id === null) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -72,7 +73,7 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
           </GlidePills>
         </View>
 
-        {mode === 'create' ? (
+        {mode === 'create' ? forTasks ? field(tr('Name'), title, { onChangeText: setTitle, placeholder: tr('e.g. Our home'), maxLength: TITLE_LENGTH }) : (
           <>
             {field(tr('What will you do every day?'), title, { onChangeText: setTitle, placeholder: tr('e.g. 20 minutes of reading'), maxLength: TITLE_LENGTH })}
             <Text style={label}>{tr('How many days?')}</Text>
@@ -93,7 +94,7 @@ export function StartSheet({ mode: first, code: invited = '', theme, onClose, on
         ) : field(tr('Invite code'), spellCode(code), { onChangeText: (text) => setCode(readCode(toLatinDigits(text))), placeholder: 'ABCD-EFGH', autoCapitalize: 'characters', autoCorrect: false }, true)}
 
         {asksName ? field(tr('Your name'), name, { onChangeText: setName, maxLength: NAME_LENGTH, autoCapitalize: 'words', autoCorrect: false, autoComplete: 'name' }) : null}
-        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', lineHeight: 18, marginBottom: 18 }}>{tr('People in the circle see your name, your check-ins and what you write there.')}</Text>
+        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', lineHeight: 18, marginBottom: 18 }}>{forTasks ? tr('People in the circle see your name, its projects and what you write there.') : tr('People in the circle see your name, your check-ins and what you write there.')}</Text>
         {problem ? <Text accessibilityLiveRegion="polite" style={{ color: theme.danger, fontSize: 13, fontWeight: '700', lineHeight: 20, marginBottom: 14 }}>{problem}</Text> : null}
         <TouchableOpacity onPress={go} disabled={!ready || busy} accessibilityRole="button" accessibilityState={{ busy, disabled: !ready }} style={{ height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.textMain, opacity: ready ? 1 : 0.4 }}>
           {busy ? <ActivityIndicator color={theme.bg} /> : <Text style={{ color: theme.bg, fontSize: 15, fontWeight: '900' }}>{mode === 'create' ? tr('Create circle') : tr('Join')}</Text>}

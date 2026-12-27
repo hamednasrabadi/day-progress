@@ -42,7 +42,7 @@ export const circlesRemote = (client: () => SupabaseClient): Remote => ({
     check((await send()).error);
   },
   async rename(me, name) { answer(await client().from('circle_members').update({ name }).eq('user_id', me)); },
-  create: async (title, days, today, name, mode) => answer(await client().rpc('create_circle', { p_title: title, p_days: days, p_today: today, p_name: name, p_mode: mode })),
+  create: async (title, days, today, name, mode, kind) => answer(await client().rpc('create_circle', { p_title: title, p_days: days, p_today: today, p_name: name, p_mode: mode, p_kind: kind })),
   join: async (code, today, name) => answer(await client().rpc('join_circle', { p_code: code, p_today: today, p_name: name })),
   async leave(me, id) { answer(await client().from('circle_members').delete().match({ circle_id: id, user_id: me })); },
   async remove(id) { answer(await client().from('circles').delete().eq('id', id)); },

@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdhdMode, type AdhdItem } from '../../components/AdhdMode';
 import { SpaceSwitch, type Space } from '../../components/circles/CirclesView';
 import { ProjectsView } from '../../components/circles/ProjectsView';
+import type { StartMode } from '../../components/circles/StartSheet';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
 import { ChainSheet } from '../../components/tasks/ChainSheet';
 import { DeleteProjectModal } from '../../components/tasks/DeleteProjectModal';
@@ -43,6 +44,7 @@ import { TO_ARCHIVE, TO_TRASH, offerUndo } from '../../lib/undo';
 import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
 import { isSignedOut } from '../../lib/circles';
+import { useIsInvited } from '../../lib/circles/invite';
 import { hasCloud } from '../../lib/cloud';
 import { completionsOn } from '../../lib/pactRules';
 import { getFormatDateStr } from '../../lib/days';
@@ -139,8 +141,10 @@ export default function TodoScreen() {
   const [promiseCheckOpen, setPromiseCheckOpen] = useState(false);
   // Group projects: the other half of the tab.
   const [space, setSpace] = useState<Space>('personal');
-  const [startingProject, setStartingProject] = useState(false);
+  const [startingCircle, setStartingCircle] = useState<StartMode | null>(null);
   const inCircles = space === 'circles';
+  const invited = useIsInvited('tasks');
+  useEffect(() => { if (invited && hasCloud) setSpace('circles'); }, [invited]);
   const listRef = useRef<FlashListRef<ListRow>>(null);
   const storage = useRef<StorageHandle>(null);
   const projectEditor = useRef<ProjectEditorHandle>(null);
@@ -331,7 +335,7 @@ export default function TodoScreen() {
                 <TouchableOpacity onPress={() => projectEditor.current?.open()} hitSlop={15}><Feather name="folder-plus" size={20} color={theme.textMain} /></TouchableOpacity>
               ) : null}
               {inCircles ? null : <TouchableOpacity onPress={() => storage.current?.open()} hitSlop={15}><Feather name="archive" size={20} color={theme.textMain} /></TouchableOpacity>}
-              <TouchableOpacity onPress={() => { if (!inCircles) openEditor(); else if (isSignedOut()) openProfile('profile'); else setStartingProject(true); }} hitSlop={15}><Feather name="plus-circle" size={22} color={theme.textMain} /></TouchableOpacity>
+              <TouchableOpacity onPress={() => { if (!inCircles) openEditor(); else if (isSignedOut()) openProfile('profile'); else setStartingCircle('create'); }} hitSlop={15}><Feather name="plus-circle" size={22} color={theme.textMain} /></TouchableOpacity>
             </View>
           </View>
 
@@ -352,7 +356,7 @@ export default function TodoScreen() {
               ListHeaderComponent={<ToolTiles theme={theme} adhdCount={adhdPool.length} onAdhd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setAdhdVisible(true); }} />}
             />
             {/* Over the list, which stays where it was. */}
-            {inCircles ? <View style={StyleSheet.absoluteFill}><ProjectsView theme={theme} starting={startingProject} onStart={setStartingProject} /></View> : null}
+            {inCircles ? <View style={StyleSheet.absoluteFill}><ProjectsView theme={theme} starting={startingCircle} onStart={setStartingCircle} /></View> : null}
           </View>
           <View>
             <UndoToast tab="tasks" theme={theme} bottom={12} />
@@ -384,7 +388,8 @@ export default function TodoScreen() {
             onRest={(id, until) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); restTask(id, until); setRestTarget(null); }}
           />
           {deletingProject ? <DeleteProjectModal project={deletingProject} theme={theme} onClose={() => setDeletingProjectId(null)} /> : null}
-          {promiseToCheck ? (
+          {/* About one's own tasks, and it would stand under the form an invite opens: it waits until Personal is shown. */}
+          {promiseToCheck && !inCircles ? (
             <DeadlineCheck
               visible theme={theme} color={promiseToCheck.color} icon="shield"
               kicker={tr('PROMISE · DEADLINE PASSED')} title={promiseToCheck.text}

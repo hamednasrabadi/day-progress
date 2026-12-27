@@ -66,6 +66,7 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
   const [problem, setProblem] = useState<string | null>(null);
   const log = useMemo(() => logOf(circle), [circle]);
   const owner = circle.ownerId === me;
+  const forTasks = circle.kind === 'tasks'; // only its people, the code and the messages: there is no daily part
   const bottom = Math.max(insets.bottom, 12);
 
   const copy = async () => {
@@ -76,7 +77,7 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
   };
   const share = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Share.share({ message: `${tr('Join my circle in Dawn: {title}', { title: circle.title })}\n${tr('Code: {code}', { code: spellCode(circle.code) })}\n${linkFor(circle.code)}` }).catch(() => {});
+    Share.share({ message: `${tr('Join my circle in Dawn: {title}', { title: circle.title })}\n${tr('Code: {code}', { code: spellCode(circle.code) })}\n${linkFor(circle.code, circle.kind)}` }).catch(() => {});
   };
   const send = () => { if (!message.trim()) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); circles.say(circle.id, message); setMessage(''); };
   const leave = async () => {
@@ -99,7 +100,7 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
       header={(
         <View style={{ paddingHorizontal: 24, paddingTop: 12, paddingBottom: 16 }}>
           <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 24, fontWeight: '900', letterSpacing: -0.5, textAlign: 'left' }}>{circle.title}</Text>
-          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{dayText(circle, today)}</Text>
+          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{forTasks ? tr(circle.members.length === 1 ? '{count} member' : '{count} members', { count: circle.members.length }) : dayText(circle, today)}</Text>
         </View>
       )}
     >
@@ -108,17 +109,17 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 4 }}>
             {circle.members.map((m) => (
               <View key={m.id} style={{ width: 66, alignItems: 'center' }}>
-                <MemberFace member={m} color={colorOf(circle, m)} done={!!m.checks[today]} open={dayOf(circle, today).state === 'running'} size={40} theme={theme} ground={theme.bg} />
+                <MemberFace member={m} color={colorOf(circle, m)} done={!forTasks && !!m.checks[today]} open={!forTasks && dayOf(circle, today).state === 'running'} size={40} theme={theme} ground={theme.bg} />
                 <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 12, fontWeight: '700', marginTop: 8 }}>{m.id === me ? tr('You') : m.name}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 1 }}>{tr(Object.keys(m.checks).length === 1 ? '{count} day' : '{count} days', { count: Object.keys(m.checks).length })}</Text>
+                {forTasks ? null : <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600', marginTop: 1 }}>{tr(Object.keys(m.checks).length === 1 ? '{count} day' : '{count} days', { count: Object.keys(m.checks).length })}</Text>}
               </View>
             ))}
           </ScrollView>
         ) : null}
 
         <View style={{ paddingHorizontal: 24, paddingTop: circle.mode === 'team' ? 22 : 4, gap: 18 }}>
-          {circle.mode === 'team' ? <Together circle={circle} theme={theme} /> : <Standings circle={circle} me={me} today={today} theme={theme} ground={theme.bg} />}
-          <TodayButton circle={circle} me={me} today={today} theme={theme} />
+          {forTasks ? null : circle.mode === 'team' ? <Together circle={circle} theme={theme} /> : <Standings circle={circle} me={me} today={today} theme={theme} ground={theme.bg} />}
+          {forTasks ? null : <TodayButton circle={circle} me={me} today={today} theme={theme} />}
           <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.border, paddingLeft: 16, paddingRight: 6, height: 58 }}>
             <View style={{ flex: 1 }}>
               <Text style={heading}>{copied ? tr('Copied') : tr('Invite code')}</Text>
@@ -146,7 +147,9 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
 
       {asking ? (
         <AskBar
-          question={owner ? tr('The circle, its projects, check-ins and messages will be deleted for everyone.') : tr('Your check-ins and messages in this circle will be deleted.')}
+          question={forTasks
+            ? owner ? tr('The circle, its projects and messages will be deleted for everyone.') : tr('Your messages in this circle will be deleted. The tasks stay with the others.')
+            : owner ? tr('The circle, its projects, check-ins and messages will be deleted for everyone.') : tr('Your check-ins and messages in this circle will be deleted.')}
           yes={owner ? tr('Delete') : tr('Leave')} onYes={leave} onNo={() => { setAsking(false); setProblem(null); }} busy={leaving} problem={problem} bottom={bottom} theme={theme}
         />
       ) : (

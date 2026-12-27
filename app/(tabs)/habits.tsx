@@ -31,7 +31,7 @@ import { WhisperToast } from '../../components/WhisperToast';
 import { CirclesView, SpaceSwitch, type Space } from '../../components/circles/CirclesView';
 import type { StartMode } from '../../components/circles/StartSheet';
 import { isSignedOut } from '../../lib/circles';
-import { useInvite } from '../../lib/circles/invite';
+import { useIsInvited } from '../../lib/circles/invite';
 import { hasCloud } from '../../lib/cloud';
 import { type ExpandHandle, type Place } from '../../components/motion/Expand';
 import { Sheet } from '../../components/motion/Sheet';
@@ -613,7 +613,7 @@ export default function HabitsScreen() {
   const [space, setSpace] = useState<Space>('personal');
   const [startingCircle, setStartingCircle] = useState<StartMode | null>(null);
   const inCircles = space === 'circles';
-  const invited = useInvite(s => s.code !== null);
+  const invited = useIsInvited('habit');
   useEffect(() => { if (invited && hasCloud) setSpace('circles'); }, [invited]);
   const newCircle = () => { if (isSignedOut()) openProfile('profile'); else setStartingCircle('create'); };
 

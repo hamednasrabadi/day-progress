@@ -1,32 +1,34 @@
 /** What Habits and Tasks share when they show circles: news while on screen, pull to refresh, signing in, and what is wrong. */
 import React, { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, RefreshControl, TouchableOpacity, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { circles, isSignedOut, showCircles, useCircles } from '../../lib/circles';
-import { dayOf, withPending, type Circle } from '../../lib/circles/rules';
+import { useInvite } from '../../lib/circles/invite';
+import { belongsIn, dayOf, withPending, type Circle, type Kind } from '../../lib/circles/rules';
 import { getFormatDateStr } from '../../lib/days';
 import { tr } from '../../lib/i18n';
-import { openProfile } from '../../lib/profileSheet';
+import { openProfile, useProfileSheet } from '../../lib/profileSheet';
 import { GLIDE_MS } from '../../lib/rowMotion';
 import { useSyncStatus } from '../../lib/sync';
 import type { Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { useMinute } from '../../lib/useMinute';
 import { EmptyState, type SceneName } from '../EmptyState';
-import type { StartMode } from './StartSheet';
+import { CircleSheet } from './CircleSheet';
+import { StartSheet, type StartMode } from './StartSheet';
 
 type Said = { scene: SceneName; title: string; body: string };
 
-/** The circles as this person sees them now, finished ones last. */
-export function useMyCircles() {
+/** The circles of one tab as this person sees them now, finished ones last. */
+export function useMyCircles(kind: Kind) {
   const { me, feed, queue, seen, state, refused } = useCircles();
   const user = useSyncStatus((s) => s.user);
   const today = getFormatDateStr(new Date(useMinute()));
   const list = useMemo(() => {
-    const over = (c: Circle) => (dayOf(c, today).state === 'over' ? 1 : 0);
-    return [...withPending(feed, queue, me)].sort((a, b) => over(a) - over(b));
-  }, [feed, queue, me, today]);
+    const over = (c: Circle) => (c.kind !== 'tasks' && dayOf(c, today).state === 'over' ? 1 : 0);
+    return withPending(feed, queue, me).filter((c) => belongsIn(kind, c)).sort((a, b) => over(a) - over(b));
+  }, [feed, queue, me, today, kind]);
   useFocusEffect(useCallback(() => { showCircles(true); return () => showCircles(false); }, []));
 
   const signedOut = user === null && isSignedOut();
@@ -79,5 +81,40 @@ export function NoCircles({ onStart, theme, ...said }: Said & { onStart: (mode: 
         <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800' }}>{tr('Join with a code')}</Text>
       </TouchableOpacity>
     </EmptyState>
+  );
+}
+
+/** The windows both tabs open over their circles: the form to start or join one (the + in the header), and a circle from the inside. */
+export function CircleWindows({ kind, mine: { list, me, today, signedOut }, starting, onStart, openId, onOpen, theme }: { kind: Kind; mine: ReturnType<typeof useMyCircles>; starting: StartMode | null; onStart: (mode: StartMode | null) => void; openId: string | null; onOpen: (circleId: string | null) => void; theme: Theme }) {
+  const user = useSyncStatus((s) => s.user);
+  const invited = useInvite((s) => (s.kind === kind ? s.code : null));
+  const joined = useInvite((s) => (s.kind === kind ? s.circleId : null));
+  const started = useRef<string | null>(null);
+  const open = list.find((c) => c.id === openId);
+
+  // An invite waits here until there is an account to join with, and the sheet for signing in is gone.
+  const free = useProfileSheet((s) => s.mode === null);
+  useEffect(() => { if (invited !== null && user && free) { onOpen(null); onStart('join'); } }, [invited, user, free, onOpen, onStart]);
+  useEffect(() => { if (joined !== null) { onOpen(joined); useInvite.setState({ circleId: null }); } }, [joined, onOpen]);
+
+  // The new circle opens once the form is gone: iOS shows one window at a time.
+  const closeForm = () => {
+    useInvite.setState({ code: null });
+    onStart(null);
+    const id = started.current;
+    started.current = null;
+    if (!id) return;
+    // The code may be of a circle that lives in the other tab.
+    const circle = useCircles.getState().feed.find((c) => c.id === id);
+    if (!circle || belongsIn(kind, circle)) { onOpen(id); return; }
+    useInvite.setState({ kind: kind === 'tasks' ? 'habit' : 'tasks', circleId: id });
+    router.navigate(kind === 'tasks' ? '/habits' : '/todo');
+  };
+
+  return (
+    <>
+      {open && me ? <CircleSheet key={open.id} circle={open} me={me} today={today} theme={theme} onClose={() => onOpen(null)} /> : null}
+      {starting && !signedOut ? <StartSheet key={`${starting} ${invited}`} kind={kind} mode={starting} code={invited ?? undefined} theme={theme} onClose={closeForm} onStarted={(id) => { started.current = id; }} /> : null}
+    </>
   );
 }

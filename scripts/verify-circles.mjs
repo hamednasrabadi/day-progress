@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 const { createCircles, Refused } = await import('../lib/circles/engine.ts');
-const { dayOf, enqueue, isWholeCode, linkFor, logOf, progressOf, readCode, shortStandings, spellCode, standingsOf, tasksOf, withPending } = await import('../lib/circles/rules.ts');
+const { belongsIn, dayOf, enqueue, isWholeCode, linkFor, logOf, progressOf, readCode, shortStandings, spellCode, standingsOf, tasksOf, withPending } = await import('../lib/circles/rules.ts');
 const { addDays, dayToDate } = await import('../lib/days.ts');
 
 const failures = [];
@@ -47,6 +47,7 @@ same('progress', progressOf(circle({ members: [member('a', D1, [D1, addDays(D1, 
   same('the short list has whoever looks', [order(shortStandings(race, 'a', 4)), order(shortStandings(race, 'e', 4)), order(shortStandings(race, 'e', 9))], ['b5 a2 c2 late1', 'b5 a2 c2 e0', 'b5 a2 c2 late1 d0 e0']);
 }
 for (const typed of ['ABCD-EFGH', ' abcd efgh ', linkFor('ABCDEFGH'), `Join!\nCode: X\n${linkFor('ABCDEFGH')}`, 'abcdefghzzz']) same(`code from ${JSON.stringify(typed)}`, readCode(typed), 'ABCDEFGH');
+same('an invite to a circle of Tasks: the same code, with its tab', [linkFor('ABCDEFGH', 'tasks'), readCode(linkFor('ABCDEFGH', 'tasks'))], ['dayprogress://join?code=ABCDEFGH&in=tasks', 'ABCDEFGH']);
 same('spelled', spellCode('ABCDEFGH'), 'ABCD-EFGH');
 same('typed letter by letter', [...'abcdefgh'].reduce((text, c) => spellCode(readCode(text + c)), ''), 'ABCD-EFGH');
 ok('half a code is not one', !isWholeCode(readCode('ABCD')));
@@ -131,7 +132,7 @@ function makeServer() {
       if (s.lostAnswer) { s.lostAnswer = false; throw new Error('Network request failed'); }
     },
     async rename(_, name) { await gate('rename'); for (const c of s.circles) for (const m of c.members) if (m.id === me) m.name = name; },
-    async create(title, days, today, name, mode) { await gate('create'); const id = `c${s.circles.length}`; s.circles.unshift({ id, title, days, startsOn: today, code: `CODE000${s.circles.length}`, ownerId: me, mode, messages: [], projects: [], members: [{ ...member(me, today), name }] }); return id; },
+    async create(title, days, today, name, mode, kind) { await gate('create'); const id = `c${s.circles.length}`; s.circles.unshift({ id, title, days, startsOn: today, code: `CODE000${s.circles.length}`, ownerId: me, mode, kind, messages: [], projects: [], members: [{ ...member(me, today), name }] }); return id; },
     async join(code, today, name) { await gate('join'); const c = s.circles.find((x) => x.code === code); if (!c) throw new Error('no_such_circle'); c.members.push({ ...member(me, today), name }); return c.id; },
     async leave(_, id) { await gate('leave'); const c = s.circles.find((x) => x.id === id); c.members = c.members.filter((m) => m.id !== me); c.messages = c.messages.filter((m) => m.userId !== me); for (const p of c.projects) { if (p.madeBy === me) p.madeBy = null; for (const t of p.tasks) { if (t.assigneeId === me) t.assigneeId = null; if (t.doneBy === me) t.doneBy = null; } } },
     async remove(id) { await gate('remove'); s.circles = s.circles.filter((c) => c.id !== id); },
@@ -279,6 +280,33 @@ same('the owner deletes it for everyone', [server.circles, b.shown()], [[], []])
 a.disk.set('a', '{broken'); a.boot();
 same('a broken file is an empty one', a.shown(), []);
 
+// ─── WORKSPACES IN TASKS ───
+{
+  const s = makeServer();
+  const [x, y, z] = ['a', 'b', 'c'].map((who) => makePhone(s, who));
+  const habit = await x.app.create('Read', 30, D1, x.name, 'team');
+  const home = await x.app.create('Home', 365, D1, x.name, 'team', 'tasks');
+  const work = await x.app.create('Work', 365, D1, x.name, 'team', 'tasks');
+  const codeOf = (which) => s.circles.find((c) => c.id === which).code;
+  same('each has its own code', new Set([habit, home, work].map(codeOf)).size, 3);
+  await y.app.join(codeOf(home), D1, y.name); await z.app.join(codeOf(work), D1, z.name);
+  const [inHome, inWork] = [home, work].map((which) => { const folder = x.app.addProject(which, { name: which }); x.app.addTask(which, folder, `for ${which}`, null); return folder; });
+  for (const phone of [x, y, z]) await phone.app.refresh();
+  const words = (phone) => phone.shown().flatMap((c) => c.projects.flatMap((f) => f.tasks.map((t) => `${c.title}: ${t.body}`))).sort();
+  same('everyone sees the tasks of their own circles only', [words(x), words(y), words(z)], [[`Home: for ${home}`, `Work: for ${work}`], [`Home: for ${home}`], [`Work: for ${work}`]]);
+  const task = x.shown().find((c) => c.id === home).projects[0].tasks[0];
+  x.app.editTask(home, inHome, task.id, { projectId: inWork }); await x.app.refresh();
+  same('a task does not move into another circle', [words(x), x.state().refused], [[`Home: for ${home}`, `Work: for ${work}`], 'edit']);
+  y.app.addTask(work, inWork, 'from outside', null); await y.app.refresh(); await z.app.refresh();
+  same('nobody outside adds to it', words(z), [`Work: for ${work}`]);
+  const tab = (kind) => x.shown().filter((c) => belongsIn(kind, c)).map((c) => c.title).sort();
+  same('challenges in Habits, workspaces in Tasks', [tab('habit'), tab('tasks')], [['Read'], ['Home', 'Work']]);
+  x.app.addProject(habit, { name: 'old' });
+  same('a circle from before with projects stays in both', [tab('habit'), tab('tasks')], [['Read'], ['Home', 'Read', 'Work']]);
+  const { kind, ...older } = x.shown().find((c) => c.id === habit);
+  ok('one saved before there were two is a challenge', belongsIn('habit', older) && !belongsIn('tasks', { ...older, projects: [] }));
+}
+
 // ─── RANDOM ───
 let seed = 7;
 const random = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return Math.floor((seed / 0x7fffffff) * n); };
@@ -317,4 +345,4 @@ for (let run = 0; run < 150; run++) {
 }
 
 if (failures.length) { console.error(`FAIL — circles: ${failures.length}`); process.exit(1); }
-console.log('PASS — circles: days, codes, progress, projects, the queue, and 150 random runs.');
+console.log('PASS — circles: days, codes, progress, projects, separate workspaces, the queue, and 150 random runs.');

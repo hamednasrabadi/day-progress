@@ -14,7 +14,9 @@ export type GroupTask = { id: string; body: string; assigneeId: string | null; a
 export type ProjectLook = { name: string; icon?: string | null; color?: string | null };
 /** Tasks the people of a circle share. `madeBy` is empty once they have left. */
 export type GroupProject = ProjectLook & { id: string; madeBy: string | null; at: number; tasks: GroupTask[] };
-export type Circle = { id: string; title: string; days: number; startsOn: string; code: string; ownerId: string; mode: Mode; members: Member[]; messages: Message[]; projects: GroupProject[] };
+/** What it was made for: a daily challenge (Habits), or projects with shared tasks (Tasks). */
+export type Kind = 'habit' | 'tasks';
+export type Circle = { id: string; /** Missing in a list saved before there were two. */ kind?: Kind; title: string; days: number; startsOn: string; code: string; ownerId: string; mode: Mode; members: Member[]; messages: Message[]; projects: GroupProject[] };
 
 /** Something done here that the server does not know yet. */
 export type Pending =
@@ -41,6 +43,11 @@ export const TASK_LENGTH = 200;
 export const PROJECTS_PER_CIRCLE = 20;
 export const TASKS_PER_PROJECT = 200;
 export const CIRCLE_DAYS = [7, 14, 30, 60, 100];
+/** A circle for tasks has no end; the server's column still wants a length. */
+export const TASK_CIRCLE_DAYS = 365;
+
+/** Whether a circle belongs in the tab for `kind`. One from before there were two stays in Tasks too while it has projects, so nothing in it goes out of reach. */
+export const belongsIn = (kind: Kind, circle: Circle) => (circle.kind ?? 'habit') === kind || (kind === 'tasks' && circle.projects.length > 0);
 
 /** Whether `op` makes an earlier one pointless: of one tick only the last matters, and nothing about what is deleted. */
 function replaces(op: Pending, before: Pending): boolean {
@@ -169,7 +176,7 @@ export function logOf(circle: Circle, limit = 80): LogEntry[] {
 
 const CODE_LENGTH = 8;
 const LINK = 'dayprogress://join?code=';
-export const linkFor = (code: string) => `${LINK}${code}`;
+export const linkFor = (code: string, kind: Kind = 'habit') => `${LINK}${code}${kind === 'tasks' ? '&in=tasks' : ''}`;
 /** "ABCD-EFGH": easier to read out and to type. */
 export const spellCode = (code: string) => (code.length > 4 ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
 /** The code in what was typed or pasted: with a dash, in small letters, or as the whole link. */

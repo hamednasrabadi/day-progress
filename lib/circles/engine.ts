@@ -4,7 +4,7 @@
  * works offline. Starting, joining and leaving a circle need the server and wait for it.
  */
 import { create } from 'zustand';
-import { enqueue, keepSame, settle, withPending, type Circle, type GroupTask, type Mode, type Pending, type ProjectLook, type TaskPatch, type Work } from './rules';
+import { enqueue, keepSame, settle, withPending, type Circle, type GroupTask, type Kind, type Mode, type Pending, type ProjectLook, type TaskPatch, type Work } from './rules';
 
 /** The server will never take this one: sending it again is no use. */
 export class Refused extends Error {}
@@ -17,7 +17,7 @@ export type Remote = {
   work(op: Work): Promise<void>;
   /** The copy of a person's name in all their circles. */
   rename(me: string, name: string): Promise<void>;
-  create(title: string, days: number, today: string, name: string, mode: Mode): Promise<string>;
+  create(title: string, days: number, today: string, name: string, mode: Mode, kind: Kind): Promise<string>;
   join(code: string, today: string, name: string): Promise<string>;
   leave(me: string, circleId: string): Promise<void>;
   remove(circleId: string): Promise<void>;
@@ -139,7 +139,7 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
       add({ kind: 'turn', circleId, projectId, id, done: doneAt === null, at: Math.max(now(), turnedAt + 1) });
     },
     removeTask(circleId: string, projectId: string, id: string) { add({ kind: 'taskGone', circleId, projectId, id }); },
-    async create(title: string, days: number, today: string, as: string, mode: Mode) { const id = await remote.create(title.trim(), days, today, as, mode); await refresh(); return id; },
+    async create(title: string, days: number, today: string, as: string, mode: Mode, kind: Kind = 'habit') { const id = await remote.create(title.trim(), days, today, as, mode, kind); await refresh(); return id; },
     async join(code: string, today: string, as: string) { const id = await remote.join(code, today, as); await refresh(); return id; },
     async leave(circle: Circle) {
       const { me } = get();
