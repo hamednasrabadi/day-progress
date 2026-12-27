@@ -78,14 +78,14 @@ export const FeedRowView = React.memo(function FeedRowView({ item, theme, calSys
     );
   }
   if (item.type === 'projects_header') return (
-    <View style={{ marginTop: 18, marginBottom: 14 }}>
-      <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 6 }}>{tr('PROJECTS · {count}', { count: item.count })}</Text>
+    <View style={{ marginTop: 10, marginBottom: 10 }}>
+      <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 5 }}>{tr('PROJECTS · {count}', { count: item.count })}</Text>
       <View style={{ height: 2, backgroundColor: theme.textMain, width: 22, borderRadius: 1, marginLeft: 4 }} />
     </View>
   );
   if (item.type === 'today_header') return (
-    <View style={{ marginBottom: 18, marginTop: 4 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 30, marginBottom: 10 }}>
+    <View style={{ marginBottom: 12, marginTop: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 26, marginBottom: 5 }}>
         <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('TODAY')}</Text>
         {item.count > 0 ? <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{num(item.count)}</Text> : null}
         <View style={{ flex: 1 }} />
@@ -117,7 +117,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, theme, calSys
     </View>
   );
   if (item.type === 'scheduled_header') return (
-    <View style={{ marginTop: 14, marginBottom: 14 }}>
+    <View style={{ marginTop: 10, marginBottom: 10 }}>
       <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.toggleScheduled(); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8 }}>{tr('SCHEDULED · {count}', { count: item.count })}</Text>
@@ -129,8 +129,8 @@ export const FeedRowView = React.memo(function FeedRowView({ item, theme, calSys
     </View>
   );
   if (item.type === 'inbox_header') return (
-    <View style={{ marginTop: 14, marginBottom: 14 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginLeft: 4, marginBottom: 6 }}>
+    <View style={{ marginTop: 10, marginBottom: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginLeft: 4, marginBottom: 5 }}>
         <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8 }}>{tr('INBOX · {count}', { count: item.count })}</Text>
         {item.canReorder ? <ReorderButton theme={theme} onPress={() => actions.reorder('inbox')} /> : null}
       </View>

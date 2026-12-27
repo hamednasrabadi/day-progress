@@ -96,7 +96,7 @@ export function FolderHead({ project, done, total, isOpen, sprout, note, aside, 
  * solid, and reaching a pixel up, so no line shows where two slices meet.
  */
 export const FolderPanel = ({ color, isFirst, isLast, theme, children }: { color: string; isFirst: boolean; isLast: boolean; theme: Theme; children: React.ReactNode }) => (
-  <View style={{ marginTop: -1, paddingTop: isFirst ? 13 : 1, paddingHorizontal: 12, backgroundColor: folderGround(theme, color), borderColor: theme.border, borderLeftWidth: 1, borderRightWidth: 1, ...(isLast ? { borderBottomWidth: 1, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, marginBottom: 16 } : {}) }}>
+  <View style={{ marginTop: -1, paddingTop: isFirst ? 10 : 1, paddingHorizontal: 6, backgroundColor: folderGround(theme, color), borderColor: theme.border, borderLeftWidth: 1, borderRightWidth: 1, ...(isLast ? { borderBottomWidth: 1, borderBottomLeftRadius: 20, borderBottomRightRadius: 20, marginBottom: 16 } : {}) }}>
     {children}
   </View>
 );

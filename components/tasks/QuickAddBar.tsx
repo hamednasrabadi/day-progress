@@ -28,10 +28,10 @@ export function QuickAddBar({ theme, onAdded }: { theme: Theme; onAdded: () => v
   };
   return (
     <KeyboardStickyView offset={{ closed: 0, opened: measured || estimate }}>
-      <View style={{ paddingHorizontal: 20, paddingVertical: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.bg, borderRadius: 16, paddingHorizontal: 16, borderWidth: 1, borderColor: theme.border }}>
-          <TextInput style={[{ flex: 1, color: theme.textMain, fontSize: 15, paddingVertical: 16, fontWeight: '600' }, persianSafeInputStyle, rtlInputStyle(text)]} placeholder={tr('Quick add to inbox...')} placeholderTextColor={theme.textSub} value={text} onChangeText={setText} onSubmitEditing={add} returnKeyType="done" />
-          <TouchableOpacity onPress={add} disabled={!text} hitSlop={15} style={{ opacity: text ? 1 : 0.3, padding: 8 }}>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 14, borderWidth: 1, borderColor: theme.border }}>
+          <TextInput style={[{ flex: 1, color: theme.textMain, fontSize: 15, paddingVertical: 11, fontWeight: '600' }, persianSafeInputStyle, rtlInputStyle(text)]} placeholder={tr('Quick add to inbox...')} placeholderTextColor={theme.textSub} value={text} onChangeText={setText} onSubmitEditing={add} returnKeyType="done" />
+          <TouchableOpacity onPress={add} disabled={!text} hitSlop={15} style={{ opacity: text ? 1 : 0.3, padding: 4 }}>
             <Feather name="arrow-up-circle" size={24} color={theme.textMain} />
           </TouchableOpacity>
         </View>

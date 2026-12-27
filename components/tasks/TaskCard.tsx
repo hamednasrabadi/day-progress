@@ -53,7 +53,7 @@ const TODAY_SWIPE = 84;
 
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
 const makeTodayPanel = (theme: Theme, inToday: boolean) => (_: unknown, drag: RNAnimated.AnimatedInterpolation<number>) => (
-  <View style={{ width: TODAY_SWIPE + 28, marginBottom: 12, paddingRight: 28, alignItems: 'center', justifyContent: 'center' }}>
+  <View style={{ width: TODAY_SWIPE + 28, marginBottom: 8, paddingRight: 28, alignItems: 'center', justifyContent: 'center' }}>
     <RNAnimated.View style={{ alignItems: 'center', gap: 5, opacity: drag.interpolate({ inputRange: [20, TODAY_SWIPE], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: drag.interpolate({ inputRange: [0, TODAY_SWIPE], outputRange: [0.6, 1], extrapolate: 'clamp' }) }] }}>
       <Feather name={inToday ? 'minus-circle' : 'sun'} size={22} color={inToday ? theme.textSub : theme.warning} />
       <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '800', color: inToday ? theme.textSub : theme.warning }}>{inToday ? tr('Not today') : tr('Today')}</Text>
@@ -63,7 +63,7 @@ const makeTodayPanel = (theme: Theme, inToday: boolean) => (_: unknown, drag: RN
 
 // eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
 const makeRemovePanel = (theme: Theme, onArchive: () => void, onTrash: () => void) => () => (
-  <View style={{ width: 128, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+  <View style={{ width: 128, marginBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
     <TouchableOpacity onPress={onArchive} accessibilityRole="button" accessibilityLabel={tr('Archive')} style={{ backgroundColor: theme.textMain, padding: 14, borderRadius: 14 }}><Feather name="archive" size={18} color={theme.bg} /></TouchableOpacity>
     <TouchableOpacity onPress={onTrash} accessibilityRole="button" accessibilityLabel={tr('Trash')} style={{ backgroundColor: theme.danger, padding: 14, borderRadius: 14 }}><Feather name="trash-2" size={18} color="#FFF" /></TouchableOpacity>
   </View>
@@ -190,7 +190,7 @@ export const TaskCard = React.memo(function TaskCard({
         animationOptions={{ speed: 24, bounciness: 0 }}
         onSwipeableOpen={(side) => { if (side === 'left') { swipe.current?.close(); onToday(task.id); } }}
       >
-        <View style={{ marginBottom: 12, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: isFaint ? 1 : promiseStripeWidth, borderColor: theme.border, borderLeftColor: isFaint ? theme.border : isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: isDone ? 0.65 : isFaint ? 0.55 : 1 }}>
+        <View style={{ marginBottom: 8, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderLeftWidth: isFaint ? 1 : promiseStripeWidth, borderColor: theme.border, borderLeftColor: isFaint ? theme.border : isBroken ? theme.textSub : (isDead ? deadColor : task.color), overflow: 'hidden', opacity: isDone ? 0.65 : isFaint ? 0.55 : 1 }}>
           <TouchableOpacity
             activeOpacity={0.85}
             onLongPress={() => onEdit(task)}
@@ -199,8 +199,8 @@ export const TaskCard = React.memo(function TaskCard({
             // Swipes can't be reached with a screen reader; these are the same things.
             accessibilityActions={[{ name: 'today', label: inToday ? tr('Not today') : tr('Add to today') }, { name: 'archive', label: tr('Archive') }, { name: 'trash', label: tr('Trash') }]}
             onAccessibilityAction={({ nativeEvent }) => (nativeEvent.actionName === 'today' ? onToday(task.id) : nativeEvent.actionName === 'archive' ? onArchive(task) : onTrash(task))}
-            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: isFaint ? 12 : 18, paddingStart: isFaint ? 20 : 18, paddingEnd: 18 }}>
-            <TouchableOpacity onPress={() => onCheck(task.id)} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ width: 26, alignItems: 'center', marginRight: 16 }}>
+            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: isFaint ? 10 : 13, paddingStart: isFaint ? 16 : 14, paddingEnd: 14 }}>
+            <TouchableOpacity onPress={() => onCheck(task.id)} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }} style={{ width: 26, alignItems: 'center', marginRight: 12 }}>
               {isFaint ? <Feather name="circle" size={20} color={theme.textSub} /> : (task.subTasks || []).length > 0 ? (
                 <StepLevel key={task.id} level={isDone ? 100 : task.progress} color={isDead ? deadColor : task.color} />
               ) : (
@@ -209,7 +209,7 @@ export const TaskCard = React.memo(function TaskCard({
             </TouchableOpacity>
 
             <View style={{ flex: 1 }}>
-              <Text style={[{ color: isDead && !isFaint ? theme.textSub : theme.textMain, fontSize: isFaint ? 15 : 17, fontWeight: isDead || isFaint ? '600' : '800', marginBottom: isFaint ? 0 : 6, textDecorationLine: isDone ? 'line-through' : 'none' }, rtlTextStyle(task.text)]} numberOfLines={isExp ? undefined : 2}>{task.text}</Text>
+              <Text style={[{ color: isDead && !isFaint ? theme.textSub : theme.textMain, fontSize: isFaint ? 15 : 17, fontWeight: isDead || isFaint ? '600' : '800', marginBottom: isFaint ? 0 : 4, textDecorationLine: isDone ? 'line-through' : 'none' }, rtlTextStyle(task.text)]} numberOfLines={isExp ? undefined : 2}>{task.text}</Text>
 
               {isFaint ? null : isDead ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -288,7 +288,7 @@ export const TaskCard = React.memo(function TaskCard({
           </TouchableOpacity>
 
           {isExp && !task.completed ? (
-            <View style={{ paddingHorizontal: 18, paddingBottom: 18, gap: 14 }}>
+            <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 12 }}>
               {task.notes ? <Text style={[{ color: theme.textSub, fontSize: 14, lineHeight: 21 }, rtlTextStyle(task.notes)]}>{task.notes}</Text> : null}
               <SubtaskList key={task.id} steps={task.subTasks || []} color={task.color} theme={theme} onToggle={subId => onSubCheck(task.id, subId)} onAdd={text => onAddStep(task.id, text)} />
               {details ? <Text style={{ color: theme.textSub, fontSize: 11.5, fontWeight: '600', lineHeight: 18 }}>{details}</Text> : null}

@@ -320,9 +320,9 @@ export default function TodoScreen() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
       <BottomSheetModalProvider>
         <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-          <View style={{ paddingHorizontal: 24, paddingTop: 30, paddingBottom: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View>
-              <Text style={{ fontSize: 36, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Tasks.')}</Text>
+              <Text style={{ fontSize: 32, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Tasks.')}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
                 <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{dayLabel(today, calendarType, { weekday: true })}</Text>
                 <TouchableOpacity onPress={toggleCalendar} hitSlop={15}>
@@ -350,7 +350,7 @@ export default function TodoScreen() {
               getItemType={item => (item.type !== 'task' ? item.type : item.folder ? 'folder_task' : item.sweepIndex !== undefined ? 'done' : 'task')}
               renderItem={renderItem}
               renderScrollComponent={KeyboardList}
-              contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="always"
               ListHeaderComponent={<ToolTiles theme={theme} adhdCount={adhdPool.length} onAdhd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setAdhdVisible(true); }} />}
@@ -362,7 +362,7 @@ export default function TodoScreen() {
             <UndoToast tab="tasks" theme={theme} bottom={12} />
           </View>
           {inCircles ? null : <QuickAddBar theme={theme} onAdded={firstTaskAdded} />}
-          <WhisperToast theme={theme} bottom={96} />
+          <WhisperToast theme={theme} bottom={76} />
 
           <TaskEditor
             key={editor.opened} visible={editor.visible} task={editor.task} projectId={editor.projectId} sectionId={editor.sectionId} forToday={editor.forToday}
