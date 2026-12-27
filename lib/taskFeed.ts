@@ -3,6 +3,7 @@
  * tasks and the same minute always give the same rows.
  */
 import type { Project, ProjectSection, PromiseStats, Task, UrgencyLevel } from '../store/useAppStore';
+import type { SharedMine } from './circles/rules';
 import { getFormatDateStr } from './days';
 import { allChains, chainPlaces, getUrgency, isInToday, isLive, isScheduled, orderTasks, sortTasks, type ChainPlace } from './taskRules';
 
@@ -28,7 +29,8 @@ export type FeedRow = InFolder & (
   | { type: 'promise_tally'; id: string; kept: number; broken: number; pending: number }
   | { type: 'today_empty'; id: string; canPick: boolean }
   | { type: 'empty_art'; id: string }
-  | { type: 'today_header'; id: string; count: number; canPick: boolean }
+  | { type: 'shared_task'; id: string; item: SharedMine; overdue: boolean }
+  | { type: 'today_header'; id: string; count: number; /** Of those, one's own, which are the ones that can be put in order. */ ownCount: number; canPick: boolean }
   | { type: 'projects_header' | 'inbox_comp_header'; id: string; count: number }
   | { type: 'inbox_header'; id: string; count: number; canReorder: boolean }
   | { type: 'scheduled_header'; id: string; count: number; firstDate?: string; isOpen: boolean }
@@ -85,8 +87,10 @@ function byFolder(tasks: Task[]): Map<string, Task[]> {
   return folders;
 }
 
-export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen }: {
+export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen, shared = [] }: {
   tasks: Task[]; projects: Project[]; promiseStats: PromiseStats; now: number;
+  /** Tasks given to me in the shared projects of a circle: in Today when they are due, else in the Inbox. */
+  shared?: SharedMine[];
   expandedId: string | null; expandedProjectId: string | null; scheduledOpen: boolean;
   /** The folder whose finished tasks are shown. */
   openDoneId: string | null;
@@ -143,10 +147,16 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
     rows.push({ type: 'promise_tally', id: 'sys_promise_tally', kept: promiseStats.monthlyKept, broken: promiseStats.monthlyBroken, pending });
   }
 
-  if (live.length > 0) {
-    rows.push({ type: 'today_header', id: 'sys_today_hdr', count: todayTasks.length, canPick: candidates.length > 0 });
-    if (todayTasks.length === 0) rows.push({ type: 'today_empty', id: 'sys_today_empty', canPick: candidates.length > 0 });
+  const isDueNow = (m: SharedMine) => !!m.task.dueOn && m.task.dueOn <= today;
+  const sharedToday = shared.filter(isDueNow);
+  const sharedLater = shared.filter(m => !isDueNow(m));
+  const sharedRow = (m: SharedMine): FeedRow => ({ type: 'shared_task', id: `sh_${m.id}`, item: m, overdue: !!m.task.dueOn && m.task.dueOn < today });
+  if (live.length > 0 || shared.length > 0) {
+    const todayCount = todayTasks.length + sharedToday.length;
+    rows.push({ type: 'today_header', id: 'sys_today_hdr', count: todayCount, ownCount: todayTasks.length, canPick: candidates.length > 0 });
+    if (todayCount === 0) rows.push({ type: 'today_empty', id: 'sys_today_empty', canPick: candidates.length > 0 });
     todayTasks.forEach(t => addTask(t));
+    sharedToday.forEach(m => rows.push(sharedRow(m)));
   } else if (activeProjects.length === 0) rows.push({ type: 'empty_art', id: 'sys_empty' });
 
   if (activeProjects.length > 0) rows.push({ type: 'projects_header', id: 'sys_proj_hdr', count: activeProjects.length });
@@ -186,9 +196,10 @@ export function buildFeed({ tasks, projects, promiseStats, now, expandedId, expa
     for (let i = start; i < rows.length; i++) rows[i].folder = { color: project.color, isFirst: i === start, isLast: i === rows.length - 1 };
   }
 
-  if (activeInbox.length > 0) {
-    if (activeProjects.length > 0 || todayTasks.length > 0) rows.push({ type: 'inbox_header', id: 'sys_inb_hdr', count: activeInbox.length, canReorder: inboxOrder.length > 1 });
+  if (activeInbox.length > 0 || sharedLater.length > 0) {
+    if (activeProjects.length > 0 || todayTasks.length > 0 || sharedToday.length > 0) rows.push({ type: 'inbox_header', id: 'sys_inb_hdr', count: activeInbox.length + sharedLater.length, canReorder: inboxOrder.length > 1 });
     activeInbox.forEach(t => addTask(t, { isSeed: isSeedTask(t) }));
+    sharedLater.forEach(m => rows.push(sharedRow(m)));
   }
   if (scheduled.length > 0) {
     rows.push({ type: 'scheduled_header', id: 'sys_sched_hdr', count: scheduled.length, firstDate: scheduled[0].startDate, isOpen: scheduledOpen });

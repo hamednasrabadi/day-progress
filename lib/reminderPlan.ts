@@ -6,10 +6,11 @@
  */
 import type { AppState, Challenge, Habit, Task } from '../store/useAppStore';
 import { getUnlockMoment } from './capsule';
+import type { SharedMine } from './circles/rules';
 import { momentOf, readTime } from './clockTime';
 import { addDays, diffInDays, getFormatDateStr } from './days';
 import { calculateStreak, isHabitScheduledOn } from './habitScore';
-import { LIST_SEPARATOR, num, tr } from './i18n';
+import { DOT, LIST_SEPARATOR, num, tr } from './i18n';
 import { completionsOn, getPactStatus } from './pactRules';
 import { upcomingReminders } from './taskRules';
 
@@ -19,7 +20,10 @@ export type Reminder = {
   /** Rings as an alarm (lib/alarms.ts), in this colour, where the phone can do that. */
   alarm?: string;
 };
-export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'>;
+export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'> & {
+  /** Tasks given to me in the shared projects of a circle. */
+  shared?: SharedMine[];
+};
 
 const DAY_MS = 86400000;
 /** Repeating things are planned this far ahead. Each time the app opens the window moves on. */
@@ -106,6 +110,17 @@ function* taskReminders(t: Task, now: number, until: number): Generator<[string,
   }
 }
 
+/** A task given to me in a circle and due on a day: the evening before, and that morning, until it is done. */
+function* sharedReminders(shared: SharedMine[]): Generator<[string, Reminder]> {
+  for (const { task, circleTitle } of shared) {
+    if (!task.dueOn || task.doneAt !== null) continue;
+    const eve = momentOf(addDays(task.dueOn, -1), '18:00');
+    const morning = momentOf(task.dueOn, '09:00');
+    if (eve !== null) yield [`shared_${task.id}_${task.dueOn}_eve`, { kind: 'task', at: eve, title: task.body, body: circleTitle + DOT + tr('Due tomorrow') }];
+    if (morning !== null) yield [`shared_${task.id}_${task.dueOn}_day`, { kind: 'task', at: morning, title: task.body, body: circleTitle + DOT + tr('Due today') }];
+  }
+}
+
 /** Three days before, one day before, and the moment the deadline passes, with what is on the line. */
 function* challengeReminders(c: Challenge): Generator<[string, Reminder]> {
   if ((c.deadState !== 'active' && c.deadState !== 'resurrected') || !c.deadlineTs || c.current >= c.target) return;
@@ -139,6 +154,7 @@ export function planReminders(s: ReminderSource, now: number, limit: number): Ma
     ...(s.streakRemindersEnabled ? streakNudges(habits, days, s.eveningReminderTime) : []),
     ...pactReminders(s.pact, s.habits, today),
     ...s.tasks.filter(t => !t.projectId || !hiddenProjects.has(t.projectId)).flatMap(t => [...taskReminders(t, now, now + DAYS_PLANNED * DAY_MS)]),
+    ...(s.shared ? [...sharedReminders(s.shared)] : []),
     ...s.challenges.flatMap(c => [...challengeReminders(c)]),
     ...s.notes.filter(n => n.isSealed).map((n): [string, Reminder] => [`capsule-unlock-${n.id}`, {
       kind: 'capsule', at: getUnlockMoment(n), title: tr('You have a message from your past self'), body: tr('The letter you wrote to yourself is open.'),

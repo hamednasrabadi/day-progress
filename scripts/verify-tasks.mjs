@@ -163,6 +163,21 @@ const mixed = [task('late', { deadlineDate: day(-2) }), task('hand', { inToday: 
 check('the list', shown(feedOf(mixed)), ['today_header', 'late', 'hand', 'inbox_header', 'plain', 'scheduled_header', 'inbox_comp_header', 'done']);
 check('what can still go into Today', feedOf(mixed).candidates.map((t) => t.id), ['plain', 'later']);
 
+// ─── Tasks given to me in a circle stand among my own ───
+{
+  const give = (id, dueOn, more = {}) => ({ id, circleId: 'c', circleTitle: 'Team', projectId: 'p', projectName: 'Launch', color: '#0EA5E9', task: { id, body: id, assigneeId: 'me', at: 1, doneAt: null, doneBy: null, turnedAt: 0, dueOn, ...more } });
+  const kinds = (feed) => feed.rows.map((r) => (r.type === 'shared_task' ? `shared:${r.item.id}${r.overdue ? '!' : ''}` : r.type === 'task' ? r.task.id : r.type));
+  const feed = feedOf(mixed, { shared: [give('due', TODAY), give('late', day(-3)), give('soon', day(5)), give('none', null)] });
+  check('due or late: in Today after my own; the rest in the Inbox after my own', kinds(feed), ['today_header', 'late', 'hand', 'shared:due', 'shared:late!', 'inbox_header', 'plain', 'shared:soon', 'shared:none', 'scheduled_header', 'inbox_comp_header', 'done']);
+  const header = (f) => f.rows.find((r) => r.type === 'today_header');
+  check('Today counts all of them, the order button only my own', [header(feed).count, header(feed).ownCount], [4, 2]);
+  check('the Inbox counts them too', feed.rows.find((r) => r.type === 'inbox_header').count, 3);
+  check('with nothing of my own, they still make a list', kinds(feedOf([], { shared: [give('due', TODAY), give('soon', day(5))] })), ['today_header', 'shared:due', 'inbox_header', 'shared:soon']);
+  check('none due: Today says so, they wait in the Inbox', kinds(feedOf([], { shared: [give('soon', day(5))] })), ['today_header', 'today_empty', 'shared:soon']);
+  check('without any, the list is as before', kinds(feedOf(mixed, { shared: [] })), kinds(feedOf(mixed)));
+  check('what is given to me cannot be put into Today from the picker', feed.candidates.some((t) => t.id === 'due'), false);
+}
+
 // ─── Rows that say the same stay the same object, so the list leaves them alone ───
 {
   const { rowKeeper } = await load('lib/taskFeed.ts');

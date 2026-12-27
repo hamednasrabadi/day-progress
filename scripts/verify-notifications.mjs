@@ -349,4 +349,15 @@ store().tickHabit('h', NOW, true);
 check('up to its target: intent and goal follow, once', [store().habits[0].history.length, store().intents[0].completed, goal().current], [2, true, 4]);
 stopChallenges();
 
+// ─── A task given to me in a circle ───
+{
+  const given = (id, dueOn, more = {}) => ({ id, circleId: 'c', circleTitle: 'Team', projectId: 'p', projectName: 'P', color: null, task: { id, body: `do ${id}`, assigneeId: 'me', at: 1, doneAt: null, doneBy: null, turnedAt: 0, dueOn, ...more } });
+  const shared = [given('a', day(3)), given('b', null), given('c', day(2), { doneAt: 5 })];
+  const rows = plan({ shared });
+  check('the evening before and that morning, for what is open and has a date', rows.map(([id]) => id.replace(/_[a-z0-9]+$/, '')).sort(), [`shared_a_${day(3)}_day`, `shared_a_${day(3)}_eve`]);
+  check('they say what and where', rows.map(([, r]) => [r.kind, r.title, new Date(r.at).getHours()]).sort(), [['task', 'do a', 18], ['task', 'do a', 9]].sort());
+  check('without them nothing changes', plan({}).length, plan({ shared: [] }).length);
+  check('due today at nine: still ahead at eight, gone at ten', [plan({ shared: [given('t', TODAY)] }, NOON - 4 * 3600000).length, plan({ shared: [given('t', TODAY)] }, NOON + 3600000).length], [1, 0]);
+}
+
 process.exit(failures.length ? 1 : 0);

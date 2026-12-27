@@ -185,6 +185,25 @@ export function tasksOf({ tasks }: GroupProject, settled?: ReadonlySet<string>) 
   };
 }
 
+/** An open task given to me, with where it comes from: what the Personal side of Tasks shows of the circles. */
+export type SharedMine = { id: string; circleId: string; circleTitle: string; projectId: string; projectName: string; color: string | null; task: GroupTask };
+/** The open tasks given to `me` in the circles for tasks, the nearest due date first and the rest in the order they were written. */
+export function sharedMine(circles: Circle[], me: string | null): SharedMine[] {
+  if (!me) return [];
+  const mine: SharedMine[] = [];
+  for (const circle of circles) {
+    if (!belongsIn('tasks', circle)) continue;
+    for (const project of circle.projects) {
+      for (const task of project.tasks) {
+        if (task.doneAt === null && task.assigneeId === me) mine.push({ id: task.id, circleId: circle.id, circleTitle: circle.title, projectId: project.id, projectName: project.name, color: project.color ?? null, task });
+      }
+    }
+  }
+  return mine.sort((a, b) => (a.task.dueOn ?? '9') < (b.task.dueOn ?? '9') ? -1 : (a.task.dueOn ?? '9') > (b.task.dueOn ?? '9') ? 1 : a.task.at - b.task.at || (a.id < b.id ? -1 : 1));
+}
+/** Of the tasks given to me now, those I did not know of before. Nothing is new before there is a list to compare with. */
+export const newlyGiven = (mine: SharedMine[], known: ReadonlySet<string> | null): SharedMine[] => (known ? mine.filter((m) => !known.has(m.id)) : []);
+
 /** Which of a circle's tasks to show. */
 export type TaskFilter = 'all' | 'mine' | 'overdue' | 'blocked';
 export const isOverdue = (t: GroupTask, today: string) => t.doneAt === null && !!t.dueOn && t.dueOn < today;

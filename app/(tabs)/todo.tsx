@@ -43,7 +43,8 @@ import { NEW_TASK, useTappedItem } from '../../lib/tappedItem';
 import { TO_ARCHIVE, TO_TRASH, offerUndo } from '../../lib/undo';
 import { whisperOnce } from '../../lib/whisper';
 import { getTheme, lateText } from '../../components/tasks/shared';
-import { isSignedOut } from '../../lib/circles';
+import { isSignedOut, showCircles, useCircles } from '../../lib/circles';
+import { sharedMine, withPending, type SharedMine } from '../../lib/circles/rules';
 import { useIsInvited } from '../../lib/circles/invite';
 import { hasCloud } from '../../lib/cloud';
 import { completionsOn } from '../../lib/pactRules';
@@ -150,9 +151,16 @@ export default function TodoScreen() {
   const projectEditor = useRef<ProjectEditorHandle>(null);
   const projectSheet = useRef<ProjectSheetHandle>(null);
 
+  // Tasks given to me in the shared projects of a circle stand among my own.
+  const circleFeed = useCircles((s) => s.feed);
+  const circleQueue = useCircles((s) => s.queue);
+  const circleMe = useCircles((s) => s.me);
+  const shared = useMemo(() => (hasCloud ? sharedMine(withPending(circleFeed, circleQueue, circleMe), circleMe) : []), [circleFeed, circleQueue, circleMe]);
+  // Opening one goes to its project, in Circles.
+  const [jump, setJump] = useState<{ projectId: string; nonce: number } | undefined>();
   const feed = useMemo(
-    () => buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen }),
-    [tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen]);
+    () => buildFeed({ tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen, shared }),
+    [tasks, projects, promiseStats, now, expandedId, expandedProjectId, openDoneId, scheduledOpen, shared]);
   const { today, activeProjects } = feed;
   const [keep] = useState(() => rowKeeper<ListRow>());
   const rows = useHeldRows(useMemo(() => keep(withLabels(feed.rows, now, activeProjects)), [keep, feed.rows, now, activeProjects]));
@@ -163,6 +171,13 @@ export default function TodoScreen() {
     ...habits.filter(h => h.status === 'active' && isHabitScheduledOn(h, today) && completionsOn(h, today) < h.targetCount)
       .map(h => ({ kind: 'habit' as const, id: h.id, title: h.title, color: h.color })),
   ], [feed.open, feed.chains, habits, today]);
+
+  // While Tasks is on screen the circles are kept up to date, also on the Personal side, which shows what was given to me.
+  useFocusEffect(useCallback(() => {
+    if (!hasCloud) return;
+    showCircles(true);
+    return () => showCircles(false);
+  }, []));
 
   // ── Each time the tab opens ──
   useFocusEffect(useCallback(() => {
@@ -279,6 +294,7 @@ export default function TodoScreen() {
     archiveProject: putAwayProject,
     reclaimProject: (id) => { reclaimProject(id); reclaimed(); },
     deleteProject: setDeletingProjectId,
+    openShared: (mine: SharedMine) => { setSpace('circles'); setJump({ projectId: mine.projectId, nonce: Date.now() }); },
   }), [openEditor, openOrder, putAwayProject, sweep]);
 
   const renderItem = useCallback(({ item }: { item: ListRow }) => {
@@ -356,7 +372,7 @@ export default function TodoScreen() {
               ListHeaderComponent={<ToolTiles theme={theme} adhdCount={adhdPool.length} onAdhd={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setAdhdVisible(true); }} />}
             />
             {/* Over the list, which stays where it was. */}
-            {inCircles ? <View style={StyleSheet.absoluteFill}><ProjectsView theme={theme} starting={startingCircle} onStart={setStartingCircle} /></View> : null}
+            {inCircles ? <View style={StyleSheet.absoluteFill}><ProjectsView theme={theme} starting={startingCircle} onStart={setStartingCircle} jump={jump} /></View> : null}
           </View>
           <View>
             <UndoToast tab="tasks" theme={theme} bottom={12} />

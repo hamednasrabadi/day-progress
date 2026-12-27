@@ -49,7 +49,7 @@ const MetaChip = ({ icon, text, color, wash, theme }: { icon?: React.ComponentPr
 );
 
 /** What an open task says, in a line under its words: where it stands, when it is due, how much it matters, its steps. */
-function Meta({ task, theme }: { task: GroupTask; theme: Theme }) {
+export function Meta({ task, theme }: { task: GroupTask; theme: Theme }) {
   const calendar = useAppStore((s) => s.calendarType);
   const today = getFormatDateStr();
   const steps = stepsOf(task);

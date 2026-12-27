@@ -7,6 +7,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import notifee, { TriggerType, type AlarmType } from '@notifee/react-native';
 import { useAppStore } from '../store/useAppStore';
+import type { SharedMine } from './circles/rules';
 import { ALARMS, alarmsWork, heldAlarms, setAlarms } from './alarms';
 import { DEEP_WORK_PREFIX } from './deepWork';
 import { CAPSULE_CHANNEL_ID, CHALLENGE_CHANNEL_ID, HABIT_CHANNEL_ID, SMALL_ICON, TASK_CHANNEL_ID, alarmManager, ensureAppChannels } from './notifChannels';
@@ -17,7 +18,14 @@ const ANDROID = Platform.OS === 'android';
 const LIMIT = ANDROID ? 300 : 50;
 const CHANNEL: Record<ReminderKind, string> = { habit: HABIT_CHANNEL_ID, task: TASK_CHANNEL_ID, challenge: CHALLENGE_CHANNEL_ID, capsule: CAPSULE_CHANNEL_ID };
 
-const plan = () => planReminders(useAppStore.getState(), Date.now(), LIMIT);
+// What is given to me in the circles, as this phone knows it. The circles say where to read it and when it changed,
+// so this file does not have to know them.
+let readShared: () => SharedMine[] = () => [];
+const sharedListeners = new Set<() => void>();
+export const plugSharedTasks = (read: () => SharedMine[]) => { readShared = read; };
+export const sharedTasksChanged = () => sharedListeners.forEach((listener) => listener());
+const sharedNow = () => readShared();
+const plan = () => planReminders({ ...useAppStore.getState(), shared: sharedNow() }, Date.now(), LIMIT);
 
 /** The notifications the phone holds, Deep Work's own alerts left out. */
 const scheduledIds = async () => (ANDROID
@@ -133,8 +141,12 @@ export function watchReminders(): () => void {
     if (timer) clearTimeout(timer);
     timer = setTimeout(flushChanges, 600);
   });
+  // A task given to me, taken back, or given a new date.
+  const onShared = () => { if (timer) clearTimeout(timer); timer = setTimeout(flushChanges, 600); };
+  sharedListeners.add(onShared);
+  const stopCircles = () => { sharedListeners.delete(onShared); };
   // Coming back moves the planned days on. Leaving: don't wait, the app may be closed next.
   const app = AppState.addEventListener('change', (state) => { if (state === 'active' || timer) flush(); });
   flush();
-  return () => { stopStore(); app.remove(); if (timer) clearTimeout(timer); };
+  return () => { stopStore(); stopCircles(); app.remove(); if (timer) clearTimeout(timer); };
 }

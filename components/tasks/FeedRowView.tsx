@@ -3,6 +3,7 @@ import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
+import type { SharedMine } from '../../lib/circles/rules';
 import { num, tr } from '../../lib/i18n';
 import type { FeedRow } from '../../lib/taskFeed';
 import { Text } from '../../lib/typography';
@@ -10,6 +11,7 @@ import type { CalendarSystem, UrgencyLevel } from '../../store/useAppStore';
 import { EmptyState } from '../EmptyState';
 import { ReorderButton } from '../ReorderSheet';
 import { FolderDone, FolderHead, folderChip } from './FolderMark';
+import { SharedMineCard } from './SharedMineCard';
 import type { SeparatorRequest } from './SeparatorModal';
 import { formatDisplayDate, hexToRgba, rtlTextStyle, type Theme } from './shared';
 
@@ -30,6 +32,8 @@ export type FeedActions = {
   archiveProject: (id: string) => void;
   reclaimProject: (id: string) => void;
   deleteProject: (id: string) => void;
+  /** A task given to me in a circle: open the project it is in. */
+  openShared: (mine: SharedMine) => void;
 };
 
 export const FeedRowView = React.memo(function FeedRowView({ item, theme, calSystem, actions }: {
@@ -77,6 +81,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, theme, calSys
       </View>
     );
   }
+  if (item.type === 'shared_task') return <SharedMineCard mine={item.item} onOpen={actions.openShared} theme={theme} />;
   if (item.type === 'projects_header') return (
     <View style={{ marginTop: 10, marginBottom: 10 }}>
       <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginLeft: 4, marginBottom: 5 }}>{tr('PROJECTS · {count}', { count: item.count })}</Text>
@@ -89,7 +94,7 @@ export const FeedRowView = React.memo(function FeedRowView({ item, theme, calSys
         <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: 1.5 }}>{tr('TODAY')}</Text>
         {item.count > 0 ? <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{num(item.count)}</Text> : null}
         <View style={{ flex: 1 }} />
-        {item.count > 1 ? <ReorderButton theme={theme} onPress={() => actions.reorder('today')} /> : null}
+        {item.ownCount > 1 ? <ReorderButton theme={theme} onPress={() => actions.reorder('today')} /> : null}
         {item.canPick && item.count > 0 ? (
           <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); actions.pickForToday(); }} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Add to today')} style={{ padding: 4 }}>
             <Feather name="plus" size={18} color={theme.textSub} />

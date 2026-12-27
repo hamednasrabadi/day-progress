@@ -57,7 +57,7 @@ function Filters({ value, counts, onChange, theme }: { value: TaskFilter; counts
 }
 
 /** `starting` is the form to start or join a circle; the + in the header opens it, as in Habits. */
-export function ProjectsView({ theme, starting, onStart }: { theme: Theme; starting: StartMode | null; onStart: (mode: StartMode | null) => void }) {
+export function ProjectsView({ theme, starting, onStart, jump }: { theme: Theme; starting: StartMode | null; onStart: (mode: StartMode | null) => void; /** Asked from outside to open this project (a task in Personal that comes from it). */ jump?: { projectId: string; nonce: number } }) {
   const mine = useMyCircles('tasks');
   const { list, me, ready } = mine;
   const [circleId, setCircleId] = useState<string | null>(null);
@@ -65,6 +65,7 @@ export function ProjectsView({ theme, starting, onStart }: { theme: Theme; start
   const [editingId, setEditingId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [filter, setFilter] = useState<TaskFilter>('all');
+  const jumped = useRef(0);
   const made = useRef<string | null>(null);
 
   const all = list.flatMap((circle) => circle.projects.map((project) => ({ circle, project })));
@@ -72,6 +73,10 @@ export function ProjectsView({ theme, starting, onStart }: { theme: Theme; start
   const [openId, setOpenId] = useState<string | null>();
   if (openId === undefined && ready && all.length) setOpenId((all.find(({ project }) => tasksOf(project).open.some((t) => t.assigneeId === me)) ?? (all.length === 1 ? all[0] : undefined))?.project.id ?? null);
   const counts = me ? countsOf(all.map((a) => a.project), me, getFormatDateStr()) : null;
+  if (jump && jump.nonce !== jumped.current && all.some(({ project }) => project.id === jump.projectId)) {
+    jumped.current = jump.nonce;
+    setFilter('all'); setFreshId(null); setOpenId(jump.projectId);
+  }
   const editing = all.find(({ project }) => project.id === editingId);
   const adding = list.find((c) => c.id === addingTo);
 

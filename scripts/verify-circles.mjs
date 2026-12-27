@@ -355,7 +355,7 @@ for (let run = 0; run < 150; run++) {
 if (failures.length) { console.error(`FAIL — circles: ${failures.length}`); process.exit(1); }
 // ─── TOOLS FOR A WORK PROJECT: separators, status, dates, steps, filters ───
 {
-  const { countsOf, matches, partsOf, isOverdue, stepsOf } = await import('../lib/circles/rules.ts');
+  const { countsOf, matches, partsOf, isOverdue, stepsOf, sharedMine, newlyGiven } = await import('../lib/circles/rules.ts');
   const T = (id, more = {}) => ({ id, body: id, assigneeId: null, at: Number(id.replace(/\D/g, '')) || 0, doneAt: null, doneBy: null, turnedAt: 0, ...more });
   const project = { id: 'p', name: 'P', madeBy: 'a', at: 1, sections: [{ id: 's2', name: 'Launch', at: 7 }, { id: 's1', name: 'Design', at: 3 }], tasks: [T('t1'), T('t2', { sectionId: 's1' }), T('t3', { sectionId: 's2' }), T('t4', { sectionId: 'gone' }), T('t5', { sectionId: 's1' })] };
   const names = (parts, keepEmpty) => partsOf(project, parts, keepEmpty).map((p) => `${p.section?.name ?? '-'}:${p.tasks.map((t) => t.id).join('')}`);
@@ -367,6 +367,26 @@ if (failures.length) { console.error(`FAIL — circles: ${failures.length}`); pr
   same('filters', ['mine', 'overdue', 'blocked', 'all'].map((f) => mix.filter((t) => matches(t, f, 'me', today)).map((t) => t.id).join('')), ['a1a3', 'a1', 'a3a4', 'a1a2a3a4a5']);
   same('counts leave out what is done', countsOf([{ ...project, tasks: mix }], 'me', today), { all: 4, mine: 2, overdue: 1, blocked: 1 });
   same('a task from before these existed has none of it', [stepsOf(T('x')), isOverdue(T('x'), today)], [[], false]);
+
+  // What is given to me, in all the circles for tasks.
+  {
+    const mineOf = (id, more = {}) => T(id, { assigneeId: 'me', ...more });
+    const one = (id, title, kind, tasks, projectName = 'P') => circle({ id, title, kind, projects: [{ ...project, id: `${id}p`, name: projectName, color: '#0EA5E9', sections: [], tasks }] });
+    const list = [
+      one('c1', 'Team', 'tasks', [mineOf('m1', { dueOn: '2027-01-02' }), T('other', { assigneeId: 'sara' }), mineOf('m2'), mineOf('done', { doneAt: 5 }), mineOf('m3', { dueOn: '2026-12-30' })]),
+      circle({ id: 'c3', title: 'Old', projects: [{ ...project, id: 'op', name: 'Kept', sections: [], tasks: [mineOf('old1')] }] }),
+    ];
+    same('only open tasks that are mine, in the circles for tasks and in one from before with projects', sharedMine(list, 'me').map((m) => m.id), ['m3', 'm1', 'old1', 'm2']);
+    same('it says where each comes from', (({ circleTitle, projectName, color }) => [circleTitle, projectName, color])(sharedMine(list, 'me')[0]), ['Team', 'P', '#0EA5E9']);
+    same('nobody signed in: none', sharedMine(list, null), []);
+    const now = sharedMine(list, 'me');
+    same('news: nothing before there is a list to compare with', newlyGiven(now, null), []);
+    same('news: only what was not there', newlyGiven(now, new Set(['m1', 'm2', 'old1'])).map((m) => m.id), ['m3']);
+    same('news: nothing when all was known', newlyGiven(now, new Set(now.map((m) => m.id))), []);
+    // What I give myself is in the list at once, so it is never news.
+    const mineNow = sharedMine(withPending([list[0]], [{ kind: 'edit', circleId: 'c1', projectId: 'c1p', id: 'other', patch: { assigneeId: 'me' } }], 'me'), 'me').map((m) => m.id);
+    same('given to myself: in the list before the server answers', mineNow.includes('other'), true);
+  }
 
   // The queue: separators, and what waits for them.
   const at = { circleId: 'c' };
