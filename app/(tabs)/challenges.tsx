@@ -397,80 +397,85 @@ const NarratorCeremony = ({ moment, theme, onDone }: { moment: NarratorMoment; t
 };
 
 const CompletionCeremony = ({ visible, challenge, isFirst, wasResurrected, theme, onDone, onAchievementQueue }: { visible: boolean; challenge: Challenge | null; isFirst: boolean; wasResurrected: boolean; theme: any; onDone: () => void; onAchievementQueue: (ids: AchievementId[]) => void; }) => {
+  // A win is counted out mechanically, like the vault: one click per unit (at most twelve,
+  // closer together as it goes), the number rises with the clicks, and the last click is the
+  // heavy snap. Then the line, the title and a hold; a tap, or the hold running out, ends it.
   const [displayNum, setDisplayNum] = useState(0);
-  const [typedText, setTypedText] = useState('');
-  const [typingDone, setTypingDone] = useState(false);
-  const fadeAnims = useRef(Array.from({ length: 5 }, () => new Animated.Value(0))).current;
-  const btnAnim = useRef(new Animated.Value(0)).current;
+  const [snapped, setSnapped] = useState(false);
+  const numScale = useRef(new Animated.Value(1)).current;
+  const ofAnim = useRef(new Animated.Value(0)).current;
+  const lineAnim = useRef(new Animated.Value(0)).current;
+  const titleAnim = useRef(new Animated.Value(0)).current;
+  const rewardAnim = useRef(new Animated.Value(0)).current;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const alive = useRef(false);
+  const closing = useRef(false);
   const isCenturion = challenge?.target === 100;
   const daysLeft = challenge?.deadlineTs ? daysUntil(challenge.deadlineTs) : null;
 
+  const finish = () => { if (closing.current) return; closing.current = true; onDone(); };
+
   useEffect(() => {
     if (!visible || !challenge) return;
-    alive.current = true; setDisplayNum(0); setTypedText(''); setTypingDone(false);
-    fadeAnims.forEach(a => a.setValue(0)); btnAnim.setValue(0);
+    alive.current = true; closing.current = false; setDisplayNum(0); setSnapped(false);
+    numScale.setValue(1); ofAnim.setValue(0); lineAnim.setValue(0); titleAnim.setValue(0); rewardAnim.setValue(0);
     timers.current.forEach(clearTimeout); timers.current = [];
     const add = (fn: () => void, ms: number) => { const t = setTimeout(() => { if (alive.current) fn(); }, ms); timers.current.push(t); };
-    add(() => { let n = 0; const step = () => { if (!alive.current) return; n += Math.ceil((challenge.current - n) * 0.15) || 1; if (n >= challenge.current) { setDisplayNum(challenge.current); } else { setDisplayNum(n); add(step, 40); } }; step(); }, 300);
-    // Wax-seal drop was removed — even after dropping its inner glyph,
-    // the empty colored ring still felt like a placeholder hanging in
-    // the middle of the screen. The hero count + colored divider +
-    // typed title carries the moment on its own.
+    const total = Math.max(1, challenge.current);
+    const clicks = Math.min(12, Math.max(3, total));
+    let at = 260; let gap = 170;
+    for (let i = 1; i <= clicks; i++) {
+      at += gap; gap = Math.max(70, gap - 8);
+      add(() => {
+        setDisplayNum(i === clicks ? total : Math.round((i / clicks) * total));
+        numScale.setValue(1.07); Animated.timing(numScale, { toValue: 1, duration: 70, useNativeDriver: true }).start();
+        if (i < 4) Haptics.selectionAsync(); else if (i < 9) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }, at);
+    }
+    const snapAt = at + 150;
     add(() => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }, 900);
-    // The typed line shows the challenge's own title — no more
-    // "FIRST BLOOD" / "OBJECTIVE COMPLETE" theatre on the completion
-    // screen. The first-completion / resurrection narrations still
-    // play afterwards via NarratorCeremony, where they belong.
-    const label = challenge.title;
-    add(() => { let i = 0; const typeChar = () => { if (!alive.current) return; if (i < label.length) { i++; setTypedText(label.slice(0, i)); add(typeChar, 40); } else { setTypingDone(true); add(() => Animated.timing(btnAnim, { toValue: 1, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(), 500); } }; typeChar(); }, 1500);
-    Animated.stagger(120, fadeAnims.map(a => Animated.timing(a, { toValue: 1, duration: 600, useNativeDriver: true }))).start();
+      setSnapped(true); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      numScale.setValue(1.22); Animated.timing(numScale, { toValue: 1, duration: 130, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    }, snapAt);
+    add(() => {
+      Animated.timing(ofAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      Animated.timing(lineAnim, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      Animated.timing(titleAnim, { toValue: 1, duration: 260, delay: 120, useNativeDriver: true }).start();
+      Animated.timing(rewardAnim, { toValue: 1, duration: 260, delay: 420, useNativeDriver: true }).start();
+    }, snapAt + 90);
     const achIds: AchievementId[] = [];
     if (isCenturion) achIds.push('centurion');
     if (daysLeft !== null && daysLeft >= 7) achIds.push('early_finish');
     else if (daysLeft !== null && daysLeft >= 0 && daysLeft < 1) achIds.push('last_second');
-    if (achIds.length > 0) add(() => onAchievementQueue(achIds), 2400);
+    if (achIds.length > 0) add(() => onAchievementQueue(achIds), snapAt + 800);
+    add(finish, snapAt + (challenge.reward ? 5000 : 2300));
     return () => { alive.current = false; timers.current.forEach(clearTimeout); };
   }, [visible, challenge?.id]);
 
   if (!visible || !challenge) return null;
   return (
     <Modal visible animationType="fade" transparent={false}>
-      <View style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', alignItems: 'center', padding: 44 }}>
+      <Pressable
+        onPress={() => { if (snapped) { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); finish(); } }}
+        accessibilityRole="button" accessibilityLabel={tr('CONTINUE')}
+        style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', alignItems: 'center', padding: 44 }}
+      >
         <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
-        <CompletionBurst color={challenge.color} visible={visible} />
-        <Animated.View style={{ opacity: fadeAnims[0], alignItems: 'center', marginBottom: 32 }}>
-          <Text style={{ fontSize: Math.min(90, width * 0.22), fontWeight: '900', color: challenge.color, letterSpacing: -4 }}>{num(displayNum)}</Text>
-          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '800', letterSpacing: 2, marginTop: 4, opacity: 0.7 }}>{tr('OF {target} {unit}', { target: challenge.target, unit: challenge.unit.toUpperCase() })}</Text>
+        <View style={{ alignItems: 'center', marginBottom: 32 }}>
+          <Animated.Text style={{ fontSize: Math.min(90, width * 0.22), fontWeight: '900', color: challenge.color, letterSpacing: -4, transform: [{ scale: numScale }] }}>{num(displayNum)}</Animated.Text>
+          <Animated.Text style={{ opacity: ofAnim, color: theme.textSub, fontSize: 12, fontWeight: '800', letterSpacing: 2, marginTop: 4 }}>{tr('OF {target} {unit}', { target: challenge.target, unit: challenge.unit.toUpperCase() })}</Animated.Text>
+        </View>
+        <Animated.View style={{ width: '100%', height: 2, backgroundColor: challenge.color, marginBottom: 32, transform: [{ scaleX: lineAnim }], transformOrigin: IS_RTL ? 'right' : 'left' }} />
+        <Animated.View style={{ opacity: titleAnim, transform: [{ translateY: titleAnim.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+          <Text style={{ color: theme.textMain, fontSize: 20, letterSpacing: -0.4, textAlign: 'center', fontWeight: '700', paddingHorizontal: 16, writingDirection: isRtl(challenge.title) ? 'rtl' : 'ltr' }}>{challenge.title}</Text>
         </Animated.View>
-
-        {/* Wax seal removed entirely — even with no inner glyph, the
-            empty colored ring read as a placeholder. The hero number,
-            colored divider line below, and typed title carry the
-            moment without it. */}
-        <Animated.View style={{ opacity: fadeAnims[1], width: '100%', height: 2, backgroundColor: challenge.color, marginBottom: 32 }} />
-        <Animated.View style={{ opacity: fadeAnims[2] }}>
-          <Text
-            style={{
-              color: theme.textMain, fontSize: 20, letterSpacing: -0.4,
-              textAlign: 'center', fontWeight: '700', paddingHorizontal: 16,
-              writingDirection: isRtl(challenge.title) ? 'rtl' : 'ltr',
-            }}
-          >
-            {typedText}
-            {!typingDone ? <Text style={{ color: theme.textSub, opacity: 0.5 }}>▌</Text> : null}
-          </Text>
-        </Animated.View>
-        {typingDone && challenge.reward && (<Animated.View style={{ opacity: fadeAnims[3], marginTop: 24, padding: 16, borderWidth: 1, borderColor: theme.border, borderRadius: 8 }}><Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginBottom: 4, opacity: 0.7 }}>{tr('REWARD')}</Text><Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700', opacity: 0.85 }}>{challenge.reward}</Text></Animated.View>)}
-        <Animated.View style={{ position: 'absolute', bottom: 60, opacity: btnAnim, transform: [{ translateY: btnAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
-          <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onDone(); }} hitSlop={{ top: 20, bottom: 20, left: 40, right: 40 }}>
-            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '900', letterSpacing: 2.5 }}>{tr('CONTINUE')}</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
+        {challenge.reward ? (
+          <Animated.View style={{ opacity: rewardAnim, marginTop: 24, padding: 16, borderWidth: 1, borderColor: theme.border, borderRadius: 8 }}>
+            <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginBottom: 4, opacity: 0.7 }}>{tr('REWARD')}</Text>
+            <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '700', opacity: 0.85 }}>{challenge.reward}</Text>
+          </Animated.View>
+        ) : null}
+      </Pressable>
     </Modal>
   );
 };
