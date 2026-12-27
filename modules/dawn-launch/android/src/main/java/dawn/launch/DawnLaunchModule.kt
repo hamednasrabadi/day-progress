@@ -27,12 +27,19 @@ class DawnLaunchModule : Module() {
     Function("cut") {
       val screen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) appContext.currentActivity?.splashScreen else null
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // The sunrise moves for a little under a second. Showing the app's picture before it has come to
+        // rest would cut the sun off half way up, so the screen stays until then (generate-launch.mjs).
+        val animationMs = (appContext.reactContext?.resources?.getInteger(R.integer.dawn_launch_animation_ms) ?: 0).toLong()
         screen?.setOnExitAnimationListener { view ->
-          view.alpha = 0f
+          val ran = view.iconAnimationStart?.let { System.currentTimeMillis() - it.toEpochMilli() }
+          val wait = if (ran == null) 0L else (animationMs - ran).coerceIn(0L, animationMs)
           view.postDelayed({
-            view.remove()
-            sendEvent("left")
-          }, UNCOVER_MS)
+            view.alpha = 0f
+            view.postDelayed({
+              view.remove()
+              sendEvent("left")
+            }, UNCOVER_MS)
+          }, wait)
         }
       }
       screen != null

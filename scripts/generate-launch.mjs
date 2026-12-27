@@ -22,11 +22,12 @@ const RISE_AT = 60;
 const RISE_MS = 720;
 const WATER_AT = 420;
 const WATER_MS = 360;
-/** Then the water moves until the app is there. Back and forth an even number of times, so it ends where it began. */
-const SWELL_AT = 1000;
-const SWELL_MS = 1200;
-const SWELL = 0.09;
-const SWELLS = 20;
+/**
+ * Then it stands still. The water used to go on swelling until the app was there, but the app's own
+ * picture takes over from this one, and a picture still in motion cannot be matched: the handover
+ * was a small jump. Both now rest at the same one.
+ */
+const SETTLE_MS = 20;
 
 const NOTE = '<!-- Written by scripts/generate-launch.mjs. -->';
 const sunPath = `M${mid - sun},${horizon.y}a${sun},${sun} 0 0,1 ${sun * 2},0z`;
@@ -54,7 +55,6 @@ ${water.map((bar, i) => `  <path android:name="water${i}" android:pathData="${ac
 const SPACES = 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"';
 const ease = (curve) => `<aapt:attr name="android:interpolator"><pathInterpolator android:controlX1="${curve[0]}" android:controlY1="${curve[1]}" android:controlX2="${curve[2]}" android:controlY2="${curve[3]}" /></aapt:attr>`;
 const OUT = [0.2, 0.7, 0.2, 1];
-const SWAY = [0.4, 0, 0.6, 1];
 const move = (property, from, to, at, ms, curve, more = '') =>
   `<objectAnimator android:propertyName="${property}" android:valueType="floatType" android:valueFrom="${from}" android:valueTo="${to}" android:startOffset="${at}" android:duration="${ms}"${more}>${ease(curve)}</objectAnimator>`;
 const target = (name, animators) => `  <target android:name="${name}"><aapt:attr name="android:animation"><set>
@@ -62,7 +62,6 @@ const target = (name, animators) => `  <target android:name="${name}"><aapt:attr
   </set></aapt:attr></target>`;
 
 function animated(look) {
-  const swell = ` android:repeatCount="${SWELLS - 1}" android:repeatMode="reverse"`;
   return `<?xml version="1.0" encoding="utf-8"?>
 ${NOTE}
 <animated-vector ${SPACES}>
@@ -73,12 +72,7 @@ ${target('line', [move('trimPathStart', 0.5, 0, 0, LINE_MS, OUT), move('trimPath
 ${target('sun', [move('translateY', sun + 2, 0, RISE_AT, RISE_MS, OUT)])}
 ${water.map((_, i) => {
     const at = WATER_AT + i * 80;
-    const rest = SWELL_AT + i * 160 - at - WATER_MS;
-    const side = (property, from, to, narrow) => `<set android:ordering="sequentially">
-      ${move(property, from, to, at, WATER_MS, OUT)}
-      ${move(property, to, narrow, rest, SWELL_MS, SWAY, swell)}
-    </set>`;
-    return target(`water${i}`, [side('trimPathStart', 0.5, 0, SWELL), side('trimPathEnd', 0.5, 1, 1 - SWELL)]);
+    return target(`water${i}`, [move('trimPathStart', 0.5, 0, at, WATER_MS, OUT), move('trimPathEnd', 0.5, 1, at, WATER_MS, OUT)]);
   }).join('\n')}
 </animated-vector>
 `;
@@ -95,8 +89,12 @@ const firstLook = (mode) => resources(`  <color name="dawn_launch">${grounds[mod
   <drawable name="dawn_launch">@drawable/dawn_launch_${mode}</drawable>
   <bool name="dawn_launch_light">${mode === 'light'}</bool>`);
 
+/** When the drawing has come to rest. The system's screen is not taken away before: see DawnLaunchModule. */
+const ANIMATION_MS = Math.max(LINE_MS, RISE_AT + RISE_MS, WATER_AT + (water.length - 1) * 80 + WATER_MS) + SETTLE_MS;
+
 const res = 'modules/dawn-launch/android/src/main/res/';
 const files = {
+  [`${res}values/dawn_launch_timing.xml`]: resources(`  <integer name="dawn_launch_animation_ms">${ANIMATION_MS}</integer>`),
   // Below Android 12 the picture stands still and the theme can't be told apart in time: dark, as before.
   [`${res}values/dawn_launch.xml`]: firstLook('dark'),
   // From 12 on the first launch follows the phone; after it, the app's own theme.

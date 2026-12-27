@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by scripts/generate-launch.mjs. -->
+<resources>
+  <integer name="dawn_launch_animation_ms">960</integer>
+</resources>

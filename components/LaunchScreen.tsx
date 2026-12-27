@@ -21,8 +21,11 @@ const OPEN_MS = 320;
 const HANDOVER_MS = 120;
 /** Only for when the first screen never reports: the app must not stay covered. */
 const LATEST_MS = 5000;
-/** The same for the system's screen, which Android may have left out: a start from another app, or a locked phone. */
-const COVERED_MS = 500;
+/**
+ * The same for the system's screen, which Android may have left out: a start from another app, or a locked phone.
+ * Longer than the time that screen waits for its drawing to come to rest (about 1 s, DawnLaunchModule).
+ */
+const COVERED_MS = 1500;
 /** How much further the sun comes up, in dp. */
 const RISE = 18;
 
