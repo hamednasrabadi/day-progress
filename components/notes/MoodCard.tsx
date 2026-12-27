@@ -14,7 +14,7 @@ import { num, tr } from '../../lib/i18n';
 import { WEEKDAYS } from '../../lib/i18n/dates';
 import { dayToDate } from '../../lib/days';
 import { partsOf } from '../../lib/diaryDays';
-import { monthLabel } from './DiaryCalendar';
+import { monthLabel } from './dayLabels';
 import { MoodSlider } from './MoodSlider';
 import { MOOD_OPTIONS, moodById, type Paper } from './shared';
 import { SkyCard } from './SkyCard';

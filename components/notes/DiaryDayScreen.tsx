@@ -16,7 +16,7 @@ import { WEEKDAYS } from '../../lib/i18n/dates';
 import { addDays, dayToDate, diffInDays } from '../../lib/days';
 import { partsOf } from '../../lib/diaryDays';
 import { dirIcon } from '../../lib/rtl';
-import { monthLabel } from './DiaryCalendar';
+import { monthLabel } from './dayLabels';
 import { Entry } from './DiaryDay';
 import type { PlayerState } from './MediaBlock';
 import { MoodCard } from './MoodCard';

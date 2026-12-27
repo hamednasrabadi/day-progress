@@ -1,38 +1,50 @@
 /**
- * DiaryView: the diary as a book of days, in Dawn's own colors (white by day, navy
- * by night). The calendar stays on top and the days are turned under it, newest first.
+ * DiaryView: the diary in Dawn's own colors (white by day, navy by night). Today is the first page:
+ * its sky, its plan, the question and the last five weeks. Under it come the last few days that
+ * have something in them, and a way to all of them (the year, as skies or as a list).
  *
- * The two go together: a tap on a day goes to its page, and scrolling the pages moves the
- * calendar along. A day without entries gets a blank page in its place, so writing about
- * last Tuesday is the same as writing about today. Today's page is always the first.
+ * A day's page and the year open over it, and close back to where they were opened from. A day
+ * without entries still has a page, so writing about last Tuesday is the same as writing about
+ * today.
  *
  * Days are the entries' own (entryDate; createdAt for the oldest ones). A search shows the
- * days it was found on, without the calendar.
+ * days it was found on, as pages.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, View } from 'react-native';
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, TouchableOpacity, View } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
 import { Text } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { entryDateOf, pickEntryDate } from '../../lib/diaryDate';
 import { addDays } from '../../lib/days';
-import { diaryRows, entriesByDay, type DiaryRow } from '../../lib/diaryDays';
+import { entriesByDay } from '../../lib/diaryDays';
 import { fieldsOf, isWordless } from '../../lib/noteFields';
 import { withoutMedia } from '../../lib/noteMedia';
 import { lineDirectionText, stripAllMarkdown } from '../../lib/notesRichText';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { useToday } from '../../lib/useMinute';
 import { EmptyScene } from '../EmptyState';
-import { DiaryCalendar, monthLabel } from './DiaryCalendar';
 import { DiaryDay } from './DiaryDay';
+import { DayRow } from './DayRow';
 import { DiaryDayScreen } from './DiaryDayScreen';
+import { DiaryYear } from './DiaryYear';
 import type { PlayerState } from './MediaBlock';
 import { paperOf, type Paper } from './shared';
 import type { DayLook } from './WeekGrid';
 
-type Row = DiaryRow<Note> | { kind: 'memories'; day: string } | { kind: 'empty'; day: string };
+type Row =
+  | { kind: 'day'; day: string; entries: Note[] }
+  | { kind: 'memories'; day: string }
+  | { kind: 'earlier'; day: string }
+  | { kind: 'recent'; day: string; entries: Note[] }
+  | { kind: 'all'; day: string };
+/** What is open over the book: the year, or a day's page. */
+type Screen = { kind: 'year' } | { kind: 'day'; day: string };
+
+/** How many past days with something in them follow today. */
+const RECENT = 5;
 
 /** Entries from this date in earlier years. */
 function Memories({ notes, paper: C, onOpen }: { notes: Note[]; paper: Paper; onOpen: (note: Note) => void }) {
@@ -75,17 +87,14 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
   const today = useToday();
   const search = searchQuery.trim();
 
-  // Where the diary is, the week or month the calendar shows, and the day whose page is open
-  // over the book (null: the book itself).
-  const [day, setDay] = useState(today);
-  const [shown, setShown] = useState(today);
-  const [open, setOpen] = useState(false);
-  const [screen, setScreen] = useState<string | null>(null);
+  // What is open over the book, the last one on top. Closing takes the top one off; a day
+  // opened from another day takes its place.
+  const [stack, setStack] = useState<Screen[]>([]);
   const [lastToday, setLastToday] = useState(today);
-  if (lastToday !== today) { setLastToday(today); setDay(today); setShown(today); setScreen(null); }
+  if (lastToday !== today) { setLastToday(today); setStack([]); }
+  const top = stack[stack.length - 1] ?? null;
 
   const byDay = useMemo(() => entriesByDay(notes), [notes]);
-  const moods = useMemo(() => new Map([...byDay].map(([ymd, entries]) => [ymd, entries.find((n) => n.mood)?.mood] as const)), [byDay]);
   const memories = useMemo(() => {
     const [year, date] = [today.slice(0, 4), today.slice(4)];
     return [...byDay].filter(([ymd]) => ymd.slice(4) === date && ymd.slice(0, 4) < year).flatMap(([, entries]) => entries.filter((n) => n.title || withoutMedia(n.content).trim()));
@@ -96,50 +105,45 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
       const found = notes.filter((n) => (n.title ?? '').toLowerCase().includes(q) || withoutMedia(n.content).toLowerCase().includes(q));
       return [...entriesByDay(found)].map(([ymd, entries]) => ({ kind: 'day', day: ymd, entries }));
     }
-    const [first, ...rest] = diaryRows(byDay, today, null, calSystem);
-    return [first, ...(memories.length ? [{ kind: 'memories' as const, day: today }] : []), ...rest, ...(byDay.size === 0 ? [{ kind: 'empty' as const, day: today }] : [])];
-  }, [search, notes, byDay, today, calSystem, memories]);
+    const past = [...byDay].filter(([ymd, entries]) => ymd < today && entries.length > 0).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, RECENT);
+    return [
+      { kind: 'day', day: today, entries: byDay.get(today) ?? [] },
+      ...(memories.length ? [{ kind: 'memories' as const, day: today }] : []),
+      ...(past.length ? [{ kind: 'earlier' as const, day: today }, ...past.map(([ymd, entries]) => ({ kind: 'recent' as const, day: ymd, entries }))] : []),
+      { kind: 'all', day: today },
+    ];
+  }, [search, notes, byDay, today, memories]);
 
-  const list = useRef<FlashListRef<Row>>(null);
-  // The calendar follows the pages only while a finger moves them.
-  const byHand = useRef(true);
-  const openScreen = (to: string) => {
+  const openDay = (to: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setScreen(to > today ? today : to);
+    const day = to > today ? today : to;
+    setStack((s) => (s[s.length - 1]?.kind === 'day' ? [...s.slice(0, -1), { kind: 'day', day }] : [...s, { kind: 'day', day }]));
   };
-  // Back closes a day's page, not the diary.
+  const openYear = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStack((s) => [...s, { kind: 'year' }]); };
+  const close = () => setStack((s) => s.slice(0, -1));
+  // Back closes what is open, not the diary.
+  const opened = stack.length > 0;
   useEffect(() => {
-    if (screen === null) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { setScreen(null); return true; });
+    if (!opened) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; });
     return () => back.remove();
-  }, [screen]);
+  }, [opened]);
   const look = useCallback((ymd: string): DayLook => {
     const entries = byDay.get(ymd) ?? [];
     return { mood: entries.find((n) => n.mood)?.mood ?? null, words: entries.some((n) => !isWordless(fieldsOf(n))) };
   }, [byDay]);
-  const follow = () => {
-    if (!byHand.current || !list.current) return;
-    const at = rows[list.current.getFirstVisibleIndex()]?.day;
-    if (at && at !== day) { setDay(at); if (!open) setShown(at); }
-  };
 
   const momentOf = (ymd: string) => pickEntryDate(ymd) ?? Date.now();
   const renderItem = ({ item }: { item: Row }) => {
     if (item.kind === 'memories') return <Memories notes={memories} paper={C} onOpen={onOpen} />;
-    if (item.kind === 'empty') {
+    if (item.kind === 'earlier') return <Text style={{ color: C.ink, fontSize: 17, fontWeight: '700', paddingHorizontal: 22, paddingTop: 22, paddingBottom: 6 }}>{tr('days|Earlier')}</Text>;
+    if (item.kind === 'recent') return <DayRow day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} onPress={() => openDay(item.day)} />;
+    if (item.kind === 'all') {
       return (
-        <View style={{ alignItems: 'center', paddingTop: 34, paddingHorizontal: 40 }}>
-          <EmptyScene name="book" ink={C.sub} sun={C.accent} />
-          <Text style={{ color: C.ink, fontSize: 20, marginTop: 18, marginBottom: 6 }}>{tr('Your diary is empty.')}</Text>
-          <Text style={{ color: C.sub, fontSize: 14, fontWeight: '500', textAlign: 'center', lineHeight: 22 }}>{tr('Start with one line about today. Future-you will be glad you did.')}</Text>
-        </View>
-      );
-    }
-    if (item.kind === 'month') {
-      return (
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 14, paddingHorizontal: 24, paddingTop: 26, paddingBottom: 6, borderTopWidth: 1, borderTopColor: C.line }}>
-          <Text style={{ color: C.ink, fontSize: 28, lineHeight: 40 }}>{monthLabel(item.day, today, calSystem)}</Text>
-          {item.count > 0 ? <Text style={{ color: C.faint, fontSize: 13, fontWeight: '700' }}>{item.count === 1 ? tr('1 day written') : tr('{count} days written', { count: item.count })}</Text> : null}
+        <View style={{ paddingHorizontal: 22, paddingTop: 16 }}>
+          <TouchableOpacity onPress={openYear} activeOpacity={0.8} accessibilityRole="button" style={{ height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.raised }}>
+            <Text style={{ color: C.ink, fontSize: 15, fontWeight: '700' }}>{tr('All days')}</Text>
+          </TouchableOpacity>
         </View>
       );
     }
@@ -147,43 +151,41 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
       // Rows are recycled: the key gives every day its own players.
       <DiaryDay
         key={item.day} day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} search={search} look={look}
-        onYesterday={() => openScreen(addDays(today, -1))} onOpenDay={openScreen}
+        onYesterday={() => openDay(addDays(today, -1))} onOpenDay={openDay} onYear={openYear}
         onOpen={onOpen} onLongPress={onLongPress} onCreate={() => onCreate(momentOf(item.day))} onMood={(mood, entry) => onMood(momentOf(item.day), mood, entry)}
       />
     );
   };
 
-  if (search && rows.length === 0) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 34 }}>
-        <View style={{ marginBottom: 20 }}><EmptyScene name="lens" ink={C.sub} sun={C.accent} /></View>
-        <Text style={{ color: C.ink, fontSize: 22, marginBottom: 8 }}>{tr('No matches.')}</Text>
-        <Text style={{ color: C.sub, fontSize: 14, fontWeight: '500', textAlign: 'center', lineHeight: 21 }}>{tr('Try a different search.')}</Text>
-      </View>
-    );
-  }
-
-  if (screen !== null) {
-    return (
-      <DiaryDayScreen
-        day={screen} today={today} entries={byDay.get(screen) ?? []} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} look={look}
-        onClose={() => setScreen(null)} onGo={setScreen} onOpen={onOpen} onLongPress={onLongPress}
-        onCreate={() => onCreate(momentOf(screen))} onMood={(mood, entry) => onMood(momentOf(screen), mood, entry)}
-      />
-    );
-  }
-
+  const searching = search && rows.length === 0;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      {search ? null : (
-        <DiaryCalendar today={today} day={day} shown={shown} open={open} moods={moods} calSystem={calSystem} paper={C} onOpen={(next) => { setOpen(next); if (!next) setShown(day); }} onTurn={setShown} onPick={openScreen} />
-      )}
-      <FlashList
-        // The room below lets the first days of the book come up to the calendar too.
-        key={search ? 'found' : 'book'} ref={list} data={rows} renderItem={renderItem} keyExtractor={(row) => `${row.kind}:${row.day}`} getItemType={(row) => row.kind}
-        extraData={[C, look, player.activeAudioUri]} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}
-        scrollEventThrottle={64} onScrollBeginDrag={() => { byHand.current = true; }} onScroll={follow}
-      />
+      <View style={{ flex: 1, display: top ? 'none' : 'flex' }}>
+        {searching ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 34 }}>
+            <View style={{ marginBottom: 20 }}><EmptyScene name="lens" ink={C.sub} sun={C.accent} /></View>
+            <Text style={{ color: C.ink, fontSize: 22, marginBottom: 8 }}>{tr('No matches.')}</Text>
+            <Text style={{ color: C.sub, fontSize: 14, fontWeight: '500', textAlign: 'center', lineHeight: 21 }}>{tr('Try a different search.')}</Text>
+          </View>
+        ) : (
+          <FlashList
+            key={search ? 'found' : 'book'} data={rows} renderItem={renderItem} keyExtractor={(row) => `${row.kind}:${row.day}`} getItemType={(row) => row.kind}
+            extraData={[C, look, player.activeAudioUri]} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}
+          />
+        )}
+      </View>
+      {stack.some((s) => s.kind === 'year') ? (
+        <View style={{ flex: 1, display: top?.kind === 'year' ? 'flex' : 'none' }}>
+          <DiaryYear today={today} byDay={byDay} calSystem={calSystem} paper={C} dark={isDarkMode} onClose={close} onOpenDay={openDay} />
+        </View>
+      ) : null}
+      {top?.kind === 'day' ? (
+        <DiaryDayScreen
+          day={top.day} today={today} entries={byDay.get(top.day) ?? []} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} look={look}
+          onClose={close} onGo={openDay} onOpen={onOpen} onLongPress={onLongPress}
+          onCreate={() => onCreate(momentOf(top.day))} onMood={(mood, entry) => onMood(momentOf(top.day), mood, entry)}
+        />
+      ) : null}
     </View>
   );
 }

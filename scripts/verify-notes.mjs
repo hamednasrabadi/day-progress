@@ -380,4 +380,20 @@ check('only a little: no more than 8 units between the lowest and the highest', 
 check('the calm day sits on the horizon', SKY.cloud.cy, HORIZON);
 check('the colour halfway', mixColors('#000000', '#FFFFFF'), '#808080');
 
+// The year: twelve months, each starting where the calendar says, the whole year's days once.
+const { monthStart, monthsOfYear, yearOf, firstYear } = await load('lib/diaryYear.ts');
+check('1 Dey 1405 is 22 Dec 2026', monthStart(1405, 10, 'shamsi'), '2026-12-22');
+check('a Gregorian month starts on the 1st', monthStart(2028, 2, 'gregorian'), '2028-02-01');
+const y1405 = monthsOfYear(1405, 'shamsi');
+check('twelve months in 1405', y1405.length, 12);
+check('and 365 days in all, each once', new Set(y1405.flatMap((m) => m.days)).size, 365);
+check('a Shamsi year starts on 1 Farvardin', y1405[0].days[0], monthStart(1405, 1, 'shamsi'));
+const y2028 = monthsOfYear(2028, 'gregorian');
+check('2028 is a leap year', y2028.flatMap((m) => m.days).length, 366);
+check('February 2028 has 29 days', y2028[1].days.length, 29);
+check('and starts on a Tuesday, two cells in on a week from Sunday', y2028[1].blanks, 2);
+check('the year of a day', [yearOf('2026-12-28', 'shamsi'), yearOf('2026-12-28', 'gregorian')], [1405, 2026]);
+check('the first year with a day in it', firstYear(['2025-03-01', '2026-02-02'], 1405, 'shamsi'), 1403);
+check('and never later than this year', firstYear([], 1405, 'shamsi'), 1405);
+
 process.exit(failures.length ? 1 : 0);

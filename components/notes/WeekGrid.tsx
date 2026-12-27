@@ -17,15 +17,22 @@ import { SkyTile } from './SkyTile';
 /** How a day shows: its mood and whether it has words. */
 export type DayLook = { mood: string | null; words: boolean };
 
-export function WeekGrid({ today, calSystem, paper: C, dark, look, onOpen }: {
+export function WeekGrid({ today, calSystem, paper: C, dark, look, onOpen, onYear }: {
   today: string; calSystem: CalendarSystem; paper: Paper; dark: boolean; look: (ymd: string) => DayLook; onOpen: (ymd: string) => void;
+  /** Open the year. */
+  onYear: () => void;
 }) {
   const thisWeek = weekOf(today, calSystem);
   const weeks = [4, 3, 2, 1, 0].map((n) => thisWeek.map((d) => addDays(d, -7 * n)));
   const names = calSystem === 'shamsi' ? WEEKDAYS_MIN_FROM_SATURDAY : WEEKDAYS_MIN;
   return (
     <View style={{ marginTop: 18 }}>
-      <Text style={{ color: C.ink, fontSize: 17, fontWeight: '700', marginBottom: 12 }}>{tr('Last five weeks')}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+        <Text style={{ flex: 1, color: C.ink, fontSize: 17, fontWeight: '700' }}>{tr('Last five weeks')}</Text>
+        <TouchableOpacity onPress={() => { Haptics.selectionAsync(); onYear(); }} hitSlop={8} accessibilityRole="button" style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99, borderWidth: 1, borderColor: C.line }}>
+          <Text style={{ color: C.sub, fontSize: 12.5, fontWeight: '700' }}>{tr('Year')}</Text>
+        </TouchableOpacity>
+      </View>
       <View style={{ flexDirection: 'row', marginBottom: 6 }}>
         {names.map((n, i) => <Text key={i} style={{ flex: 1, textAlign: 'center', color: C.faint, fontSize: 12, fontWeight: '700' }}>{n}</Text>)}
       </View>

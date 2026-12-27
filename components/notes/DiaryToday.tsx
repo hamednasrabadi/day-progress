@@ -17,7 +17,7 @@ import { MoodCard } from './MoodCard';
 import type { Paper } from './shared';
 import { WeekGrid, type DayLook } from './WeekGrid';
 
-export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, onMood, onCreate, onYesterday, onOpenDay }: {
+export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, onMood, onCreate, onYesterday, onOpenDay, onYear }: {
   day: string; today: string;
   /** The mood kept for today, or null. */
   mood: string | null;
@@ -33,6 +33,8 @@ export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, 
   onYesterday: () => void;
   /** Go to a day's page. */
   onOpenDay: (ymd: string) => void;
+  /** Open the year. */
+  onYear: () => void;
 }) {
   const question = (PROMPTS[mood ?? '_none'] ?? PROMPTS._none)[0];
   const pill = (
@@ -54,7 +56,7 @@ export function DiaryToday({ day, today, mood, calSystem, paper: C, dark, look, 
           <Text numberOfLines={1} style={{ flex: 1, color: C.sub, fontSize: 16 }}>{tr('What’s on your mind?')}</Text>
         </View>
       </TouchableOpacity>
-      <WeekGrid today={today} calSystem={calSystem} paper={C} dark={dark} look={look} onOpen={onOpenDay} />
+      <WeekGrid today={today} calSystem={calSystem} paper={C} dark={dark} look={look} onOpen={onOpenDay} onYear={onYear} />
     </View>
   );
 }
