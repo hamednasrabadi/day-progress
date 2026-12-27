@@ -205,3 +205,6 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outli
 .say{margin-top:8px}
 
 .sky{height:128px}.sl{height:38px}.dt2{top:15px}.dnames button{padding:3px 0}.dialw{margin-top:6px}
+
+
+.sl{height:50px}.knob{top:3px}.rail,.fill{top:23.5px}.dt2{top:17.5px}.dnames{margin-top:0}
