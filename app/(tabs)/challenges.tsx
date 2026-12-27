@@ -40,8 +40,7 @@ import { ChallengePage } from '../../components/challenges/ChallengePage';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
 import { UndoToast } from '../../components/UndoToast';
 import { TO_GRAVEYARD, TO_TRASH, offerUndo } from '../../lib/undo';
-import { SovereignUnlockButton } from '../../components/SovereignUnlockButton';
-import { SovereignCeremony } from '../../components/SovereignCeremony';
+import { VaultGate } from '../../components/challenges/VaultGate';
 import { useTappedItem } from '../../lib/tappedItem';
 import { ChallengePreset } from '../../lib/challengePresets';
 import { SHEET } from '../../lib/springs';
@@ -576,18 +575,9 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Earned action — filled & lifted when all four conditions are met, ghosted
 // while locked, and confirmed (green, "UNLOCKED") the moment it's tapped.
-const EarnedButton = ({ theme, allMet, unlocked, sovereign, onPress }: { theme: any; allMet: boolean; unlocked: boolean; sovereign?: boolean; onPress: () => void }) => {
+const EarnedButton = ({ theme, allMet, unlocked, onPress }: { theme: any; allMet: boolean; unlocked: boolean; onPress: () => void }) => {
   const scale = useRef(new Animated.Value(1)).current;
   const press = (to: number) => Animated.spring(scale, { toValue: to, friction: 6, tension: 220, useNativeDriver: true }).start();
-  // Overreached all four → swap the calm pill for the electric amethyst UNLOCK. Pressing it
-  // awakens Sovereign (the caller's onPress handles that).
-  if (sovereign && !unlocked) {
-    return (
-      <View style={{ marginTop: 30, alignSelf: 'stretch' }}>
-        <SovereignUnlockButton onPress={onPress} />
-      </View>
-    );
-  }
   const lifted = allMet || unlocked;
   const bg = unlocked ? '#10B981' : allMet ? theme.textMain : 'transparent';
   const fg = unlocked ? '#FFFFFF' : allMet ? theme.bg : theme.textSub;
@@ -711,7 +701,7 @@ const UnlockCeremony = ({ theme, onDone }: { theme: any; onDone: () => void }) =
   );
 };
 
-const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, deepWorkUnlocked, promiseUnlocked, strengthUnlocked, onUnlock, theme }: {
+const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, deepWorkUnlocked, promiseUnlocked, strengthUnlocked, onUnlock, onAwaken, theme }: {
   focusHrs: number;
   tasksDone: number;
   habitScore: number;
@@ -725,6 +715,8 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
   promiseUnlocked: boolean;
   strengthUnlocked: boolean;
   onUnlock: () => void;
+  /** The vault was held open: Overlock. Called at the snap, with the page's own look so the plates can keep it. */
+  onAwaken: (look: { bg: string; dark: boolean }) => void;
   theme: any;
 }) => {
   const isDark = theme.isDark;
@@ -776,7 +768,6 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
   // work + habit bank from the requirement; tasks + promises only accrue past the 4/4 gate
   // snapshot. It fires when the last one crosses and is permanent once set.
   const allOverreached = conds.every((c) => !c.locked && c.over >= 1);
-  const setSovereignAwakened = useAppStore((s) => s.setSovereignAwakened);
   // Arm the overreach gate the first moment all four conditions are met — snapshotting
   // where tasks + promises sit so their overreach counts only the additionals from here
   // on. The store action is latched (idempotent), so re-running on later renders never
@@ -796,7 +787,6 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
   const [displayCount, setDisplayCount] = useState(0);
   const [unlocked, setUnlocked] = useState(false);
   const [ceremony, setCeremony] = useState(false);
-  const [sovereignCeremony, setSovereignCeremony] = useState(false);
 
   // The first time, everything fills from empty, row after row. After that each moves
   // from where it was to where it is now, back as well as forward: an un-ticked task,
@@ -830,20 +820,12 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
     setCeremony(true);
   };
 
-  // Overreached all four → tapping the electric UNLOCK awakens Sovereign (the deliberate
-  // "rise"), grants the theme, then plays the full-screen awakening ceremony, which unlocks
-  // challenges when it finishes.
-  const handleAwaken = () => {
-    if (!allOverreached || ceremony || sovereignCeremony) return;
-    setSovereignAwakened(true);
-    setSovereignCeremony(true);
-  };
-
-  // Overreaching all four turns the focal ring amethyst — matches the row checks + the
-  // electric UNLOCK button, so the whole screen reads "Sovereign" at once.
+  // Overreaching all four turns the focal ring amethyst, matching the row checks, just before the
+  // page folds shut into the vault.
   const ringColor = allOverreached ? SOVEREIGN_ACCENT : (allMet || unlocked ? '#10B981' : theme.textMain);
 
   return (
+    <View style={{ flex: 1 }}>
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 32, paddingVertical: 48, flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
@@ -895,14 +877,18 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
               );
             })}
           </View>
-          <EarnedButton theme={theme} allMet={allMet} unlocked={unlocked} sovereign={allOverreached} onPress={allOverreached ? handleAwaken : handleUnlock} />
+          <EarnedButton theme={theme} allMet={allMet} unlocked={unlocked} onPress={handleUnlock} />
         </View>
       </ScrollView>
-      {/* Mutually exclusive — overreach plays the Sovereign ceremony, never both. */}
-      {sovereignCeremony
-        ? <SovereignCeremony onDone={() => { setSovereignCeremony(false); onUnlock(); }} />
-        : ceremony ? <UnlockCeremony theme={theme} onDone={onUnlock} /> : null}
+      {ceremony ? <UnlockCeremony theme={theme} onDone={onUnlock} /> : null}
     </SafeAreaView>
+      {/* Overreached all four: the page folds shut into the vault. Hold it and it opens into Overlock. */}
+      {allOverreached ? (
+        <Reanimated.View style={StyleSheet.absoluteFill} entering={FadeIn.duration(500)}>
+          <VaultGate bg={theme.bg} dark={theme.isDark} onSnap={() => onAwaken({ bg: theme.bg, dark: theme.isDark })} />
+        </Reanimated.View>
+      ) : null}
+    </View>
   );
 };
 
@@ -910,7 +896,7 @@ const LockScreen = ({ focusHrs, tasksDone, habitScore, habitPeak, promisesKept, 
 // is locked — once unlocked, this component (and all its expensive
 // reductions over tasks/habits/sessions) never instantiates. Cuts the
 // "challenges tab takes a while to open" cost for unlocked users.
-const LockGate = ({ onUnlock, theme }: { onUnlock: () => void; theme: any }) => {
+const LockGate = ({ onUnlock, onAwaken, theme }: { onUnlock: () => void; onAwaken: (look: { bg: string; dark: boolean }) => void; theme: any }) => {
   const deepWorkSessions = useAppStore(s => s.deepWorkSessions);
   const promiseStats = useAppStore(s => s.promiseStats);
   const allHabits = useAppStore(s => s.habits);
@@ -951,6 +937,7 @@ const LockGate = ({ onUnlock, theme }: { onUnlock: () => void; theme: any }) => 
       promiseUnlocked={promiseUnlocked}
       strengthUnlocked={strengthUnlocked}
       onUnlock={onUnlock}
+      onAwaken={onAwaken}
       theme={theme}
     />
   );
@@ -1318,6 +1305,17 @@ export default function ChallengesScreen() {
   // tasks, and walking every habit's history on every mount.
   const challengesUnlocked = useAppStore(s => s.challengesUnlocked);
   const setChallengesUnlocked = useAppStore(s => s.setChallengesUnlocked);
+  // Overlock: holding the vault open grants Sovereign and puts the tab on in it. The vault keeps
+  // playing over the tab for its last second, wearing the page's old ground (hence the look).
+  const setSovereignAwakened = useAppStore(s => s.setSovereignAwakened);
+  const setThemeMode = useAppStore(s => s.setThemeMode);
+  const [awakening, setAwakening] = useState<{ bg: string; dark: boolean } | null>(null);
+  const awaken = useCallback((look: { bg: string; dark: boolean }) => {
+    setSovereignAwakened(true);
+    setThemeMode('sovereign');
+    setAwakening(look);
+    setChallengesUnlocked(true);
+  }, [setSovereignAwakened, setThemeMode, setChallengesUnlocked]);
   // "Show me everything" returning users bypass the conditions gate — unlockAll
   // sets allFeaturesUnlocked but not the legacy challengesUnlocked flag.
   const allFeaturesUnlocked = useAppStore(s => s.allFeaturesUnlocked);
@@ -1931,12 +1929,12 @@ export default function ChallengesScreen() {
     // ring pulse), then calls onUnlock ~1s later — so that's just the gate flip.
     return (
       <Reanimated.View style={{ flex: 1 }} entering={FadeIn.duration(450)}>
-        <LockGate onUnlock={() => setChallengesUnlocked(true)} theme={theme} />
+        <LockGate onUnlock={() => setChallengesUnlocked(true)} onAwaken={awaken} theme={theme} />
       </Reanimated.View>
     );
   }
 
-  return (
+  const screen = (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <BottomSheetModalProvider>
         <View style={[styles.container, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
@@ -2441,6 +2439,14 @@ export default function ChallengesScreen() {
         </View>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
+  );
+  // The vault, still opening, over the tab it has just let in. The wrapper is always there, so
+  // the tab is not mounted again when the vault ends.
+  return (
+    <View style={{ flex: 1 }}>
+      {screen}
+      {awakening ? <VaultGate startOpen bg={awakening.bg} dark={awakening.dark} onDone={() => setAwakening(null)} /> : null}
+    </View>
   );
 }
 
