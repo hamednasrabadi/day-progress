@@ -331,3 +331,9 @@ mark{background:var(--soft);color:var(--acc);border-radius:4px;padding:0 2px}
 .dialw.done{margin-top:6px}.dialw.done .dialtop .v{min-height:30px}
 .wcard{margin-top:8px;padding-top:12px}.wcard .ia{margin-top:8px}.wcard .sayw{margin-top:6px}.wcard .say{min-height:46px}.wcard .say .ib{width:40px;height:40px}
 .fine4{margin-top:8px}
+
+/* the intent as its own block under the card */
+.intent.tick{display:flex;align-items:center;gap:14px;margin:12px 22px 0;width:calc(100% - 44px);min-height:60px;padding:10px 16px;border-radius:18px;background:var(--soft);text-align:start}
+.intent.tick .itx{display:flex;flex-direction:column;gap:1px;min-width:0}.intent.tick small{font-size:12.5px;font-weight:700;color:var(--sub)}.intent.tick b{font-size:17px;font-weight:600;color:var(--ink);line-height:1.5}
+.intent.tick.on b{color:var(--sub)}.intent.tick .tk{width:28px;height:28px}
+.intentin{margin-top:12px}
