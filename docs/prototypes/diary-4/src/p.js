@@ -41,7 +41,7 @@ function sky(x,cls=''){const t=x&&x.k===0&&!x.mood&&!st.closed&&st.mood?{...x,mo
  return`<i class="tile ${cls}"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#k-${m})"/>${a}<circle cx="20" cy="${cy}" r="${r}" fill="url(#u-${m})"/><rect y="26" width="40" height="14" fill="#0B1A2B"/>${z}</svg></i>`}
 const legend=()=>`<div class="legend">${MOODS.map(k=>`<i><span class="lt">${sky({mood:k,has:true,k:-5})}</span>${M[k]}</i>`).join('')}<i><span class="lt">${sky({mood:null,k:-5})}</span>بدون ثبت</i></div>`;
 const LAB=Q.has('lab')||!!window.LABBUILD;
-const VAR={sun:Q.get('vs')||'b',heart:Q.get('vh')||'x'};
+const VAR={sun:Q.get('vs')||'b',heart:Q.get('vh')||'i'};
 const mix=(a,b,t=.5)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),x=p(a),y=p(b);return'#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')};
 const BASE={moon:{sky:['#465467','#97A4B5']},'cloud-rain':{sky:['#35397F','#7E73C8']},cloud:{sky:['#2F6FDE','#9CC4FF']},sun:{sky:['#D79A2B','#F5D38A']},heart:{sky:['#A9628A','#E7B5CB']}};
 /* the two bright moods have room to play: light, warmth, a reflection. sky 2 or 3 stops, sunc = sun gradient, glow [size,rgb,alpha], bands [[size,alpha]] outer to inner, rays alpha, rings, refl [type,rgb,alpha] */
