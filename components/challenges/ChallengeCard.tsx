@@ -101,9 +101,9 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
         </View>
 
         {c.deadState === 'achieved' ? <Feather name="check" size={22} color={theme.isDark ? theme.textMain : c.color} /> : c.deadState === 'buried' && canComeBack(c) ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 20, backgroundColor: theme.isDark ? hexToRgba(theme.textMain, 0.1) : hexToRgba(theme.surface, 0.8) }}>
-            <Feather name="rotate-ccw" size={12} color={theme.textMain} />
-            <Text style={{ color: theme.textMain, fontSize: 12, fontWeight: '700' }}>{tr('Bring it back')}</Text>
+          // The page that opens from the card has «Bring it back»; this one says it can.
+          <View accessibilityLabel={tr('Bring it back')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.isDark ? hexToRgba(theme.textMain, 0.1) : hexToRgba(theme.surface, 0.8) }}>
+            <Feather name="rotate-ccw" size={19} color={theme.textMain} />
           </View>
         ) : (
           <AnimatedInput

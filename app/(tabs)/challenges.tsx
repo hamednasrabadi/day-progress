@@ -37,7 +37,7 @@ import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from 
 import { ChallengeActions } from '../../components/challenges/ChallengeActions';
 import { ChallengeLists } from '../../components/challenges/ChallengeLists';
 import { DRAFT_ICON, draftColor, draftTitle, draftUnit } from '../../components/challenges/ChallengeDrafts';
-import { draftPresetId, makeDrafts, type Draft } from '../../lib/challengeDrafts';
+import { draftPresetId, isDraftPreset, makeDrafts, type Draft } from '../../lib/challengeDrafts';
 import { ChallengePage } from '../../components/challenges/ChallengePage';
 import { PresetPickerSheet } from '../../components/challenges/PresetPickerSheet';
 import { UndoToast } from '../../components/UndoToast';
@@ -83,6 +83,8 @@ function hexToRgba(hex: string, alpha: number): string {
 // money, exploration). Rendered in a horizontal scroll using the
 // gesture-handler-aware ScrollView so the side-swipe doesn't fight
 // the bottom-sheet's vertical pan handler.
+/** How many of the catalogue's challenges may run together. */
+const PRESET_LIMIT = 2;
 const ICONS: (keyof typeof Feather.glyphMap)[] = [
   'activity', 'navigation-2', 'zap', 'target',
   'crosshair', 'shield', 'book-open', 'edit-3',
@@ -1432,7 +1434,8 @@ export default function ChallengesScreen() {
   const [storageOpen, setStorageOpen] = useState(false);
   // True while the "one active preset at a time" rule blocks a new pick — raises the
   // warning overlay, from any entry point (add sheet, + long-press, empty-state CTA).
-  const [presetLimitWarning, setPresetLimitWarning] = useState(false);
+  // Changes when something has just been started, so the list shows Running.
+  const [startedTick, setStartedTick] = useState(0);
   const storageSheetRef = useRef<BottomSheetModal>(null);
   // Close the storage when leaving this tab — a sheet shouldn't linger open across
   // a tab switch. useFocusEffect's cleanup runs on blur.
@@ -1604,46 +1607,32 @@ export default function ChallengesScreen() {
     useAppStore.getState().incrementTotalChallengesCreated();
     presetsSheetRef.current?.dismiss();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    // One tap starts it; a mistake is one tap back.
+    setStartedTick(n => n + 1);
+    setOffer({ message: tr('Started: {title}', { title: preset.name }), undo: () => { setChallenges((useAppStore.getState().challenges as Challenge[]).filter(c => c.id !== newChallenge.id)); } });
   }, [setChallenges]);
 
-  // ── One-active-preset-at-a-time gate ─────────────────────────────────
-  // The one-at-a-time rule applies to PRESETS specifically. A user can
-  // have any number of custom challenges running in parallel — those
-  // are their own ambitions and we don't gate them. But preset picks
-  // are limited to one active at a time, both because the catalogue is
-  // designed to thin out (each picked preset disappears) and because
-  // running ten different cult challenges at once is exactly the
-  // anti-pattern this app is built against.
-  const hasActivePreset = useMemo(
-    () => (challenges as Challenge[]).some(c => !!c.presetId && (c.deadState === 'active' || c.deadState === 'resurrected')),
+  // ── Two presets at a time ─────────────────────────────────────────────
+  // The limit applies to the catalogue's presets only. Challenges a person writes, and the ones
+  // drafted from their own work, are not counted. The catalogue is meant to thin out, and running
+  // many of someone else's challenges at once is the pattern this app is built against. With two
+  // running the picker still opens, its cards are locked, and its top line says why.
+  const activePresets = useMemo(
+    () => (challenges as Challenge[]).filter(c => !!c.presetId && !isDraftPreset(c.presetId) && (c.deadState === 'active' || c.deadState === 'resurrected')).length,
     [challenges]
   );
-  // One-at-a-time is enforced here: if a preset is already running, every entry point
-  // (+ long-press, empty-state CTA, the "Start from a preset" row in the add sheet)
-  // raises a warning overlay that names the rule, instead of silently no-opping.
   const handleOpenPresets = useCallback(() => {
-    if (hasActivePreset) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      setPresetLimitWarning(true);
-      return;
-    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     presetsSheetRef.current?.present();
-  }, [hasActivePreset]);
-  // Invoked from inside the add sheet. The picker is a gorhom bottom sheet (it lives in
-  // the JS-root portal), so it can't render above the fullScreen add Modal — dismiss that
-  // first, then present once it's gone. When blocked we leave the add sheet open; the
-  // warning overlay is a Modal, so it stacks above it.
+  }, []);
+  // Invoked from inside the add sheet. The picker is a gorhom bottom sheet (it lives in the
+  // JS-root portal), so it can't render above the fullScreen add Modal: dismiss that first,
+  // then present once it's gone.
   const openPresetsFromAdd = useCallback(() => {
-    if (hasActivePreset) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      setPresetLimitWarning(true);
-      return;
-    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setAddEditOpen(false);
     setTimeout(() => presetsSheetRef.current?.present(), 320);
-  }, [hasActivePreset]);
+  }, []);
   const handleOpenAddSheet = useCallback(() => {
     openAddEditSheet();
   }, [openAddEditSheet]);
@@ -1665,6 +1654,8 @@ export default function ChallengesScreen() {
     saveChallenges([...current, created], true);
     useAppStore.getState().incrementTotalChallengesCreated();
     if (current.length + 1 >= 5) handleAchievementQueue(['architect']);
+    presetsSheetRef.current?.dismiss();
+    setStartedTick(n => n + 1);
   }, [handleAchievementQueue]);
 
   const handleSaveChallenge = useCallback(async () => {
@@ -2005,7 +1996,7 @@ export default function ChallengesScreen() {
             onOpen={openChallenge} onHold={holdChallenge} onLog={logFromCard}
             onLedger={openLedger} onAchievements={openAchievements} onTrash={openTrash} onSeeWon={seeWon}
             onPresets={handleOpenPresets} onAdd={handleOpenAddSheet}
-            drafts={drafts} onStartDraft={startDraft}
+            drafts={drafts} onStartDraft={startDraft} jump={startedTick}
           />
 
           {/* ── ADD/EDIT ── the same tall sheet as for tasks and habits. A window of its
@@ -2050,7 +2041,7 @@ export default function ChallengesScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Start from a preset')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', marginTop: 2 }}>{tr('Curated and ready — one preset at a time.')}</Text>
+                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', marginTop: 2 }}>{tr('Curated and ready, two at a time.')}</Text>
                   </View>
                   <Feather name={dirIcon('chevron-right')} size={18} color={theme.textSub} />
                 </TouchableOpacity>
@@ -2383,7 +2374,7 @@ export default function ChallengesScreen() {
               empty-state CTA. Single-pick by design: tap a preset card,
               the sheet dismisses and the editor opens with the preset's
               values pre-filled. */}
-          <PresetPickerSheet ref={presetsSheetRef} theme={theme} takenPresetIds={takenPresetIds} onPick={openWithPreset} onOpenChange={setPresetsOpen} />
+          <PresetPickerSheet ref={presetsSheetRef} theme={theme} takenPresetIds={takenPresetIds} running={activePresets} limit={PRESET_LIMIT} onPick={openWithPreset} drafts={drafts} onStartDraft={startDraft} onOpenChange={setPresetsOpen} />
 
           {/* ── TRASH ── restore, or delete for good. Its link is at the end of the graveyard. */}
           <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} onChange={index => setStorageOpen(index >= 0)} snapPoints={['85%']} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
@@ -2455,21 +2446,6 @@ export default function ChallengesScreen() {
           {currentNarrator && <Modal visible animationType="fade" transparent={false}><NarratorCeremony moment={currentNarrator} theme={theme} onDone={() => setCurrentNarrator(null)} /></Modal>}
           <SoftDeleteOverlay visible={!!softDeleteTarget} title={softDeleteTarget?.title || ''} subtitle={tr('This cannot be undone.\nThis challenge will not be remembered.')} confirmLabel={tr('ERASE IT.')} cancelLabel={tr('KEEP IT.')} onConfirm={confirmDeleteForever} onCancel={() => setSoftDeleteTarget(null)} theme={theme} />
           <SoftDeleteOverlay visible={purgeAllVisible} title={tr('Purge all trash')} subtitle={tr('Every challenge in the trash will be erased.\nThis cannot be undone.')} confirmLabel={tr('PURGE ALL.')} cancelLabel={tr('KEEP THEM.')} onConfirm={confirmPurgeAll} onCancel={() => setPurgeAllVisible(false)} theme={theme} />
-          {/* One-preset-at-a-time warning — raised from any entry point that tries to open
-              the picker while a preset is already running. A Modal (not a zIndex overlay)
-              so it stacks above the add sheet, which the gorhom picker itself can't. */}
-          <Modal visible={presetLimitWarning} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPresetLimitWarning(false)}>
-            <View style={{ flex: 1, backgroundColor: theme.isDark ? 'rgba(0,0,0,0.93)' : 'rgba(255,255,255,0.94)', justifyContent: 'center', alignItems: 'center', padding: 44 }}>
-              <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
-              <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 2, color: theme.textSub, marginBottom: 22 }}>{tr('ONE AT A TIME')}</Text>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: theme.textMain, textAlign: 'center', letterSpacing: -0.3, marginBottom: 10 }}>{tr('You already have a preset going.')}</Text>
-              <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500', textAlign: 'center', lineHeight: 20, marginBottom: 34 }}>{tr('Finish it or drop it before taking another. Your own challenges have no limit.')}</Text>
-              <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPresetLimitWarning(false); }} style={{ paddingHorizontal: 34, paddingVertical: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 12 }}>
-                <Text style={{ color: theme.textMain, fontSize: 13, fontWeight: '800', letterSpacing: 1 }}>{tr('GOT IT')}</Text>
-              </TouchableOpacity>
-            </View>
-          </Modal>
-
           <UndoToast tab="challenges" theme={theme} bottom={16} />
         </View>
       </BottomSheetModalProvider>

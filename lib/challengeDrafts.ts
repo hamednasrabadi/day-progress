@@ -27,6 +27,8 @@ export function roundUp(n: number): number {
 
 /** The id a started draft carries in `presetId`, so one that is running is not offered twice. */
 export const draftPresetId = (kind: DraftKind) => `draft:${kind}`;
+/** A challenge started from a draft rather than the catalogue: it does not count toward the preset limit. */
+export const isDraftPreset = (presetId: string) => presetId.startsWith('draft:');
 
 export function makeDrafts({ sessions, tasks, habits, challenges, today, now = Date.now() }: {
   sessions: DeepWorkSession[]; tasks: Task[]; habits: Habit[]; challenges: Challenge[]; today: string; now?: number;

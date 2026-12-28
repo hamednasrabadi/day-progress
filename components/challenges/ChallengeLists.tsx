@@ -2,7 +2,7 @@
  * The Challenges tab: what is running, what was won, what was buried. One tap on a card
  * opens the challenge, whichever list it is in.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
@@ -36,7 +36,7 @@ const Tile = ({ icon, title, sub, theme, onPress }: { icon: React.ComponentProps
   </TouchableOpacity>
 );
 
-export function ChallengeLists({ challenges, theme, calSystem, achievements, ledger, unsettled, sweep, onOpen, onHold, onLog, onLedger, onAchievements, onTrash, onSeeWon, onPresets, onAdd, drafts, onStartDraft }: {
+export function ChallengeLists({ challenges, theme, calSystem, achievements, ledger, unsettled, sweep, onOpen, onHold, onLog, onLedger, onAchievements, onTrash, onSeeWon, onPresets, onAdd, drafts, onStartDraft, jump }: {
   challenges: Challenge[]; theme: Theme; calSystem: CalendarSystem;
   /** How many were earned. */
   achievements: number;
@@ -50,10 +50,13 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
   onLedger: () => void; onAchievements: () => void; onTrash: () => void; onSeeWon: () => void; onPresets: () => void; onAdd: () => void;
   /** Started from the person's own work; shown while little is running. */
   drafts: Draft[]; onStartDraft: (d: Draft) => void;
+  /** Changes when something has just been started: the list shows Running. */
+  jump: number;
 }) {
   const [picked, setPicked] = useState<List>('running');
   const scroll = useRef<ScrollView>(null);
   const waitingY = useRef(0);
+  useEffect(() => { if (jump) { setPicked('running'); scroll.current?.scrollTo({ y: 0, animated: false }); } }, [jump]);
   const by = useMemo(() => ({
     running: challenges.filter(isRunning),
     waiting: challenges.filter(isWaiting),
