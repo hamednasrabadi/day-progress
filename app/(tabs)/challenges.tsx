@@ -35,6 +35,7 @@ import { useAppStore, Habit, CalendarSystem, Challenge, Achievement, Achievement
 import { calculateGlobalStrength } from '../../lib/habitScore';
 import { isRtl, dirIcon, inputAlignFor, inputIsRtl, rowFor, textAlignFor } from '../../lib/rtl';
 import { ChallengeActions } from '../../components/challenges/ChallengeActions';
+import { ChallengeCard } from '../../components/challenges/ChallengeCard';
 import { ChallengeLists } from '../../components/challenges/ChallengeLists';
 import { DRAFT_ICON, draftColor, draftTitle, draftUnit } from '../../components/challenges/ChallengeDrafts';
 import { draftPresetId, isDraftPreset, makeDrafts, type Draft } from '../../lib/challengeDrafts';
@@ -52,8 +53,9 @@ import { Sheet, SheetPull, SheetScroll, useTallSheetTop } from '../../components
 import { bringBack, putBack, settleChallenge, trashDaysLeft } from '../../lib/challengeState';
 import { byItself } from '../../lib/sync/byItself';
 import { consecutiveDaysEndingToday } from '../../lib/challengeChain';
-import { IS_FA, IS_RTL, num, ratio, toLatinDigits, tr } from '../../lib/i18n';
-import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, gregorianDate, monthDay, monthDayYear, withWeekday } from '../../lib/i18n/dates';
+import { DOT, IS_FA, IS_RTL, num, ratio, toLatinDigits, tr } from '../../lib/i18n';
+import { dateOf, rosterDeadline } from '../../components/challenges/text';
+import { GREGORIAN_MONTHS, SHAMSI_MONTHS, SHAMSI_MONTHS_SHORT, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
@@ -120,17 +122,6 @@ function shamsiToGregorian(year: number, month: number, day: number) {
 
 // ─── URGENCY & HELPERS ───
 function daysUntil(ts?: number) { if (!ts) return null; return Math.ceil((ts - Date.now()) / 86400000); }
-// Full-form date used by the schedule header in the edit modal — sentence
-// case, month-day-year. Always shows the year so the user knows whether
-// "Mar 22" means this year or next.
-function formatDeadlineFull(ts: number, cal: CalendarSystem = 'gregorian') {
-  const dt = new Date(ts);
-  if (cal === 'shamsi') {
-    const s = getShamsiDateParts(dt);
-    return monthDayYear(SHAMSI_MONTHS[s.month - 1], s.day, s.year);
-  }
-  return gregorianDate(dt, { month: 'long', year: true });
-}
 function todayDateStr(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1460,6 +1451,8 @@ export default function ChallengesScreen() {
   const [urgencyStyle, setUrgencyStyle] = useState<UrgencyStyle>('auto'); const [reward, setReward] = useState(''); const [punishment, setPunishment] = useState('');
   const [milestones, setMilestones] = useState<Milestone[]>([]); const [newMs, setNewMs] = useState(''); const [color, setColor] = useState(CHALLENGE_DEFAULT); const [icon, setIcon] = useState<keyof typeof Feather.glyphMap>('target');
   const [calOpen, setCalOpen] = useState(false);
+  // The rest of the form (description, stakes, milestones, colour and icon) is folded away when creating.
+  const [moreOpen, setMoreOpen] = useState(false);
   const [deadlineTs, setDeadlineTs] = useState<number | undefined>();
   // ── Capsule-locked finish ──
   // A sealed note that auto-unlocks when this challenge transitions to 'achieved'.
@@ -1544,7 +1537,7 @@ export default function ChallengesScreen() {
     if (task) {
       setEditingChallenge(task); setTitle(task.title); setTargetV(task.target.toString()); setUnit(task.unit);
       setDescription(task.description || '');
-      setDeadlineTs(task.deadlineTs); setUrgencyStyle(task.urgencyStyle || 'auto'); setReward(task.reward || ''); setPunishment(task.punishment || ''); setMilestones(task.milestones || []); setColor(task.color); setIcon(task.icon); setCalOpen(false);
+      setDeadlineTs(task.deadlineTs); setUrgencyStyle(task.urgencyStyle || 'auto'); setReward(task.reward || ''); setPunishment(task.punishment || ''); setMilestones(task.milestones || []); setColor(task.color); setIcon(task.icon); setCalOpen(false); setMoreOpen(true);
       // Hydrate notes — prefer the new dated entries; if the challenge
       // only has the legacy `note` string, migrate it to a single entry
       // stamped at the challenge's createdAt so the user sees it dated.
@@ -1566,7 +1559,7 @@ export default function ChallengesScreen() {
       setEditingChallenge(null); setTitle(''); setTargetV(''); setUnit('');
       setDescription('');
       setNoteEntries([]);
-      setDeadlineTs(undefined); setUrgencyStyle('auto'); setReward(''); setPunishment(''); setMilestones([]); setNewMs(''); setColor(CHALLENGE_DEFAULT); setIcon('target'); setCalOpen(false);
+      setDeadlineTs(undefined); setUrgencyStyle('auto'); setReward(''); setPunishment(''); setMilestones([]); setNewMs(''); setColor(CHALLENGE_DEFAULT); setIcon('target'); setCalOpen(false); setMoreOpen(false);
       setCapsuleEnabled(false); setCapsuleMessage('');
     }
     setAddEditOpen(true);
@@ -1657,6 +1650,16 @@ export default function ChallengesScreen() {
     presetsSheetRef.current?.dismiss();
     setStartedTick(n => n + 1);
   }, [handleAchievementQueue]);
+
+  // What the sheet is making, drawn as the card it will be.
+  const previewChallenge = useMemo(() => ({
+    id: 'preview', title: title.trim() || tr('Name your challenge'), icon, color, current: 0, target: Math.max(1, parseInt(targetV, 10) || 1), unit: unit.trim() || tr('Units'),
+    deadlineTs, createdAt: Date.now(), links: [], ledger: [], logDates: [], deadState: 'active',
+  } as Challenge), [title, icon, color, targetV, unit, deadlineTs]);
+  const previewMeta = useMemo(() => {
+    const n = parseInt(targetV, 10) || 0;
+    return `${n ? ratio(0, n) : '?'} ${unit.trim() || tr('Units')}${DOT}${deadlineTs ? rosterDeadline(previewChallenge, calSystem) : tr('No deadline')}`;
+  }, [targetV, unit, deadlineTs, previewChallenge, calSystem]);
 
   const handleSaveChallenge = useCallback(async () => {
     if (!title.trim() || !targetV.trim()) return;
@@ -2008,15 +2011,13 @@ export default function ChallengesScreen() {
                 <Pressable onPress={() => setAddEditOpen(false)} hitSlop={15}>
                   <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>{tr('Cancel')}</Text>
                 </Pressable>
-                <Pressable
-                  onPress={handleSaveChallenge}
-                  disabled={!(title.trim() && targetV.trim())}
-                  style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, backgroundColor: title.trim() && targetV.trim() ? theme.textMain : theme.border }}
-                >
-                  <Text style={{ color: title.trim() && targetV.trim() ? theme.bg : theme.textSub, fontWeight: '800', fontSize: 13 }}>
-                    {editingChallenge ? tr('Save') : tr('Create')}
-                  </Text>
-                </Pressable>
+                {/* The catalogue is one step away, only when making a new one. */}
+                {!editingChallenge ? (
+                  <Pressable onPress={openPresetsFromAdd} hitSlop={15} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Presets')}</Text>
+                    <Feather name={dirIcon('chevron-right')} size={16} color={theme.textMain} />
+                  </Pressable>
+                ) : null}
               </View>
             }
           >
@@ -2027,42 +2028,20 @@ export default function ChallengesScreen() {
                     keyboardShouldPersistTaps="handled"
                     keyboardDismissMode="on-drag"
                   >
-              {/* Start-from-a-preset — only when creating. Closes this sheet and opens
-                  the picker (or warns if a preset is already running). Editing an
-                  existing challenge has no use for it. */}
-              {!editingChallenge ? (
-                <TouchableOpacity
-                  onPress={openPresetsFromAdd}
-                  activeOpacity={0.85}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg, marginBottom: 24 }}
-                >
-                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: hexToRgba(theme.textMain, 0.06), alignItems: 'center', justifyContent: 'center' }}>
-                    <Feather name="grid" size={16} color={theme.textMain} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '800' }}>{tr('Start from a preset')}</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '500', marginTop: 2 }}>{tr('Curated and ready, two at a time.')}</Text>
-                  </View>
-                  <Feather name={dirIcon('chevron-right')} size={18} color={theme.textSub} />
-                </TouchableOpacity>
-              ) : null}
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>{tr('WHAT IS IT')}</Text>
               <TextInput
-                style={[
-                  styles.inputTitle,
-                  {
-                    color: theme.textMain,
-                    textAlign: inputAlignFor(inputIsRtl(title)),
-                    writingDirection: isRtl(title) ? 'rtl' : 'ltr',
-                  },
-                ]}
+                style={[styles.inputTitle, { color: theme.textMain, textAlign: inputAlignFor(inputIsRtl(title)), writingDirection: isRtl(title) ? 'rtl' : 'ltr' }]}
                 placeholder={tr('Name your challenge')}
                 placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
                 value={title}
                 onChangeText={setTitle}
               />
 
-              <View style={{ flexDirection: 'row', gap: 12, marginBottom: 24 }}>
+              {/* The card it will be, as it is typed. */}
+              <View pointerEvents="none" style={{ marginBottom: 6 }}>
+                <ChallengeCard still challenge={previewChallenge} theme={theme} calSystem={calSystem} index={0} metaOverride={previewMeta} titleDim={!title.trim()} onOpen={() => {}} onHold={() => {}} onLog={() => {}} />
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 12, marginTop: 8, marginBottom: 8 }}>
                 <TextInput style={[styles.inputSub, { color: theme.textMain, flex: 1 }]} placeholder={tr('Target (e.g. 100)')} placeholderTextColor={theme.isDark ? theme.textSub : theme.border} value={num(targetV)} onChangeText={(v) => setTargetV(toLatinDigits(v))} keyboardType="numeric" />
                 <TextInput
                   style={[styles.inputSub, { color: theme.textMain, flex: 1, textAlign: inputAlignFor(inputIsRtl(unit)), writingDirection: isRtl(unit) ? 'rtl' : 'ltr' }]}
@@ -2073,26 +2052,56 @@ export default function ChallengesScreen() {
                 />
               </View>
 
-              {/* Description — static "what is this challenge about"
-                  copy. Notes (the dated journal entries) are intentionally
-                  NOT in this sheet anymore — they live in the detail view
-                  where the user does the actual writing/reading. */}
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }}>{tr('DESCRIPTION')}</Text>
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginTop: 14, marginBottom: 12 }}>{tr('SCHEDULE')}</Text>
+              {/* Deadline: the usual lengths, or an exact date. Everything it means shows on the card above.
+                  The horizontal strip is a gesture-handler ScrollView so the sheet's vertical pan does not take side swipes. */}
+              <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 2, marginBottom: calOpen ? 12 : 4 }}>
+                <GlidePills
+                  ids={['none', ...DEADLINE_QUICK_PICKS.map(({ days }) => String(days)), 'exact']}
+                  // Compared by day, so a quick-pick stays selected even after a tweak on top of it.
+                  value={calOpen ? 'exact' : !deadlineTs ? 'none' : (DEADLINE_QUICK_PICKS.map(({ days }) => String(days)).find(days => Math.abs(deadlineTs - endOfDayIn(Number(days))) < 86400000 / 2) ?? 'exact')}
+                  onPress={id => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                    if (id === 'exact') { setCalOpen(o => !o); return; }
+                    setCalOpen(false);
+                    setDeadlineTs(id === 'none' ? undefined : endOfDayIn(Number(id)));
+                  }}
+                  style={{ gap: 8 }} chip={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1 }} off={{ borderColor: theme.border }} on={theme.textMain}
+                >
+                  {(id, on) => id === 'exact' ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Feather name="calendar" size={13} color={on ? theme.bg : theme.textMain} />
+                      <Text style={{ color: on ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '700' }}>
+                        {deadlineTs && !DEADLINE_QUICK_PICKS.some(({ days }) => Math.abs(deadlineTs - endOfDayIn(days)) < 86400000 / 2) ? dateOf(deadlineTs, calSystem) : tr('Exact date')}
+                      </Text>
+                    </View>
+                  ) : <Text style={{ color: on ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '700' }}>{id === 'none' ? tr('No deadline') : DEADLINE_QUICK_PICKS.find(({ days }) => String(days) === id)?.label}</Text>}
+                </GlidePills>
+              </GHScrollView>
+              {calOpen ? (
+                <View style={{ backgroundColor: theme.bg, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.border, marginBottom: 8 }}>
+                  <CalendarPicker value={deadlineTs} onChange={setDeadlineTs} theme={theme} calSystem={calSystem} />
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setMoreOpen(o => !o); }}
+                accessibilityRole="button" accessibilityState={{ expanded: moreOpen }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 18, marginBottom: moreOpen ? 6 : 0, alignSelf: 'flex-start' }}
+              >
+                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '800' }}>{tr('More')}</Text>
+                <Feather name={moreOpen ? 'chevron-up' : 'chevron-down'} size={15} color={theme.textSub} />
+              </TouchableOpacity>
+
+              {moreOpen ? (
+              <>
+              {/* Description: what this challenge is about. Notes, the dated entries, are written on its page. */}
+              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, marginTop: 14 }}>{tr('DESCRIPTION')}</Text>
               <TextInput
                 style={{
-                  color: theme.textMain,
-                  fontSize: 15,
-                  fontWeight: '500',
-                  lineHeight: 22,
-                  paddingVertical: 12,
-                  paddingHorizontal: 0,
-                  minHeight: 60,
-                  textAlignVertical: 'top',
-                  marginBottom: 24,
-                  borderBottomWidth: 1,
-                  borderBottomColor: theme.border,
-                  textAlign: inputAlignFor(inputIsRtl(description)),
-                  writingDirection: isRtl(description) ? 'rtl' : 'ltr',
+                  color: theme.textMain, fontSize: 15, fontWeight: '500', lineHeight: 22, paddingVertical: 12, paddingHorizontal: 0, minHeight: 60, textAlignVertical: 'top', marginBottom: 12,
+                  borderBottomWidth: 1, borderBottomColor: theme.border, textAlign: inputAlignFor(inputIsRtl(description)), writingDirection: isRtl(description) ? 'rtl' : 'ltr',
                 }}
                 placeholder={tr('What is this challenge about?')}
                 placeholderTextColor={theme.isDark ? theme.textSub : theme.border}
@@ -2100,95 +2109,6 @@ export default function ChallengesScreen() {
                 onChangeText={setDescription}
                 multiline
               />
-
-              <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>{tr('SCHEDULE')}</Text>
-
-              {/* Selected deadline — prominent header. The previous
-                  toggle ("Set Deadline & Reminders") gated all this
-                  behind one click; making the picker live by default
-                  removes that step and lets the user see the answer
-                  to "when is this due?" the moment the sheet opens. */}
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 14 }}>
-                <View>
-                  <Text style={{ color: theme.textMain, fontSize: 22, fontWeight: '700', letterSpacing: -0.5 }}>
-                    {deadlineTs ? formatDeadlineFull(deadlineTs, calSystem) : tr('No deadline')}
-                  </Text>
-                  {deadlineTs ? (
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 2 }}>
-                      {(() => {
-                        const days = Math.ceil((deadlineTs - Date.now()) / 86400000);
-                        if (days < 0) return tr('{days} days overdue', { days: Math.abs(days) });
-                        if (days === 0) return tr('Today');
-                        if (days === 1) return tr('Tomorrow');
-                        return tr('In {days} days', { days });
-                      })()}
-                    </Text>
-                  ) : null}
-                </View>
-                {deadlineTs ? (
-                  <TouchableOpacity
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      setDeadlineTs(undefined);
-                    }}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '700' }}>{tr('Clear')}</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-
-              {/* Quick-pick chips — the common case for a 30/60/90-day
-                  challenge. Tapping a chip stamps the deadline at end-
-                  of-day so the calendar/time inputs are optional unless
-                  the user wants to fine-tune. Horizontal scroll uses the
-                  gesture-handler ScrollView so the bottom sheet's
-                  vertical pan handler doesn't intercept side swipes. */}
-              <GHScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ paddingVertical: 2, marginBottom: 16 }}
-              >
-                <GlidePills
-                  ids={DEADLINE_QUICK_PICKS.map(({ days }) => String(days))}
-                  // Compared by day, so a quick-pick stays selected even after the user tweaks the time on top of it.
-                  value={DEADLINE_QUICK_PICKS.map(({ days }) => String(days)).find(days => !!deadlineTs && Math.abs(deadlineTs - endOfDayIn(Number(days))) < 86400000 / 2)}
-                  onPress={days => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setDeadlineTs(endOfDayIn(Number(days))); }}
-                  style={{ gap: 8 }} chip={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1 }} off={{ borderColor: theme.border }} on={theme.textMain}
-                >
-                  {(id, on) => <Text style={{ color: on ? theme.bg : theme.textMain, fontSize: 12, fontWeight: '700' }}>{DEADLINE_QUICK_PICKS.find(({ days }) => String(days) === id)?.label}</Text>}
-                </GlidePills>
-              </GHScrollView>
-
-              {/* Calendar — collapsed by default. Tapping "Pick exact
-                  date" reveals the month grid for fine-grained control. */}
-              <TouchableOpacity
-                onPress={() => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setCalOpen(!calOpen); }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: calOpen ? 12 : 20 }}
-              >
-                <Feather name={calOpen ? 'chevron-down' : 'chevron-right'} size={14} color={theme.textSub} />
-                <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>
-                  {calOpen ? tr('Hide calendar') : tr('Pick exact date')}
-                </Text>
-              </TouchableOpacity>
-
-              {calOpen ? (
-                <View style={{ backgroundColor: theme.bg, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.border, marginBottom: 20 }}>
-                  <CalendarPicker value={deadlineTs} onChange={setDeadlineTs} theme={theme} calSystem={calSystem} />
-                </View>
-              ) : null}
-
-              {/* No time-of-day input — challenges are date-bound. The
-                  deadline is "by the end of this day" implicitly. If
-                  reminders need to fire at a specific moment later,
-                  that's a separate notification setting, not part of
-                  the deadline definition itself. */}
-              <View style={{ marginBottom: 4 }} />
-
-              {/* Urgency style is always 'auto' — calculated from the
-                  deadline distance. The manual picker was removed; the
-                  data field on Challenge stays so getUrgencyLevel can
-                  still consult it if a future surface needs to override. */}
 
               <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, marginTop: 20 }}>{tr('STAKES')}</Text>
               <View style={{ flexDirection: 'row', gap: 12, marginBottom: 24 }}>
@@ -2366,7 +2286,18 @@ export default function ChallengesScreen() {
                   </TouchableOpacity>
                 </View>
               ) : null}
+              </>
+              ) : null}
                   </ScrollView>
+                  {/* The one action, within reach. */}
+                  <View style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
+                    <Pressable
+                      onPress={handleSaveChallenge} disabled={!(title.trim() && targetV.trim())} accessibilityRole="button"
+                      style={{ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: title.trim() && targetV.trim() ? theme.textMain : theme.border }}
+                    >
+                      <Text style={{ color: title.trim() && targetV.trim() ? theme.bg : theme.textSub, fontSize: 15, fontWeight: '800' }}>{editingChallenge ? tr('Save') : tr('Create')}</Text>
+                    </Pressable>
+                  </View>
                 </KeyboardAvoidingView>
           </Sheet>
 

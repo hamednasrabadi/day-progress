@@ -36,10 +36,14 @@ function metaOf(c: Challenge, calSystem: CalendarSystem): string {
   return `${rosterStatus(c, computeChain(c))}${DOT}${rosterDeadline(c, calSystem)}`;
 }
 
-export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, theme, calSystem, index, still, onOpen, onHold, onLog }: {
+export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, theme, calSystem, index, still, metaOverride, titleDim, onOpen, onHold, onLog }: {
   challenge: Challenge; theme: Theme; calSystem: CalendarSystem; index: number;
   /** Drawn as it stands: the face of the page that opens from it. */
   still?: boolean;
+  /** The line under the name, when the card is a preview of something not made yet. */
+  metaOverride?: string;
+  /** The name is only a placeholder. */
+  titleDim?: boolean;
   onOpen: (c: Challenge, place: Place | null) => void; onHold: (c: Challenge) => void; onLog: (c: Challenge) => void;
 }) {
   const running = isRunning(c);
@@ -47,7 +51,7 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
   const pct = Math.min(1, c.current / c.target);
   const color = over ? theme.textSub : c.color;
   const rtl = isRtl(c.title);
-  const meta = useMemo(() => metaOf(c, calSystem), [c, calSystem]);
+  const meta = useMemo(() => metaOverride ?? metaOf(c, calSystem), [c, calSystem, metaOverride]);
   const daysLeft = c.deadlineTs ? Math.ceil((c.deadlineTs - Date.now()) / 86400000) : null;
   const pressing = running && daysLeft !== null && daysLeft <= 3;
   const loggedToday = !!c.logDates?.includes(getFormatDateStr());
@@ -93,7 +97,7 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
         {want > 0 ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, backgroundColor: hexToRgba(color, 0.15) }, ghostStyle]} /> : null}
 
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', letterSpacing: -0.2, opacity: over ? 0.75 : 1, textAlign: textAlignFor(rtl), writingDirection: rtl ? 'rtl' : 'ltr' }}>{c.title}</Text>
+          <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', letterSpacing: -0.2, opacity: titleDim ? 0.35 : over ? 0.75 : 1, textAlign: textAlignFor(rtl), writingDirection: rtl ? 'rtl' : 'ltr' }}>{c.title}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
             {c.resurrectedBefore && !over ? <Feather name="rotate-ccw" size={11} color={theme.textMain} style={{ opacity: 0.6 }} accessibilityLabel={tr('RISEN')} /> : null}
             <Text numberOfLines={1} style={{ flexShrink: 1, color: pressing ? theme.danger : hexToRgba(theme.textMain, 0.7), fontSize: 12, fontWeight: '600' }}>{meta}</Text>
