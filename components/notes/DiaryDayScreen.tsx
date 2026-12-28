@@ -22,7 +22,7 @@ import type { PlayerState } from './MediaBlock';
 import { MoodCard } from './MoodCard';
 import type { Paper } from './shared';
 import { WeekStrip } from './WeekStrip';
-import type { DayLook } from './WeekGrid';
+import type { DayLook } from './DaySky';
 
 export function DiaryDayScreen({ day, today, entries, calSystem, paper: C, dark, player, look, onClose, onGo, onOpen, onLongPress, onCreate, onMood }: {
   day: string; today: string; entries: Note[]; calSystem: CalendarSystem; paper: Paper; dark: boolean; player: PlayerState;

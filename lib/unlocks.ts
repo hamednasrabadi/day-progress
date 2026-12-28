@@ -146,12 +146,6 @@ export const DEFAULT_UNLOCKED = new Set<string>([
   'CORE_SETTINGS_BACKUP',
 ]);
 
-// ── Internal: which IDs are gated vs free ────────────────────────────────
-// Used by isUnlocked to decide what an unknown ID means. Membership in
-// LOCKED_SET means "this gates on a trigger"; absence (combined with
-// absence from DEFAULT_UNLOCKED) means "we don't know what this is."
-const LOCKED_SET = new Set<string>(ALL_FEATURE_IDS);
-
 // ── Helpers (non-reactive — read state at call time) ────────────────────
 
 export function isUnlocked(id: string): boolean {
@@ -166,25 +160,6 @@ export function isNew(id: string): boolean {
   if (!isUnlocked(id)) return false;
   const s = useAppStore.getState();
   return !(s.dotsSeen && s.dotsSeen[id]);
-}
-
-// Returns calendar days between installDate and "today" using lastKnownDate
-// to defeat backward clock manipulation. If today < lastKnownDate (the user
-// rolled their device clock back), we report days as of lastKnownDate — the
-// counter never regresses. Forward manipulation isn't blocked client-side
-// (no server time to anchor against); honest timezone travel still works.
-export function getDaysSinceInstall(): number {
-  const s = useAppStore.getState();
-  if (!s.installDate) return 0;
-  const today = todayStr();
-  const lastKnown = s.lastKnownDate || today;
-  // Effective "today" = whichever is later — clamps backward manipulation.
-  const effective = today < lastKnown ? lastKnown : today;
-  const installMs = parseDateOnly(s.installDate);
-  const effectiveMs = parseDateOnly(effective);
-  if (installMs == null || effectiveMs == null) return 0;
-  const diff = Math.floor((effectiveMs - installMs) / 86400000);
-  return Math.max(0, diff);
 }
 
 // ── Reactive hooks ──────────────────────────────────────────────────────
@@ -208,6 +183,11 @@ export function useIsNew(id: string): boolean {
   });
 }
 
+// Returns calendar days between installDate and "today" using lastKnownDate
+// to defeat backward clock manipulation. If today < lastKnownDate (the user
+// rolled their device clock back), we report days as of lastKnownDate — the
+// counter never regresses. Forward manipulation isn't blocked client-side
+// (no server time to anchor against); honest timezone travel still works.
 export function useDaysSinceInstall(): number {
   // Subscribes to install + lastKnown — recomputes only when those move,
   // not on every store change.
@@ -244,7 +224,7 @@ function parseDateOnly(s: string): number | null {
 }
 
 // ── Trigger input shape ─────────────────────────────────────────────────
-// useUnlockTriggers takes this snapshot; the root layout assembles it from
+// useUnlockTriggers takes this snapshot; components/UnlockWatcher assembles it from
 // the existing store. Fields are typed loosely (per-tab implementations may
 // extend) but every trigger condition in lib/unlockTriggers.ts reads only
 // from this object so the contract is one-directional.

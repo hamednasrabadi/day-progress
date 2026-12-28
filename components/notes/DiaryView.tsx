@@ -33,7 +33,7 @@ import { DiaryYear } from './DiaryYear';
 import type { CreateOpts } from './MoodDiaryComposer';
 import type { PlayerState } from './MediaBlock';
 import { paperOf, type Paper } from './shared';
-import type { DayLook } from './WeekGrid';
+import { NOTHING_KEPT, type DayLook } from './DaySky';
 
 type Row =
   | { kind: 'day'; day: string; entries: Note[] }
@@ -43,6 +43,10 @@ type Row =
   | { kind: 'all'; day: string };
 /** What is open over the book: the year, or a day's page. */
 type Screen = { kind: 'year' } | { kind: 'day'; day: string };
+
+const NO_ENTRIES: Note[] = [];
+const BOOK_PADDING = { paddingBottom: 120 };
+const momentOf = (ymd: string) => pickEntryDate(ymd) ?? Date.now();
 
 /** How many past days with something in them follow today. */
 const RECENT = 5;
@@ -71,7 +75,7 @@ function Memories({ notes, paper: C, onOpen }: { notes: Note[]; paper: Paper; on
   );
 }
 
-export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, onCreate, onLine, onMood, player, searchQuery }: {
+export const DiaryView = React.memo(function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, onCreate, onLine, onMood, player, searchQuery }: {
   notes: Note[];
   isDarkMode: boolean;
   calSystem: CalendarSystem;
@@ -119,27 +123,27 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
     ];
   }, [search, notes, byDay, today, memories]);
 
-  const openDay = (to: string) => {
+  // These stay the same functions, so the skies rest while something else on the page changes.
+  const openDay = useCallback((to: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const day = to > today ? today : to;
     setStack((s) => (s[s.length - 1]?.kind === 'day' ? [...s.slice(0, -1), { kind: 'day', day }] : [...s, { kind: 'day', day }]));
-  };
-  const openYear = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStack((s) => [...s, { kind: 'year' }]); };
-  const close = () => setStack((s) => s.slice(0, -1));
+  }, [today]);
+  const openYear = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStack((s) => [...s, { kind: 'year' }]); }, []);
+  const close = useCallback(() => setStack((s) => s.slice(0, -1)), []);
   // Back closes what is open, not the diary.
   const opened = stack.length > 0;
   useEffect(() => {
     if (!opened) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; });
     return () => back.remove();
-  }, [opened]);
-  const look = useCallback((ymd: string): DayLook => {
-    const entries = byDay.get(ymd) ?? [];
-    return { mood: entries.find((n) => n.mood)?.mood ?? null, words: entries.some((n) => !isWordless(fieldsOf(n))) };
-  }, [byDay]);
+  }, [opened, close]);
+  const looks = useMemo(() => new Map([...byDay].map(([ymd, entries]): [string, DayLook] =>
+    [ymd, { mood: entries.find((n) => n.mood)?.mood ?? null, words: entries.some((n) => !isWordless(fieldsOf(n))) }])), [byDay]);
+  const look = useCallback((ymd: string): DayLook => looks.get(ymd) ?? NOTHING_KEPT, [looks]);
 
-  const momentOf = (ymd: string) => pickEntryDate(ymd) ?? Date.now();
-  const renderItem = ({ item }: { item: Row }) => {
+  const yesterday = byDay.get(addDays(today, -1)) ?? NO_ENTRIES;
+  const renderItem = useCallback(({ item }: { item: Row }) => {
     if (item.kind === 'memories') return <Memories notes={memories} paper={C} onOpen={onOpen} />;
     if (item.kind === 'earlier') return <Text style={{ color: C.ink, fontSize: 17, fontWeight: '700', paddingHorizontal: 22, paddingTop: 22, paddingBottom: 6 }}>{tr('days|Earlier')}</Text>;
     if (item.kind === 'recent') return <DayRow day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} onPress={() => openDay(item.day)} />;
@@ -158,10 +162,10 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
         key={item.day} day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} search={search} look={look} since={since}
         onYesterday={() => openDay(addDays(today, -1))} onOpenDay={openDay} onYear={openYear}
         onOpen={onOpen} onLongPress={onLongPress} onCreate={(opts) => onCreate(momentOf(item.day), opts)} onLine={(text) => onLine(momentOf(item.day), text)} onMood={(mood, entry) => onMood(momentOf(item.day), mood, entry)}
-        yesterday={byDay.get(addDays(today, -1)) ?? []}
+        yesterday={yesterday}
       />
     );
-  };
+  }, [memories, C, onOpen, today, calSystem, isDarkMode, openDay, openYear, player, search, look, since, onLongPress, onCreate, onLine, onMood, yesterday]);
 
   const searching = search && rows.length === 0;
   return (
@@ -176,13 +180,13 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
         ) : (
           <FlashList
             key={search ? 'found' : 'book'} data={rows} renderItem={renderItem} keyExtractor={(row) => `${row.kind}:${row.day}`} getItemType={(row) => row.kind}
-            extraData={[C, look, player.activeAudioUri]} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}
+            contentContainerStyle={BOOK_PADDING} showsVerticalScrollIndicator={false}
           />
         )}
       </View>
       {stack.some((s) => s.kind === 'year') ? (
         <View style={{ flex: 1, display: top?.kind === 'year' ? 'flex' : 'none' }}>
-          <DiaryYear today={today} byDay={byDay} calSystem={calSystem} paper={C} dark={isDarkMode} onClose={close} onOpenDay={openDay} />
+          <DiaryYear today={today} byDay={byDay} looks={looks} calSystem={calSystem} paper={C} dark={isDarkMode} onClose={close} onOpenDay={openDay} />
         </View>
       ) : null}
       {top?.kind === 'day' ? (
@@ -194,4 +198,4 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
       ) : null}
     </View>
   );
-}
+});

@@ -9,7 +9,7 @@
  * first tap after navigating was swallowed (it only revived the player) and
  * only the second tap was heard. Creating a fresh, already-loaded player and
  * starting it with shouldPlay:true plays immediately, every time. The clips are
- * tiny (~20–30 KB) so the create cost is negligible, and each unloads on finish.
+ * tiny (~20–30 KB) so the create cost is negligible, and each is let go a moment later.
  *
  * Behaviour:
  *   - Gated by the persisted `soundEnabled` flag (Settings → Sounds).
@@ -52,6 +52,9 @@ export async function preloadSounds(): Promise<void> {
   } catch {}
 }
 
+/** Longer than any of the clips (the longest is half a second), also at a low rate. */
+const OVER_MS = 2500;
+
 export function playSfx(name: SfxName, rate = 1): void {
   if (!useAppStore.getState().soundEnabled) return;
   const mod = FILES[name];
@@ -60,9 +63,9 @@ export function playSfx(name: SfxName, rate = 1): void {
   // knock as the cleared pile grows. Default rate 1 leaves every other sfx unchanged.
   Audio.Sound.createAsync(mod, { shouldPlay: true, rate, shouldCorrectPitch: false })
     .then(({ sound }) => {
-      sound.setOnPlaybackStatusUpdate((st: any) => {
-        if (st.isLoaded && st.didJustFinish) sound.unloadAsync().catch(() => {});
-      });
+      // By the clock, not by "finished": a clip of 0.2 s can be over before anybody listens for its end, and a
+      // call or another app can stop it halfway. Such a player was never let go, and a phone has only a few dozen.
+      setTimeout(() => { sound.unloadAsync().catch(() => {}); }, OVER_MS / Math.min(1, rate));
     })
     .catch(() => {});
 }

@@ -1,72 +1,68 @@
-import Feather from "@expo/vector-icons/Feather";
-import * as Haptics from "expo-haptics";
-import * as LocalAuthentication from "expo-local-authentication";
+/**
+ * The Notes tab and, on its other side, the diary: the list with its folders and search, and
+ * which page or sheet is open over it. The cards, the diary and every sheet are their own files in
+ * components/notes; the diary's rules are in lib/diary*.
+ */
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { useFocusEffect, useNavigation } from "expo-router";
-import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
-import { DiaryView } from "../../components/notes/DiaryView";
-import { MoodDiaryComposer, type CreateOpts } from "../../components/notes/MoodDiaryComposer";
-import { NoteCardFace } from "../../components/notes/NoteCardFace";
-import { NoteContent } from "../../components/notes/NoteContent";
-import { EmptyState } from '../../components/EmptyState';
-import { NoteEditor, type NextPage } from "../../components/notes/NoteEditor";
-import { NoteStorage, type NoteStorageTab } from "../../components/notes/NoteStorage";
-import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
-import { PhotoViewer, type ViewedPhotos } from "../../components/notes/PhotoViewer";
-import { WhisperToast } from "../../components/WhisperToast";
-import { GlidePills } from "../../components/motion/GlidePills";
-import { Sheet, SheetPull } from "../../components/motion/Sheet";
-import { UndoToast } from "../../components/UndoToast";
-import { LEAVE, SHEET } from "../../lib/springs";
-import { putNoteAway } from "../../lib/undo";
-import { whisper } from "../../lib/whisper";
-import { artAccent, formatDisplayDate, getTheme, groupLabel, hexToRgba, moodById, paperOf, type Theme } from "../../components/notes/shared";
-import { rtlInputStyle, persianSafeInputStyle, PHYSICAL_LEFT, PHYSICAL_RIGHT, dirIcon } from "../../lib/rtl";
-import { stripAllMarkdown } from "../../lib/notesRichText";
-import { exportNotesAsMarkdown } from "../../lib/notesExport";
-import { getUnlockMoment, isStillSealed, unlockDay } from "../../lib/capsule";
-import { dayToDate, getFormatDateStr } from "../../lib/days";
-import { compareEntries, entryDateOf, toYmd } from "../../lib/diaryDate";
-import { dropDraft, type NoteDraft } from "../../lib/noteDraft";
-import { deleteNotesForever, deleteUnusedMedia, videosLeftOutText } from "../../lib/noteFiles";
-import { mediaUris, withoutMedia } from "../../lib/noteMedia";
-import { pagesByNote, rootOf, withoutPages } from "../../lib/notePages";
-import { emptyFields, fieldsOf } from "../../lib/noteFields";
-import { recoverDrafts, saveNote } from "../../lib/noteSave";
-import { useMinute, useToday } from "../../lib/useMinute";
-import { useNotesMode } from "../../lib/notesMode";
-import { DEFAULT_COLOR } from "../../lib/palette";
-import { g2j } from "../../lib/shamsi";
-import { REVIEW_GROUP, isReviewNote } from "../../lib/weeklyReview";
-import {
-  AppState,
-  BackHandler,
-  Keyboard,
-  Modal,
-  Platform,
-  Animated as RNAnimated,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  TouchableOpacity,
-  UIManager,
-  View, useWindowDimensions,
-} from "react-native";
-import { Text, TextInput } from "../../lib/typography";
-import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
+import { AppState, BackHandler, Keyboard, Platform, ScrollView, StyleSheet, TouchableOpacity, UIManager, View, useWindowDimensions } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { FadeIn, LayoutAnimationConfig, useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { FEATURE_IDS, useIsUnlocked } from "../../lib/unlocks";
-
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
-import { Note, NoteStatus, storage, useAppStore } from "../../store/useAppStore";
+import Feather from "@expo/vector-icons/Feather";
+import * as Haptics from "expo-haptics";
+import { useFocusEffect, useNavigation } from "expo-router";
+import * as LocalAuthentication from "expo-local-authentication";
+import { EmptyState } from '../../components/EmptyState';
+import { GlidePills } from "../../components/motion/GlidePills";
+import { CapsuleReader } from "../../components/notes/CapsuleReader";
+import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
+import { DiaryDatePicker } from "../../components/notes/DiaryDatePicker";
+import { DiaryEntrySheet } from "../../components/notes/DiaryEntrySheet";
+import { DiarySettingsSheet } from "../../components/notes/DiarySettingsSheet";
+import { DiaryView } from "../../components/notes/DiaryView";
+import { GroupModal } from "../../components/notes/GroupModal";
+import { HelpLines } from "../../components/notes/HelpLines";
+import { MoodDiaryComposer, type CreateOpts } from "../../components/notes/MoodDiaryComposer";
+import { CapsuleCard, NoteCard } from "../../components/notes/NoteCards";
+import { NoteEditor, type NextPage } from "../../components/notes/NoteEditor";
+import { NoteStorage, type NoteStorageTab } from "../../components/notes/NoteStorage";
+import { askForDiary, hasPhoneLock } from "../../components/notes/diaryLock";
+import { artAccent, getTheme, groupLabel, moodById, paperOf } from "../../components/notes/shared";
+import { UndoToast } from "../../components/UndoToast";
+import { WhisperToast } from "../../components/WhisperToast";
+import { isStillSealed, unlockDay } from "../../lib/capsule";
+import { reconcileCapsules } from "../../lib/capsuleActions";
+import { dayToDate } from "../../lib/days";
+import { compareEntries, entryDateOf, toYmd } from "../../lib/diaryDate";
+import { keepLine, keepMood } from "../../lib/diaryKeep";
 import { IS_FA, tr } from '../../lib/i18n';
 import { SHAMSI_MONTHS_SHORT, WEEKDAYS_SHORT, gregorianDate, monthDay, withWeekday } from '../../lib/i18n/dates';
+import { dropDraft, type NoteDraft } from "../../lib/noteDraft";
+import { deleteNotesForever, deleteUnusedMedia } from "../../lib/noteFiles";
+import { mediaUris, withoutMedia } from "../../lib/noteMedia";
+import { pagesByNote, rootOf, withoutPages } from "../../lib/notePages";
+import { recoverDrafts } from "../../lib/noteSave";
+import { useNotesMode } from "../../lib/notesMode";
+import { stripAllMarkdown } from "../../lib/notesRichText";
+import { persianSafeInputStyle, rtlInputStyle } from "../../lib/rtl";
+import { g2j } from "../../lib/shamsi";
+import { SHEET } from "../../lib/springs";
+import { Text, TextInput } from "../../lib/typography";
+import { putNoteAway } from "../../lib/undo";
+import { FEATURE_IDS, useIsUnlocked } from "../../lib/unlocks";
+import { useToday } from "../../lib/useMinute";
+import { REVIEW_GROUP, isReviewNote } from "../../lib/weeklyReview";
+import { whisper } from "../../lib/whisper";
+import { storage, useAppStore, type Note } from "../../store/useAppStore";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
-  try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch (e) {}
+  try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch {}
 }
+
+const SNAPS = ["100%"];
+const FEED_PADDING = { paddingHorizontal: 20, paddingBottom: 120 };
 
 /** The filters that aren't folders, after the divider. */
 const SPECIAL_FILTERS: Record<string, { label: string; icon: "feather" | "clock" | "lock" } | undefined> = {
@@ -74,209 +70,6 @@ const SPECIAL_FILTERS: Record<string, { label: string; icon: "feather" | "clock"
   $SYS_CAPSULES: { label: tr('Capsules'), icon: "clock" },
   $SYS_LOCKED: { label: tr('Locked'), icon: "lock" },
 };
-
-// eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
-const makeLeftActions = (theme: Theme, status: NoteStatus) => (p: any, d: RNAnimated.AnimatedInterpolation<any>) => {
-  const action = status === "active" ? "archive" : "corner-up-left";
-  const scale = d.interpolate({ inputRange: [0, 100], outputRange: [0.5, 1], extrapolate: "clamp" });
-  return (
-    <View style={{ justifyContent: "center", width: "100%", borderRadius: 16, backgroundColor: theme.textMain, paddingHorizontal: 24, alignItems: PHYSICAL_LEFT, marginBottom: 12 }}>
-      <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name={action} size={24} color={theme.bg} /></RNAnimated.View>
-    </View>
-  );
-};
-
-// eslint-disable-next-line react/display-name -- Swipeable render callback, not a component
-const makeRightActions = (theme: Theme, status: NoteStatus) => (p: any, d: RNAnimated.AnimatedInterpolation<any>) => {
-  const isTrash = status === "trash";
-  const scale = d.interpolate({ inputRange: [-100, 0], outputRange: [1, 0.5], extrapolate: "clamp" });
-  return (
-    <View style={{ justifyContent: "center", width: "100%", borderRadius: 16, backgroundColor: theme.danger, paddingHorizontal: 24, alignItems: PHYSICAL_RIGHT, marginBottom: 12 }}>
-      <RNAnimated.View style={{ transform: [{ scale }] }}><Feather name={isTrash ? "x-circle" : "trash-2"} size={24} color="#FFF" /></RNAnimated.View>
-    </View>
-  );
-};
-
-// --- MONOLITH DESIGN ---
-const CapsuleCard = React.memo(function CapsuleCard({ note, theme, onOpenCapsule, onStatusChange, onDeleteForever }: any) {
-  const renderLeft = useMemo(() => makeLeftActions(theme, note.status), [theme, note.status]);
-  const renderRight = useMemo(() => makeRightActions(theme, note.status), [theme, note.status]);
-
-  // Two unlock modes:
-  //   1. Date-locked  — capsule has unlockDate, opens when clock passes it.
-  //   2. Event-locked — capsule has unlockOnChallengeId, stays sealed until the
-  //      Challenges tab flips isSealed=false + stamps unlockDate on completion.
-  // Once unlocked (either mode), unlockDate is in the past and isSealed is false.
-  const eventLocked = !!note.unlockOnChallengeId && !note.unlockDate && !note.unlockDateStr;
-  const unlockMoment = getUnlockMoment(note);
-  const now = useMinute();
-  const isLocked = isStillSealed(note, now);
-  const isReady = !isLocked && note.status === 'active';
-  const daysLeft = Math.ceil((unlockMoment - now) / 86400000);
-
-  // Progress Bar Logic — only meaningful for date-locked capsules.
-  const totalDuration = unlockMoment - note.createdAt;
-  const passedDuration = now - note.createdAt;
-  const progressPercent = totalDuration > 0 ? Math.max(0, Math.min(1, passedDuration / totalDuration)) * 100 : 0;
-
-  const bgColor = isReady ? artAccent : isLocked ? theme.surface : theme.bg;
-  const titleColor = isReady ? '#FFFFFF' : theme.textMain;
-  const subColor = isReady ? 'rgba(255,255,255,0.7)' : theme.textSub;
-  const displayTitle = tr('Anonymous Memory');
-  // Event-locked capsules show a dedicated subtitle instead of a date countdown
-  // since there's no clock to count toward — only the challenge. Date-locked:
-  // when daysLeft hits 0 we're past the calendar boundary but possibly still
-  // locked (unlockDate is at midnight, the user could be reading at 11pm the
-  // night before — getDaysUntil rounds up so it shows "1 day" until midnight,
-  // then drops to 0 once unlockDate is in the past). Showing "0 days remaining"
-  // when the card is still locked reads as a bug; "Unlocks today" tells the
-  // user the lock is hours-from-now, not days.
-  const subtitleText = isReady
-    ? tr('Ready for extraction')
-    : eventLocked
-      ? tr('Awaiting completion')
-      : daysLeft <= 0
-        ? tr('Unlocks today')
-        : daysLeft === 1
-          ? tr('1 day remaining')
-          : tr('{daysLeft} days remaining', { daysLeft });
-
-  return (
-    <View style={{ marginBottom: 12 }}>
-      <Swipeable activeOffsetX={[-40, 40]} renderLeftActions={renderLeft} renderRightActions={renderRight} onSwipeableOpen={(dir) => {
-        if (dir === "left") onStatusChange(note.id, note.status === "active" ? "archived" : "active");
-        else if (dir === "right") { if (note.status === "trash") onDeleteForever(note.id); else onStatusChange(note.id, "trash"); }
-      }}>
-        <TouchableOpacity activeOpacity={isLocked ? 0.9 : 0.7} onPress={() => {
-            if (isStillSealed(note)) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-            else onOpenCapsule(note);
-        }} style={{ backgroundColor: bgColor, borderRadius: 32, borderWidth: isLocked ? 1 : 0, borderColor: theme.border, paddingVertical: 24, paddingHorizontal: 20 }}>
-          
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flex: 1, paddingRight: 16 }}>
-              <Text style={{ color: titleColor, fontSize: 20, fontWeight: '900', letterSpacing: -0.5, marginBottom: 4 }} numberOfLines={1}>
-                {isLocked ? tr('Sealed Object') : displayTitle}
-              </Text>
-              <Text style={{ color: subColor, fontSize: 14, fontWeight: '700' }}>
-                  {subtitleText}
-              </Text>
-            </View>
-            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: isReady ? 'rgba(255,255,255,0.2)' : theme.bg, justifyContent: 'center', alignItems: 'center' }}>
-              <Feather name={isReady ? 'zap' : 'lock'} size={20} color={isReady ? '#FFF' : theme.textMain} />
-            </View>
-          </View>
-          
-          {/* Progress Bar for date-locked State only — event-locked capsules
-              have no time arc, so we render a quiet hairline instead. */}
-          {isLocked && !eventLocked && (
-            <View style={{ height: 4, backgroundColor: theme.bg, borderRadius: 2, marginTop: 20, overflow: 'hidden' }}>
-              <View style={{ width: `${progressPercent}%`, height: '100%', backgroundColor: theme.textSub, borderRadius: 2 }} />
-            </View>
-          )}
-          {isLocked && eventLocked && (
-            <View style={{ height: 1, backgroundColor: theme.border, marginTop: 20 }} />
-          )}
-
-        </TouchableOpacity>
-      </Swipeable>
-    </View>
-  );
-});
-
-const HighlightText = ({ text, highlight, style, theme }: { text: string; highlight: string; style: any; theme: Theme }) => {
-  if (!highlight || highlight.length < 2) return <Text style={style}>{text}</Text>;
-  const parts = text.split(new RegExp(`(${highlight.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-  return (
-    <Text style={style}>
-      {parts.map((part, i) =>
-        part.toLowerCase() === highlight.toLowerCase()
-          ? <Text key={i} style={{ backgroundColor: hexToRgba(artAccent, 0.3), color: theme.textMain, borderRadius: 2 }}>{part}</Text>
-          : part
-      )}
-    </Text>
-  );
-};
-
-const NoteCard = React.memo(function NoteCard({ note, theme, calSystem, onOpen, onStatusChange, onPin, onDeleteForever, searchQuery, pageCount, hit }: any) {
-  const renderLeft = useMemo(() => makeLeftActions(theme, note.status), [theme, note.status]);
-  const renderRight = useMemo(() => makeRightActions(theme, note.status), [theme, note.status]);
-
-  return (
-    <View style={{ marginBottom: 12 }}>
-      <Swipeable activeOffsetX={[-40, 40]} renderLeftActions={renderLeft} renderRightActions={renderRight} onSwipeableOpen={(dir) => {
-        if (dir === "left") onStatusChange(note.id, note.status === "active" ? "archived" : "active");
-        else if (dir === "right") { if (note.status === "trash") onDeleteForever(note.id); else onStatusChange(note.id, "trash"); }
-      }}>
-        <TouchableOpacity activeOpacity={0.7} onPress={() => onOpen(hit ?? note)} onLongPress={() => onPin(note.id)} delayLongPress={400}>
-          <NoteCardFace note={note} hit={hit} pageCount={pageCount} theme={theme} calSystem={calSystem}
-            mark={searchQuery ? (text, style) => <HighlightText text={text} highlight={searchQuery} theme={theme} style={style} /> : undefined} />
-        </TouchableOpacity>
-      </Swipeable>
-    </View>
-  );
-}, (prev, next) => {
-  return (
-    prev.note.id === next.note.id &&
-    prev.note.content === next.note.content &&
-    prev.note.title === next.note.title &&
-    prev.note.updatedAt === next.note.updatedAt &&
-    prev.note.color === next.note.color &&
-    prev.note.isPinned === next.note.isPinned &&
-    prev.note.isLocked === next.note.isLocked &&
-    prev.note.group === next.note.group &&
-    prev.note.status === next.note.status &&
-    prev.note.imageUris === next.note.imageUris &&
-    prev.note.audio === next.note.audio &&
-    prev.note.videos === next.note.videos &&
-    prev.pageCount === next.pageCount &&
-    prev.hit === next.hit &&
-    prev.theme === next.theme &&
-    prev.calSystem === next.calSystem &&
-    prev.searchQuery === next.searchQuery
-  );
-});
-
-const hasPhoneLock = async () => await LocalAuthentication.hasHardwareAsync() && await LocalAuthentication.isEnrolledAsync();
-
-/** Asks for a finger, a face or the phone's PIN. */
-async function askForDiary(): Promise<'allowed' | 'refused' | 'no lock'> {
-  // No hardware/enrollment: silently skip the gate. A "set up Face ID first"
-  // warning here would be friction for a first-time tap.
-  if (!await hasPhoneLock()) return 'no lock';
-  // Device-PIN as fallback, so users without Face/Touch ID can still get in.
-  const { success } = await LocalAuthentication.authenticateAsync({ promptMessage: tr('Unlock diary'), disableDeviceFallback: false });
-  return success ? 'allowed' : 'refused';
-}
-
-/** A mood given on a day's page is an entry of its own until words are added to it. */
-function keepMood(day: number, mood: string | null, entry: Note | null) {
-  if (entry && !mood && !entry.stickers?.length) { deleteNotesForever([entry.id]); return; }
-  const target = { id: entry?.id ?? Date.now().toString(), diary: true, locked: false };
-  saveNote(target, { ...(entry ? fieldsOf(entry) : emptyFields(DEFAULT_COLOR)), mood, entryDate: entry ? entryDateOf(entry) : day });
-}
-
-/** A line written on Today is an entry of its own, about that day. */
-function keepLine(day: number, text: string) {
-  saveNote({ id: Date.now().toString(), diary: true, locked: false }, { ...emptyFields(DEFAULT_COLOR), content: text, entryDate: day });
-}
-
-/**
- * Capsules when the tab opens. Their notifications follow by themselves (lib/reminders.ts), at the
- * CURRENT local midnight of unlockDateStr. Legacy ones (unlockDate but no unlockDateStr) get the
- * day of their timestamp in the current timezone: best effort, it may be off by one day for
- * someone who travelled before that build landed.
- */
-function reconcileCapsules() {
-  const { notes, addOrUpdateNote } = useAppStore.getState();
-  const today = getFormatDateStr();
-  for (const note of notes.filter(n => n.isSealed && (n.unlockDateStr || n.unlockDate))) {
-    const day = unlockDay(note);
-    // One that has opened but is buried in the trash or the archive comes back, so the message
-    // waiting in it is seen.
-    const surfaces = day <= today && note.status !== 'active';
-    if (surfaces || !note.unlockDateStr) addOrUpdateNote({ ...note, unlockDateStr: day, ...(surfaces ? { status: 'active' as const } : {}) });
-  }
-}
 
 // What a search looks through, made once for each version of a note.
 const searched = new WeakMap<Note, string>();
@@ -293,7 +86,6 @@ const CAPSULE_TOASTS = [
   tr('Some things are worth the patience.'),
   tr('Memory retrieved. Handle with care.'),
 ];
-
 export default function NotesScreen() {
   // One by one: the whole store would draw this screen again for every change in any tab.
   const notes = useAppStore(s => s.notes);
@@ -334,7 +126,6 @@ export default function NotesScreen() {
   // unattended doesn't leak diary access.
   const diaryAuthedRef = useRef(false);
   const diaryLocked = useAppStore(s => s.diaryLocked);
-  const setDiaryLocked = useAppStore(s => s.setDiaryLocked);
   const [diarySettingsVisible, setDiarySettingsVisible] = useState(false);
   // App-level blur: the focus-effect cleanup below covers tab switches, but
   // not the home button / app switcher — without this, a locked diary left
@@ -354,9 +145,8 @@ export default function NotesScreen() {
     return () => sub.remove();
   }, [setDiaryMode]);
 
-  // Interaction States
-  const [viewingImages, setViewingImages] = useState<ViewedPhotos | null>(null);
   const [activeAudioUri, setActiveAudioUri] = useState<string | null>(null);
+  const player = useMemo(() => ({ activeAudioUri, setActiveAudioUri }), [activeAudioUri]);
   // `key` is new for every opening, so the editor always starts from scratch.
   const [editor, setEditor] = useState<{ key: number; open: boolean; note: Note | null; draft?: NoteDraft; parentId?: string; read?: boolean } | null>(null);
   // Notes the app was closed on while auto-save is off. Everything else is saved here.
@@ -367,8 +157,7 @@ export default function NotesScreen() {
   const [readingCapsule, setReadingCapsule] = useState<Note | null>(null);
 
   // Group management
-  const [groupModal, setGroupModal] = useState<{ group: string; action: "rename" | "delete" } | null>(null);
-  const [renameText, setRenameText] = useState("");
+  const [groupModal, setGroupModal] = useState<{ opened: number; visible: boolean; group: string }>({ opened: 0, visible: false, group: "" });
   
   const [confirmModal, setConfirmModal] = useState<ConfirmRequest | null>(null);
 
@@ -447,13 +236,12 @@ export default function NotesScreen() {
       // The note is its own window and answers Back itself.
       if (editor?.open) return true;
       if (readingCapsule) { setReadingCapsule(null); return true; }
-      if (viewingImages) { setViewingImages(null); return true; }
       if (sheetIndex >= 0) { storageSheetRef.current?.dismiss(); return true; }
       return false;
     };
     const backHandler = BackHandler.addEventListener("hardwareBackPress", backAction);
     return () => backHandler.remove();
-  }, [sheetIndex, viewingImages, editor, readingCapsule]);
+  }, [sheetIndex, editor, readingCapsule]);
 
   const handleOpenCapsule = useCallback((note: Note) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
@@ -611,6 +399,8 @@ export default function NotesScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoodComposer({ key: Date.now(), open: true, note, day, opts });
   }, []);
+  const openEntry = useCallback((note: Note) => openMoodComposer(note), [openMoodComposer]);
+  const writeAbout = useCallback((day: number, opts?: CreateOpts) => openMoodComposer(null, day, opts), [openMoodComposer]);
   // An entry whose day is being changed from its long-press menu.
   const [redating, setRedating] = useState<Note | null>(null);
 
@@ -626,53 +416,10 @@ export default function NotesScreen() {
 
   const handleGroupLongPress = useCallback((group: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setRenameText(group);
-    setGroupModal({ group, action: "rename" });
+    setGroupModal(m => ({ opened: m.opened + 1, visible: true, group }));
   }, []);
-
-  const handleRenameGroup = useCallback(() => {
-    if (!groupModal || !renameText.trim()) return;
-    const oldGroup = groupModal.group;
-    const newGroup = renameText.trim().toLowerCase();
-    if (newGroup === oldGroup) { setGroupModal(null); return; }
-    const allNotes = useAppStore.getState().notes;
-    const performRename = () => {
-      allNotes.filter(n => n.group === oldGroup).forEach(n => {
-        addOrUpdateNote({ ...n, group: newGroup });
-      });
-      if (activeFilter === oldGroup) setActiveFilter(newGroup);
-      setGroupModal(null);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    };
-    // If the target group name already exists, renaming silently merges the
-    // two groups. That's surprising data loss in the user's mental model
-    // (their notes "moved into" another folder). Surface the merge as an
-    // explicit confirmation instead.
-    const targetExists = allNotes.some(n => n.group === newGroup);
-    if (targetExists) {
-      const movingCount = allNotes.filter(n => n.group === oldGroup).length;
-      setGroupModal(null);
-      setConfirmModal({
-        title: tr('Merge into existing group?'),
-        message: tr(movingCount === 1 ? '"{newGroup}" already exists. {movingCount} note from "{oldGroup}" will be merged into it.' : '"{newGroup}" already exists. {movingCount} notes from "{oldGroup}" will be merged into it.', { newGroup, movingCount, oldGroup }),
-        label: tr('Merge'),
-        onConfirm: () => { setConfirmModal(null); performRename(); },
-      });
-      return;
-    }
-    performRename();
-  }, [groupModal, renameText, activeFilter, addOrUpdateNote]);
-
-  const handleDeleteGroup = useCallback(() => {
-    if (!groupModal) return;
-    const allNotes = useAppStore.getState().notes;
-    allNotes.filter(n => n.group === groupModal.group).forEach(n => {
-      addOrUpdateNote({ ...n, group: undefined });
-    });
-    setActiveFilter("$SYS_ALL");
-    setGroupModal(null);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  }, [groupModal, addOrUpdateNote]);
+  // The filter goes along with a folder that gets another name, or back to all notes when it is gone.
+  const handleGroupMoved = (to: string | undefined) => setActiveFilter(on => (to === undefined ? "$SYS_ALL" : on === groupModal.group ? to : on));
 
   /** Opens the page ready to write. Notes from the list open to be read: handleOpenNote. */
   const openEditor = (note: Note | null, draft?: NoteDraft) => {
@@ -743,7 +490,7 @@ export default function NotesScreen() {
                   if (prev) setSearchText('');
                   return !prev;
                 });
-              }} hitSlop={15}><Feather name="search" size={20} color={isSearchOpen ? theme.textMain : theme.textMain} /></TouchableOpacity>
+              }} hitSlop={15}><Feather name="search" size={20} color={theme.textMain} /></TouchableOpacity>
               {/* Storage hidden in diary mode — diary entries don't get
                   archived to a separate place; archiving and deleting them
                   happen via long-press on each entry instead. Mixing the
@@ -834,37 +581,16 @@ export default function NotesScreen() {
                 notes={diaryNotes}
                 isDarkMode={isDarkMode}
                 calSystem={calendarType}
-                onOpen={(n) => openMoodComposer(n)}
+                onOpen={openEntry}
                 onLongPress={openDiaryActionsFor}
-                onCreate={(day, opts) => openMoodComposer(null, day, opts)}
+                onCreate={writeAbout}
                 onLine={keepLine}
                 onMood={keepMood}
-                player={{ activeAudioUri, setActiveAudioUri }}
+                player={player}
                 searchQuery={searchQuery}
               />
             ) : searchQuery.trim().toLowerCase() === "help" ? (
-              <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 120 }}>
-                <View style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                  <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: "900", marginBottom: 16, letterSpacing: -0.3 }}>{tr("You're not alone.")}</Text>
-                  <View style={{ gap: 16 }}>
-                    {[
-                      { label: tr('Crisis Text Line'), detail: tr('Text HOME to 741741'), region: tr('US') },
-                      { label: tr('National Suicide Prevention'), detail: tr('988 (call or text)'), region: tr('US') },
-                      { label: "Samaritans", detail: "116 123", region: tr('UK') },
-                      { label: "Befrienders Worldwide", detail: "befrienders.org", region: tr('Global') },
-                      { label: "AASRA", detail: "9820466726", region: tr('India') },
-                    ].map((r, i) => (
-                      <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 15, fontWeight: "700" }}>{r.label}</Text>
-                          <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "600", marginTop: 2 }}>{r.detail}</Text>
-                        </View>
-                        <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: "800", opacity: 0.5 }}>{r.region}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </ScrollView>
+              <HelpLines theme={theme} />
             ) : feedData.length === 0 ? (
               <View style={{ flex: 1, justifyContent: "center", paddingBottom: 60 }}>
                 {searchQuery ? <EmptyState scene="lens" title={tr('No results.')} body={tr('Try a different search.')} theme={theme} />
@@ -880,7 +606,7 @@ export default function NotesScreen() {
                 renderItem={renderItem}
                 // A sealed one is another kind of card: a cell keeps to its kind, or it would be built anew.
                 getItemType={({ note }) => (note.isSealed ? "capsule" : "note")}
-                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
+                contentContainerStyle={FEED_PADDING}
               />
             )}
           </Animated.View>
@@ -894,79 +620,19 @@ export default function NotesScreen() {
             />
           )}
 
-          {/* DIARY ENTRY ACTIONS — long-press on a diary entry opens this
-              compact sheet with Edit and Delete. We don't offer archive
-              here because diary entries are private memory, not workflow
-              items that benefit from a separate "set aside" state. */}
-          <Sheet visible={!!diaryActionTarget} onClose={() => setDiaryActionTarget(null)} theme={theme} dim={0.65} gripGap={18} style={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 16) + 12 }}>
-            <SheetPull>
-              <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 }}>
-                {tr('DIARY ENTRY')}
-              </Text>
-              <TouchableOpacity
-                onPress={() => {
-                  const target = diaryActionTarget;
-                  setDiaryActionTarget(null);
-                  if (target) setTimeout(() => openMoodComposer(target), LEAVE + 40);
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
-              >
-                <Feather name="edit-3" size={18} color={theme.textMain} />
-                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Edit')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  const target = diaryActionTarget;
-                  setDiaryActionTarget(null);
-                  if (target) setTimeout(() => setRedating(target), LEAVE + 40);
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
-              >
-                <Feather name="calendar" size={18} color={theme.textMain} />
-                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Change the date')}</Text>
-              </TouchableOpacity>
-              {/* The full editor: a title, formatting and everything attached. */}
-              <TouchableOpacity
-                onPress={() => {
-                  const target = diaryActionTarget;
-                  setDiaryActionTarget(null);
-                  if (target) setTimeout(() => openEditor(target), LEAVE + 40);
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
-              >
-                <Feather name="maximize-2" size={18} color={theme.textMain} />
-                <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 15 }}>{tr('Full editor')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  const target = diaryActionTarget;
-                  setDiaryActionTarget(null);
-                  if (target) {
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                    setConfirmModal({
-                      title: tr('Delete this entry?'),
-                      message: tr('The text, photos, voice memos and videos in this diary entry will be permanently removed.'),
-                      label: tr('Delete'),
-                      onConfirm: () => {
-                        deleteNotesForever([target.id]);
-                        setConfirmModal(null);
-                      },
-                    });
-                  }
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 14, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 18 }}
-              >
-                <Feather name="trash-2" size={18} color={theme.danger} />
-                <Text style={{ color: theme.danger, fontWeight: '800', fontSize: 15 }}>{tr('Delete')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setDiaryActionTarget(null)}
-                style={{ paddingVertical: 14, alignItems: 'center', borderRadius: 14, backgroundColor: theme.textMain }}
-              >
-                <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 14 }}>{tr('Cancel')}</Text>
-              </TouchableOpacity>
-            </SheetPull>
-          </Sheet>
+          <DiaryEntrySheet
+            entry={diaryActionTarget} theme={theme} bottom={insets.bottom} onClose={() => setDiaryActionTarget(null)}
+            onEdit={openEntry} onRedate={setRedating} onFullEditor={openEditor}
+            onDelete={(entry) => {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+              setConfirmModal({
+                title: tr('Delete this entry?'),
+                message: tr('The text, photos, voice memos and videos in this diary entry will be permanently removed.'),
+                label: tr('Delete'),
+                onConfirm: () => { deleteNotesForever([entry.id]); setConfirmModal(null); },
+              });
+            }}
+          />
 
           {moodComposer && (
             <MoodDiaryComposer
@@ -982,163 +648,25 @@ export default function NotesScreen() {
             onPick={(day) => { if (redating) addOrUpdateNote({ ...redating, entryDate: day }); setRedating(null); }}
           />
 
-          {/* DIARY SETTINGS SHEET — diary-only preferences. Currently houses
-              the biometric lock toggle. Anything else diary-specific (export,
-              On-This-Day cadence, future stats) belongs here too so the
-              diary doesn't pollute the app-wide settings surface. */}
-          <Sheet visible={diarySettingsVisible} onClose={() => setDiarySettingsVisible(false)} theme={theme} dim={0.65} gripGap={18} style={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 16) + 16 }}>
-            <SheetPull>
-              <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginBottom: 4 }}>{tr('Diary settings')}</Text>
-              <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 20 }}>
-                {tr("Tied to this device. Defers all auth to your phone's lock system.")}
-              </Text>
-              <View style={{ backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
-                  <Feather name={diaryLocked ? 'lock' : 'unlock'} size={16} color={theme.textMain} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Lock diary')}</Text>
-                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
-                    {tr('Biometric or device PIN required to enter diary mode.')}
-                  </Text>
-                </View>
-                <Switch
-                  value={diaryLocked}
-                  onValueChange={async (next) => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    // Turning lock ON: confirm hardware/enrollment so users
-                    // don't enable a setting they can't satisfy. If their
-                    // device has no biometrics enrolled, leave the toggle
-                    // off and surface a one-line explanation.
-                    if (next && !await hasPhoneLock().catch(() => true)) {
-                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                      setConfirmModal({
-                        title: tr('No biometric set up'),
-                        message: tr('Set up Face ID, Touch ID, or a device PIN in your phone settings first, then come back to enable this.'),
-                        label: tr('OK'),
-                        onConfirm: () => setConfirmModal(null),
-                      });
-                      return;
-                    }
-                    // Turning lock OFF: clear the cached auth so a
-                    // re-enable doesn't silently inherit the existing
-                    // session's auth — make the user re-prove next time.
-                    if (!next) diaryAuthedRef.current = false;
-                    setDiaryLocked(next);
-                  }}
-                  trackColor={{ true: theme.textMain }}
-                  thumbColor="#FFF"
-                />
-              </View>
-              {/* Export diary — single markdown bundle with YAML
-                  frontmatter per entry. Anti-lock-in trust feature. The
-                  OS share sheet appears so the user can save to Files,
-                  Drive, or send themselves. */}
-              <TouchableOpacity
-                onPress={async () => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  const all = useAppStore.getState().notes;
-                  const res = await exportNotesAsMarkdown(all, 'diary');
-                  if (res.ok && res.videosLeftOut > 0) {
-                    setConfirmModal({ title: tr('Export diary'), message: videosLeftOutText(res.videosLeftOut), label: tr('OK'), onConfirm: () => setConfirmModal(null) });
-                  }
-                  if (!res.ok) {
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-                    setConfirmModal({
-                      title: tr('Export failed'),
-                      message: res.reason,
-                      label: tr('OK'),
-                      onConfirm: () => setConfirmModal(null),
-                    });
-                  }
-                }}
-                style={{ backgroundColor: theme.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}
-              >
-                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
-                  <Feather name="download" size={16} color={theme.textMain} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14, marginBottom: 2 }}>{tr('Export diary')}</Text>
-                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '600' }}>
-                    {tr('ZIP with all entries, photos, voice memos and videos.')}
-                  </Text>
-                </View>
-                <Feather name={dirIcon('chevron-right')} size={16} color={theme.textSub} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setDiarySettingsVisible(false)} style={{ alignItems: 'center', paddingVertical: 14, marginTop: 12 }}>
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '700' }}>{tr('Done')}</Text>
-              </TouchableOpacity>
-            </SheetPull>
-          </Sheet>
-
-          {/* READER VIEW (When unsealed) */}
-          <Modal visible={!!readingCapsule} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setReadingCapsule(null)}>
-           <View style={{ flex: 1, backgroundColor: theme.surface }}>
-              <SafeAreaView style={{ flex: 1 }}>
-                <TouchableOpacity style={s.closeReader} onPress={() => setReadingCapsule(null)}>
-                  <Feather name="x" size={24} color={theme.textMain} />
-                </TouchableOpacity>
-                <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-                  {readingCapsule && (
-                    <View style={[s.readerBase, { backgroundColor: theme.surface, padding: 40 }]}>
-                        <View style={{ marginBottom: 30 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                                <View style={{ width: 12, height: 2, backgroundColor: artAccent }} />
-                                <Text style={s.minimalMeta}>{tr('ARCHIVE ENTRY: {date}', { date: formatDisplayDate(readingCapsule.createdAt, calendarType) })}</Text>
-                            </View>
-                            <Text style={[s.minimalTitle, { color: theme.textMain }]}>{readingCapsule.title}</Text>
-                        </View>
-                        
-                        <View style={{ flexDirection: 'row', gap: 20 }}>
-                            <View style={{ flex: 1 }}>
-                                <NoteContent note={readingCapsule} accent={theme.textMain} theme={theme} player={{ activeAudioUri, setActiveAudioUri }} onOpenPhotos={setViewingImages} />
-                            </View>
-                        </View>
-                    </View>
-                  )}
-                </ScrollView>
-              </SafeAreaView>
-           </View>
-          </Modal>
-
-          {/* GROUP MANAGEMENT MODAL */}
-          <Modal visible={!!groupModal} transparent animationType="fade" onRequestClose={() => setGroupModal(null)}>
-            <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", padding: 24 }}>
-              <View style={{ backgroundColor: theme.surface, width: "100%", maxWidth: 340, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: "900", marginBottom: 4 }}>{tr('Manage Group')}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: "600", marginBottom: 20 }}>&quot;{groupModal?.group}&quot;</Text>
-                <TextInput
-                  value={renameText}
-                  onChangeText={setRenameText}
-                  placeholder={tr('New name...')}
-                  placeholderTextColor={theme.textSub}
-                  style={[{ backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, fontWeight: "700", color: theme.textMain, marginBottom: 16 }, persianSafeInputStyle, rtlInputStyle(renameText)]}
-                  autoFocus
-                />
-                <View style={{ gap: 8 }}>
-                  <TouchableOpacity onPress={handleRenameGroup} style={{ paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: theme.textMain }}>
-                    <Text style={{ color: theme.bg, fontWeight: "900", fontSize: 14 }}>{tr('Rename')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={handleDeleteGroup} style={{ paddingVertical: 14, borderRadius: 12, alignItems: "center", backgroundColor: hexToRgba(theme.danger, 0.1) }}>
-                    <Text style={{ color: theme.danger, fontWeight: "800", fontSize: 14 }}>{tr('Remove Group (keep notes)')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => setGroupModal(null)} style={{ paddingVertical: 14, borderRadius: 12, alignItems: "center" }}>
-                    <Text style={{ color: theme.textSub, fontWeight: "800", fontSize: 14 }}>{tr('Cancel')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </Modal>
+          <DiarySettingsSheet
+            visible={diarySettingsVisible} theme={theme} bottom={insets.bottom} onClose={() => setDiarySettingsVisible(false)}
+            onUnlocked={() => { diaryAuthedRef.current = false; }} onSay={(notice) => setConfirmModal({ ...notice, onConfirm: () => setConfirmModal(null) })}
+          />
+          <CapsuleReader letter={readingCapsule} theme={theme} calSystem={calendarType} onClose={() => setReadingCapsule(null)} />
+          {groupModal.opened > 0 && (
+            <GroupModal
+              key={groupModal.opened} visible={groupModal.visible} group={groupModal.group} theme={theme}
+              onClose={() => setGroupModal(m => ({ ...m, visible: false }))} onMoved={handleGroupMoved} onAsk={setConfirmModal}
+            />
+          )}
 
           {/* NARRATOR TOAST */}
           <WhisperToast theme={theme} bottom={16} />
           <UndoToast tab="notes" theme={theme} bottom={16} />
 
-          {/* Last, so it opens above whichever page asked for the photo. */}
-          <PhotoViewer photos={viewingImages} onClose={() => setViewingImages(null)} />
           {confirmModal && <ConfirmModal {...confirmModal} theme={theme} onCancel={() => setConfirmModal(null)} />}
 
-          <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} snapPoints={["100%"]} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
+          <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} snapPoints={SNAPS} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setSheetIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
             <NoteStorage
               tab={storageTab} onTab={setStorageTab} theme={theme} onClose={() => storageSheetRef.current?.dismiss()}
               onRead={setReadingCapsule} onDelete={deleteForever} onForget={forgetCapsule} onEmptyTrash={emptyTrash}
@@ -1149,12 +677,3 @@ export default function NotesScreen() {
     </GestureHandlerRootView>
   );
 }
-
-const s = StyleSheet.create({
-  // Reader Modal Styles
-  readerBase: { flex: 1, minHeight: 800 },
-  closeReader: { position: 'absolute', top: 20, right: 20, zIndex: 10, padding: 15, backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 30 },
-  
-  minimalMeta: { fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1.5, color: '#6B7280' },
-  minimalTitle: { fontSize: 38, fontWeight: '900', letterSpacing: -1.5, lineHeight: 42 },
-});

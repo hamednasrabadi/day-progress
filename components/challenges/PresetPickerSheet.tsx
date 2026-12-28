@@ -25,18 +25,10 @@ import type { Draft } from '../../lib/challengeDrafts';
 import { DOT, num, ratio, tr } from '../../lib/i18n';
 import { isRtl, textAlignFor } from '../../lib/rtl';
 import { SHEET } from '../../lib/springs';
+import { hexToRgba, type Theme } from '../../lib/timelineTheme';
 import { GlidePills } from '../motion/GlidePills';
 import { EmptyState } from '../EmptyState';
 import { Drafts } from './ChallengeDrafts';
-
-type Theme = {
-  bg: string;
-  surface: string;
-  border: string;
-  textMain: string;
-  textSub: string;
-  isDark?: boolean;
-};
 
 type Props = {
   theme: Theme;
@@ -51,14 +43,6 @@ type Props = {
   onStartDraft: (d: Draft) => void;
   onOpenChange: (open: boolean) => void;
 };
-
-function hexToRgba(hex: string, a: number) {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${a})`;
-}
 
 const difficultyLabel = (d: ChallengePreset['difficulty']) => (d === 'light' ? tr('LIGHT') : d === 'moderate' ? tr('MODERATE') : tr('BRUTAL'));
 
@@ -131,11 +115,11 @@ export const PresetPickerSheet = forwardRef<BottomSheetModal, Props>(({ theme, t
 
       {availablePresets.length === 0 && !drafts.length ? (
         // Every preset has been taken or completed: the catalogue is supposed to thin out.
-        <EmptyState scene="summit" title={tr('Catalogue cleared.')} body={tr('Every preset is either active or already won. Build a custom challenge from the + button.')} theme={theme as any} />
+        <EmptyState scene="summit" title={tr('Catalogue cleared.')} body={tr('Every preset is either active or already won. Build a custom challenge from the + button.')} theme={theme} />
       ) : (
         <BottomSheetScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
           <Drafts
-            drafts={drafts} theme={theme as any} first
+            drafts={drafts} theme={theme} first
             onStart={d => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); onStartDraft(d); }}
           />
           {availablePresets.length ? (

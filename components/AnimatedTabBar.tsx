@@ -26,7 +26,7 @@
  * To switch the active colour to white, change ACCENT below.
  */
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View, Pressable, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
@@ -41,6 +41,7 @@ import { getTheme } from '../lib/timelineTheme';
 import { tr } from '../lib/i18n';
 import { uiFont } from '../lib/typography';
 import { DeepWorkStrip } from './deepwork/DeepWorkStrip';
+import { useTabsAhead } from './TabsAhead';
 
 const ACCENT = '#3B82F6';     // active icon + label — a blue that reads on every theme
 const SOFT = { damping: 20, stiffness: 150, mass: 1 };
@@ -59,7 +60,7 @@ const META: Record<string, Face> = {
 /** What a tab shows while it holds its other side. */
 const OTHER_FACE: Record<string, Face | undefined> = { notes: { icon: 'book-open', label: tr('Diary') } };
 
-const TabButton = React.memo(function TabButton({ index, active, name, showLabel, isNew, focused, turned, onPress, inactive, bg, accent }: { index: number; active: SharedValue<number>; name: string; showLabel: boolean; isNew: boolean; focused: boolean; turned: boolean; onPress: () => void; inactive: string; bg: string; accent: string }) {
+const TabButton = React.memo(function TabButton({ index, active, name, showLabel, isNew, focused, turned, onPress, inactive, bg, accent }: { index: number; active: SharedValue<number>; name: string; showLabel: boolean; isNew: boolean; focused: boolean; turned: boolean; /** The same function for as long as the bar lives, so only the two buttons that change are drawn again. */ onPress: (index: number) => void; inactive: string; bg: string; accent: string }) {
   const other = OTHER_FACE[name];
   const faces = other ? [META[name], other] : [META[name]];
   // Driven off `active` (optimistic), NOT a `focused` prop — so it starts on tap.
@@ -78,7 +79,7 @@ const TabButton = React.memo(function TabButton({ index, active, name, showLabel
   const front = useAnimatedStyle(() => ({ opacity: 1 - turn.value }));
   const back = useAnimatedStyle(() => ({ opacity: turn.value }));
   return (
-    <Pressable onPress={onPress} onPressIn={() => { held.value = withTiming(1, { duration: 80 }); }} onPressOut={() => { held.value = withSpring(0, BOUNCE); }} style={styles.tab} accessibilityRole="button" accessibilityState={{ selected: focused }} accessibilityLabel={faces[turned ? 1 : 0].label}>
+    <Pressable onPress={() => onPress(index)} onPressIn={() => { held.value = withTiming(1, { duration: 80 }); }} onPressOut={() => { held.value = withSpring(0, BOUNCE); }} style={styles.tab} accessibilityRole="button" accessibilityState={{ selected: focused }} accessibilityLabel={faces[turned ? 1 : 0].label}>
       <Animated.View style={[{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }, iconWrap]}>
         {faces.map(({ icon }, i) => (
           <Animated.View key={icon} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }, i ? back : front]}>
@@ -111,7 +112,23 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
   // The highlight's source of truth. Set instantly on tap; re-synced to the real
   // navigation index for external changes (back gesture, deep links).
   const active = useSharedValue(state.index);
-  useEffect(() => { active.value = state.index; }, [state.index]);
+  useEffect(() => { active.value = state.index; }, [state.index, active]);
+
+  const latest = useRef({ state, navigation });
+  useEffect(() => { latest.current = { state, navigation }; });
+  const press = useCallback((index: number) => {
+    const { state: now, navigation: nav } = latest.current;
+    const route = now.routes[index];
+    const event = nav.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (now.index === index || event.defaultPrevented) return;
+    active.value = index;                                                 // ← optimistic: footer moves NOW
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    nav.navigate(route.name);
+  }, [active]);
+
+  // Challenges only once it is open: what stands in front of it plays when it is seen.
+  const challengesOpen = useAppStore(s => s.challengesUnlocked || s.allFeaturesUnlocked);
+  useTabsAhead({ state, navigation }, challengesOpen ? ['todo', 'notes', 'challenges'] : ['todo', 'notes']);
 
   // Publish the bar's REAL rendered height so keyboard-anchored bars (Tasks
   // quick-add) can sit flush on the keyboard. See lib/tabBarMetrics.
@@ -136,16 +153,7 @@ export default function AnimatedTabBar({ state, navigation }: BottomTabBarProps)
           isNew = challengesIsNew;
         }
 
-        const focused = state.index === index;
-        const onPress = () => {
-          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (focused || event.defaultPrevented) return;
-          active.value = index;                                                 // ← optimistic: footer moves NOW
-          if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          navigation.navigate(route.name);
-        };
-
-        return <TabButton key={route.key} index={index} active={active} name={route.name} showLabel={showLabel} isNew={isNew} focused={focused} turned={route.name === 'notes' && diary} onPress={onPress} inactive={theme.textSub} bg={theme.bg} accent={accent} />;
+        return <TabButton key={route.key} index={index} active={active} name={route.name} showLabel={showLabel} isNew={isNew} focused={state.index === index} turned={route.name === 'notes' && diary} onPress={press} inactive={theme.textSub} bg={theme.bg} accent={accent} />;
       })}
       </View>
     </View>

@@ -337,6 +337,34 @@ leaveRow('z', 'done', () => ++changed);
 arriveRows(() => { changed++; return ['z']; });
 check('with reduced motion nothing waits', [changed, ...motion()], [4, false, false, {}, []]);
 
+// ─── The rows of the list ───
+{
+  const { habitRows, habitsDue, isDayDone, statusOn } = await load('lib/habitFeed.ts');
+  const { rowKeeper } = await load('lib/rowKeeper.ts');
+  const made = (id, extra = {}) => ({ id, title: id, color: '#000', icon: 'x', history: [], restDays: [], skippedDays: [], createdAt: Date.parse(`${day(-30)}T12:00:00`), targetCount: 1, unit: '', scheduleType: 'days', frequency: [], timeBlock: 'morning', status: 'active', ...extra });
+  const list = [
+    made('water', { targetCount: 3, history: [TODAY, TODAY] }), made('walk', { history: [TODAY] }), made('read', { timeBlock: 'evening', restDays: [TODAY] }), made('gym', { timeBlock: 'evening', skippedDays: [TODAY] }),
+    made('new', { createdAt: Date.now() }), made('later', { scheduleType: 'interval', startDate: day(1), intervalDays: 2 }), made('away', { status: 'archived' }), made('gone', { status: 'retired', retiredAt: day(-3) }),
+    made('first', { timeBlock: 'anytime', chainId: 'c', chainPos: 0, history: [TODAY] }), made('second', { timeBlock: 'anytime', chainId: 'c', chainPos: 1 }),
+  ];
+  const rowsOf = (habits, on = TODAY) => habitRows(habits, habitsDue(habits, on), on, TODAY);
+  check('blocks in order, each with its habits', rowsOf(list).map(r => r.id), ['header-morning', 'water', 'walk', 'new', 'header-evening', 'read', 'gym', 'header-anytime', 'first', 'second']);
+  check('what each says about today', rowsOf(list).filter(r => r.type === 'habit').map(r => [r.count, r.status]), [[2, 'pending'], [1, 'done'], [0, 'pending'], [0, 'rest'], [0, 'skipped'], [1, 'done'], [0, 'pending']]);
+  check('a head counts what is over with, rest and skip too', rowsOf(list).filter(r => r.type === 'header').map(r => [r.completed, r.total]), [[1, 3], [2, 2], [1, 2]]);
+  check('the next of a chain is up, and joined to the one above', rowsOf(list).slice(-2).map(r => [r.chain.pos, r.isNext, r.joinsNext]), [[1, false, true], [2, true, false]]);
+  check('on another day nobody is up', rowsOf(list, day(-1)).some(r => r.isNext), false);
+  check('a habit is not there before it was made', rowsOf(list, day(-1)).some(r => r.id === 'new'), false);
+  check('a day without habits', [rowsOf([]), rowsOf([made('x', { scheduleType: 'interval', startDate: day(3), intervalDays: 2 })])].map(([r]) => r.noHabits), [true, false]);
+  check('a day is done when nothing is pending, and there was something', [isDayDone([], TODAY), isDayDone([list[1], list[2], list[3]], TODAY), isDayDone(list.slice(0, 2), TODAY)], [false, true, false]);
+  check('skipped wins over ticks', statusOn(made('x', { history: [TODAY], skippedDays: [TODAY] }), TODAY), 'skipped');
+  // One tick draws its card and the head over it, and nothing else.
+  const keep = rowKeeper();
+  const before = keep(rowsOf(list));
+  check('the same habits give the same rows', keep(rowsOf([...list])) === before, true);
+  const after = keep(rowsOf(list.map(h => (h.id === 'new' ? { ...h, history: [TODAY] } : h))));
+  check('a tick changes only its own row and its head', after.filter((row, i) => row !== before[i]).map(r => r.id), ['header-morning', 'new']);
+}
+
 // ─── Undo brings back the thing as it was ───
 const { dropUndo, offerUndo, putHabitAway, putNoteAway, useUndo } = await load('lib/undo.ts');
 const offer = () => useUndo.getState().offer;

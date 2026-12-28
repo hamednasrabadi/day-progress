@@ -9,7 +9,7 @@ import type { CalendarSystem } from '../../store/useAppStore';
 import { CalendarPicker } from '../CalendarPicker';
 import { Sheet, SheetPull } from '../motion/Sheet';
 
-export function JumpToDay({ visible, selected, today, calendar, theme, onPick, onClose }: {
+export const JumpToDay = React.memo(function JumpToDay({ visible, selected, today, calendar, theme, onPick, onClose }: {
   visible: boolean; selected: string; today: string; calendar: CalendarSystem; theme: Theme; onPick: (day: string) => void; onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -24,4 +24,4 @@ export function JumpToDay({ visible, selected, today, calendar, theme, onPick, o
       </SheetPull>
     </Sheet>
   );
-}
+});

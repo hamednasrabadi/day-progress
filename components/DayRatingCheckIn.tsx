@@ -22,7 +22,7 @@ import { hexToRgba } from '../lib/timelineTheme';
 import { useAppStore, type DayRating } from '../store/useAppStore';
 import { tr } from '../lib/i18n';
 
-export function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
+export const DayRatingCheckIn = React.memo(function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
   theme: Theme;
   isDarkMode: boolean;
   todayStr: string;
@@ -95,4 +95,4 @@ export function DayRatingCheckIn({ theme, isDarkMode, todayStr }: {
       </View>
     </View>
   );
-}
+});

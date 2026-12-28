@@ -57,7 +57,8 @@ import { askForNotifications } from '../../lib/reminders';
 import { playSfx } from '../../lib/sounds';
 import { byItself } from '../../lib/sync/byItself';
 import { addStep, archiveProject, archiveTask, autoSweep, breakPromise, reclaimProject, reclaimTask, restTask, sweepDone, toggleSubTask, toggleToday, trashTask, undoSweep, wakeRestingTasks } from '../../lib/taskActions';
-import { buildFeed, mostPressing, rowKeeper, type FeedRow } from '../../lib/taskFeed';
+import { rowKeeper } from '../../lib/rowKeeper';
+import { buildFeed, mostPressing, type FeedRow } from '../../lib/taskFeed';
 import { promiseDeadlinePassed } from '../../lib/taskRules';
 import { Text } from '../../lib/typography';
 import { FEATURE_IDS, isUnlocked, useIsUnlocked } from '../../lib/unlocks';
@@ -388,11 +389,11 @@ export default function TodoScreen() {
           {inCircles ? null : <QuickAddBar theme={theme} onAdded={firstTaskAdded} />}
           <WhisperToast theme={theme} bottom={76} />
 
-          <TaskEditor
+          {editor.opened > 0 ? <TaskEditor
             key={editor.opened} visible={editor.visible} task={editor.task} projectId={editor.projectId} sectionId={editor.sectionId} forToday={editor.forToday}
             projects={activeProjects} theme={theme} calSystem={calendarType}
             onClose={() => setEditor(e => ({ ...e, visible: false }))} onAdded={firstTaskAdded}
-          />
+          /> : null}
           <ProjectEditorSheet ref={projectEditor} theme={theme} />
           <ProjectSheet
             ref={projectSheet} theme={theme} calSystem={calendarType} seedInfoOf={feed.seedInfoOf} now={now}

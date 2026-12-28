@@ -153,7 +153,7 @@ A few things worth pointing out for anyone reviewing the code:
 ```
 day-progress/
 ├── app/                          # expo-router screens
-│   ├── _layout.tsx               # root: nav theme, alarms, notifications, unlock triggers
+│   ├── _layout.tsx               # root: nav theme, alarms, notifications, watchers
 │   └── (tabs)/                   # four-tab bottom navigator (custom AnimatedTabBar)
 │       ├── _layout.tsx           # tab bar + screen options
 │       ├── index.tsx             # redirect → habits (the anchor route)
@@ -172,17 +172,21 @@ day-progress/
 │   ├── GrowthIntro.tsx              # first-launch progressive-unlock intro
 │   ├── DepthMap.tsx                 # day-30 "depth map" of features
 │   ├── Whisper.tsx                  # ambient unlock-announcement bar
-│   ├── UnlockDot.tsx                # "new" dot for freshly unlocked features
+│   ├── TabsAhead.tsx                # makes the other tabs while nothing is touched, and lets them rest
+│   ├── UnlockWatcher.tsx            # opens features from the counters, without drawing the root
 │   ├── DayConqueredVariations.tsx   # "Eclipse" celebration variants
 │   ├── CalendarPicker.tsx           # Gregorian + Shamsi date picker
 │   ├── ColorPicker.tsx, ColorMixer.tsx  # ready-made colors, and mixing your own
 │   ├── EmptyState.tsx               # empty places, each with its own drawing
-│   ├── challenges/                  # Challenge UI (preset picker)
+│   ├── habits/                      # Habits UI: card, header, rows, editor, one file per sheet
+│   ├── challenges/                  # Challenges UI: lists, card, page, editor, ledger, narrator, the lock in front
 │   ├── tasks/                       # Tasks UI: card, feed rows, editor, one file per sheet
 │   ├── deepwork/                    # Deep Work: session, host, strip, timer, picker, reflection
-│   └── notes/                       # Notes UI (NoteEditor, LiveInput, PageTabs, DiaryView, VideoNoteRecorder)
+│   └── notes/                       # Notes UI (NoteEditor, LiveInput, PageTabs, DiaryView, SkyTile, VideoNoteRecorder)
 ├── lib/
 │   ├── habitScore.ts                # single-source-of-truth habit scoring
+│   ├── habitFeed.ts                 # the rows of the Habits tab (pure)
+│   ├── rowKeeper.ts                 # rows that say the same stay the same objects (pure)
 │   ├── intentRollover.ts            # a new day: open intents come to today (rules: intentRules.ts)
 │   ├── recurrence.ts                # task next-occurrence engine (Node-checked)
 │   ├── taskRules.ts                 # Today, urgency, order, chains, sweep, finishing a task (pure)

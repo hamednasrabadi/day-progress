@@ -16,7 +16,7 @@ import { partsOf, weekOf } from '../../lib/diaryDays';
 import { dirIcon } from '../../lib/rtl';
 import type { Paper } from './shared';
 import { SkyTile } from './SkyTile';
-import type { DayLook } from './WeekGrid';
+import type { DayLook } from './DaySky';
 
 /** "21 to 27 Azar", with the month on both ends when the week crosses one. */
 export function weekLabel(week: string[], calSystem: CalendarSystem): string {

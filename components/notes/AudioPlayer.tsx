@@ -6,7 +6,7 @@
  * the players you want to coordinate.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Text } from '../../lib/typography';
 import { Audio } from 'expo-av';
@@ -46,6 +46,10 @@ export function AudioPlayer({
   useEffect(() => {
     return sound ? () => { sound.unloadAsync().catch(() => {}); } : undefined;
   }, [sound]);
+  // The page can close, or the button be tapped again, while the file is still being opened.
+  const gone = useRef(false);
+  const opening = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
 
   const togglePlayback = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -60,7 +64,8 @@ export function AudioPlayer({
           await sound.playAsync();
           setIsPlaying(true);
         }
-      } else {
+      } else if (!opening.current) {
+        opening.current = true;
         setActiveAudioUri(uri);
         const { sound: newSound } = await Audio.Sound.createAsync(
           { uri },
@@ -70,16 +75,19 @@ export function AudioPlayer({
               if (status.durationMillis) setProgress(status.positionMillis / status.durationMillis);
               if (status.didJustFinish) {
                 setIsPlaying(false);
-                newSound.pauseAsync();
+                newSound.pauseAsync().catch(() => {});
                 setProgress(1);
               }
             }
           }
         );
+        opening.current = false;
+        if (gone.current) { newSound.unloadAsync().catch(() => {}); return; }
         setSound(newSound);
         setIsPlaying(true);
       }
     } catch (e) {
+      opening.current = false;
       console.warn('Playback failed', e);
     }
   };

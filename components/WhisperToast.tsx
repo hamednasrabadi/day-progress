@@ -10,7 +10,7 @@ import { hexToRgba, type Theme } from '../lib/timelineTheme';
 import { Text } from '../lib/typography';
 import { hushWhisper, useWhisper } from '../lib/whisper';
 
-export function WhisperToast({ theme, bottom }: {
+export const WhisperToast = React.memo(function WhisperToast({ theme, bottom }: {
   theme: Pick<Theme, 'surface' | 'border' | 'textMain' | 'accent' | 'isDark'>;
   /** Room for what stands at the bottom of this tab. */
   bottom: number;
@@ -38,4 +38,4 @@ export function WhisperToast({ theme, bottom }: {
       </Pressable>
     </Animated.View>
   );
-}
+});

@@ -596,7 +596,3 @@ export const CHALLENGE_PRESETS: ChallengePreset[] = [
     difficulty: 'moderate',
   },
 ];
-
-export function getPresetsByCategory(cat: PresetCategory): ChallengePreset[] {
-  return CHALLENGE_PRESETS.filter(p => p.category === cat);
-}

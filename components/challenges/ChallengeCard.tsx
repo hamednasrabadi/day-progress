@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { Easing, FadeOut, LinearTransition, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeOut, LinearTransition, useAnimatedProps, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useAppStore, type CalendarSystem, type Challenge } from '../../store/useAppStore';
 import { computeChain } from '../../lib/challengeChain';
 import { paceBehind } from '../../lib/challengePace';
@@ -36,10 +36,12 @@ function metaOf(c: Challenge, calSystem: CalendarSystem): string {
   return `${rosterStatus(c, computeChain(c))}${DOT}${rosterDeadline(c, calSystem)}`;
 }
 
-export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, theme, calSystem, index, still, metaOverride, titleDim, onOpen, onHold, onLog }: {
+export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, theme, calSystem, index, still, sweep, metaOverride, titleDim, onOpen, onHold, onLog }: {
   challenge: Challenge; theme: Theme; calSystem: CalendarSystem; index: number;
   /** Drawn as it stands: the face of the page that opens from it. */
   still?: boolean;
+  /** Counts the openings of the tab: at each one the colour runs in again. */
+  sweep?: SharedValue<number>;
   /** The line under the name, when the card is a preview of something not made yet. */
   metaOverride?: string;
   /** The name is only a placeholder. */
@@ -66,12 +68,18 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
   const fill = useSharedValue(still ? pct : 0);
   const press = useSharedValue(0);
   const mounted = useRef(false);
+  const wait = Math.min(index, 8) * 50 + 80;
   useEffect(() => {
     if (mounted.current) { fill.value = withSpring(pct, { damping: 15, stiffness: 150 }); return; }
     mounted.current = true;
     if (still) return;
-    fill.value = withDelay(Math.min(index, 8) * 50 + 80, withTiming(pct, { duration: 700, easing: Easing.out(Easing.cubic) }));
-  }, [pct, fill, index, still]);
+    fill.value = withDelay(wait, withTiming(pct, { duration: 700, easing: Easing.out(Easing.cubic) }));
+  }, [pct, fill, wait, still]);
+  useAnimatedReaction(() => sweep?.value ?? 0, (now, before) => {
+    if (before === null || now === before) return;
+    fill.value = 0;
+    fill.value = withDelay(wait, withTiming(pct, { duration: 700, easing: Easing.out(Easing.cubic) }));
+  }, [sweep, pct, wait]);
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.value * 0.02 }] }));
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   // A row, so it starts at the bar's own end in either direction: left and right are swapped by the

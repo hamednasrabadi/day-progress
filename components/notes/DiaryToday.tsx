@@ -15,14 +15,17 @@ import { Text, TextInput } from '../../lib/typography';
 import { tr } from '../../lib/i18n';
 import { firstWeeksDay, periodOf } from '../../lib/diaryYear';
 import { dirIcon, inputAlignFor, inputIsRtl, persianSafeInputStyle } from '../../lib/rtl';
-import { useMinute } from '../../lib/useMinute';
+import { useFromClock } from '../../lib/useMinute';
+import type { DayLook } from './DaySky';
 import { DiaryIntent } from './DiaryIntent';
 import { FirstWeeks } from './FirstWeeks';
 import { PROMPTS, type CreateOpts } from './MoodDiaryComposer';
 import { MoodCard } from './MoodCard';
 import type { Paper } from './shared';
-import { WeekGrid, type DayLook } from './WeekGrid';
+import { WeekGrid } from './WeekGrid';
 import { YesterdayCard } from './YesterdayCard';
+
+const readPeriod = () => periodOf(new Date().getHours());
 
 /** One line to write on, with the camera, the microphone and the whole page beside it. A line left in it is kept as an entry when the keyboard goes. */
 function WritingLine({ paper: C, onLine, onOpen }: { paper: Paper; onLine: (text: string) => void; onOpen: (opts?: CreateOpts) => void }) {
@@ -89,7 +92,7 @@ export function DiaryToday({ day, today, first, mood, yesterday, calSystem, pape
   onYear: () => void;
 }) {
   const question = (PROMPTS[mood ?? '_none'] ?? PROMPTS._none)[0];
-  const period = periodOf(new Date(useMinute()).getHours());
+  const period = useFromClock(readPeriod);
   const morning = period === 'morning';
   const plan = <DiaryIntent today={today} paper={C} evening={period === 'evening'} />;
   const weeks = firstWeeksDay(first, today) !== null

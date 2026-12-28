@@ -2,7 +2,7 @@
  * Progressive unlock trigger engine — runs every state-change tick to decide
  * which features should be revealed to the user based on their actual usage.
  *
- * Called once from the root layout with an AppStateForUnlocks snapshot
+ * Called once from components/UnlockWatcher with an AppStateForUnlocks snapshot
  * assembled from every tab's store. The hook iterates the trigger table on
  * each change, skips any feature already unlocked, and dispatches:
  *   1. unlock(featureId)        — flips the persistent flag
@@ -14,9 +14,9 @@
  * needing per-call gating logic.
  *
  * Per-tab triggers are added in subsequent prompts. The scaffold lives here
- * with an empty triggers array so the call site in app/_layout.tsx is wired
+ * with an empty triggers array so its call site is wired
  * from day one — when the trigger conditions arrive, they slot in without
- * touching the root layout.
+ * touching it.
  */
 
 import { useEffect } from 'react';

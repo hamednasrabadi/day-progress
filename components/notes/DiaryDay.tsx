@@ -28,7 +28,7 @@ import type { PlayerState } from './MediaBlock';
 import { MoodRow } from './MoodRow';
 import { moodById, paperTheme, type Paper } from './shared';
 import { SkyTile } from './SkyTile';
-import type { DayLook } from './WeekGrid';
+import type { DayLook } from './DaySky';
 import type { CreateOpts } from './MoodDiaryComposer';
 import { VideoBlock } from './VideoBlock';
 

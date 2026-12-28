@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { EMPTY, HORIZON, SKY } from './skyTile';
 
-export function SkyCard({ mood, width, height, dark }: { mood: string | null; width: number; height: number; dark?: boolean }) {
+export const SkyCard = React.memo(function SkyCard({ mood, width, height, dark }: { mood: string | null; width: number; height: number; dark?: boolean }) {
   const u = height / HORIZON;           // pixels per tile unit
   const w = width / u;                  // the width in tile units
   const spec = mood ? SKY[mood] : undefined;
@@ -52,4 +52,4 @@ export function SkyCard({ mood, width, height, dark }: { mood: string | null; wi
       </Svg>
     </View>
   );
-}
+});

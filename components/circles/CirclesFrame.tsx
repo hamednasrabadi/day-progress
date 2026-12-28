@@ -6,14 +6,13 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { circles, isSignedOut, showCircles, useCircles } from '../../lib/circles';
 import { useInvite } from '../../lib/circles/invite';
 import { belongsIn, dayOf, withPending, type Circle, type Kind } from '../../lib/circles/rules';
-import { getFormatDateStr } from '../../lib/days';
 import { tr } from '../../lib/i18n';
 import { openProfile, useProfileSheet } from '../../lib/profileSheet';
 import { GLIDE_MS } from '../../lib/rowMotion';
 import { useSyncStatus } from '../../lib/sync';
 import type { Theme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
-import { useMinute } from '../../lib/useMinute';
+import { useToday } from '../../lib/useMinute';
 import { EmptyState, type SceneName } from '../EmptyState';
 import { CircleSheet } from './CircleSheet';
 import { StartSheet, type StartMode } from './StartSheet';
@@ -24,7 +23,7 @@ type Said = { scene: SceneName; title: string; body: string };
 export function useMyCircles(kind: Kind) {
   const { me, feed, queue, seen, state, refused } = useCircles();
   const user = useSyncStatus((s) => s.user);
-  const today = getFormatDateStr(new Date(useMinute()));
+  const today = useToday();
   const list = useMemo(() => {
     const over = (c: Circle) => (c.kind !== 'tasks' && dayOf(c, today).state === 'over' ? 1 : 0);
     return withPending(feed, queue, me).filter((c) => belongsIn(kind, c)).sort((a, b) => over(a) - over(b));

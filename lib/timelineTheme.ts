@@ -28,24 +28,33 @@ export type Theme = {
 // dark theme (isDark: true) so status bars and every isDark branch behave.
 export type ThemeMode = 'light' | 'dark' | 'blue' | 'sovereign';
 
+// One object each, for as long as the app lives: a card that gets the same theme again rests.
+const THEMES: Record<ThemeMode, Theme> = {
+  light: { bg: '#F8F9FA', surface: '#FFFFFF', border: '#E5E5EA', textMain: '#111111', textSub: '#888888', danger: '#F43F5E', success: '#10B981', freeze: '#F59E0B', accent: '#3B82F6', strength: ['#4F46E5', '#0E7490'], isDark: false },
+  dark: { bg: '#121214', surface: '#1C1C20', border: '#2C2C30', textMain: '#F4F4F5', textSub: '#8A8A92', danger: '#F43F5E', success: '#10B981', freeze: '#F59E0B', accent: '#3B82F6', strength: ['#818CF8', '#22D3EE'], isDark: true },
+  blue: { bg: '#0B1A2B', surface: '#122A40', border: '#1E3A52', textMain: '#E8F0F8', textSub: '#7FA0BC', danger: '#F43F5E', success: '#10B981', freeze: '#F59E0B', accent: '#82AAFF', strength: ['#818CF8', '#22D3EE'], isDark: true },
+  // Hidden easter-egg theme: obsidian, with amethyst kept for what is active. The ground is almost black and
+  // the status colors are a shade softer, so nothing outshines the accent. Only awakened by going far beyond
+  // the Challenges unlock conditions; not selectable in Settings until then.
+  sovereign: { bg: '#0E0B15', surface: '#191424', border: '#2E2740', textMain: '#F1EDF8', textSub: '#A398B8', danger: '#F2708A', success: '#3CC99A', freeze: '#E2B15C', accent: '#B18CF5', strength: ['#8F86E0', '#C3A6F7'], isDark: true },
+};
+
 export function getTheme(mode: ThemeMode | boolean): Theme {
   // Tolerate the legacy boolean (true→dark, false→light) so any caller that
   // hasn't moved to themeMode yet keeps working during the migration.
   const m: ThemeMode = mode === true ? 'dark' : mode === false ? 'light' : mode;
-  switch (m) {
-    case 'sovereign':
-      // Hidden easter-egg theme: obsidian, with amethyst kept for what is active. The ground is
-      // almost black and the status colors are a shade softer, so nothing outshines the accent.
-      // Only awakened by going far beyond the Challenges unlock conditions; not selectable in
-      // Settings until then.
-      return { bg: '#0E0B15', surface: '#191424', border: '#2E2740', textMain: '#F1EDF8', textSub: '#A398B8', danger: '#F2708A', success: '#3CC99A', freeze: '#E2B15C', accent: '#B18CF5', strength: ['#8F86E0', '#C3A6F7'], isDark: true };
-    case 'blue':
-      return { bg: '#0B1A2B', surface: '#122A40', border: '#1E3A52', textMain: '#E8F0F8', textSub: '#7FA0BC', danger: '#F43F5E', success: '#10B981', freeze: '#F59E0B', accent: '#82AAFF', strength: ['#818CF8', '#22D3EE'], isDark: true };
-    case 'dark':
-      return { bg: '#121214', surface: '#1C1C20', border: '#2C2C30', textMain: '#F4F4F5', textSub: '#8A8A92', danger: '#F43F5E', success: '#10B981', freeze: '#F59E0B', accent: '#3B82F6', strength: ['#818CF8', '#22D3EE'], isDark: true };
-    default:
-      return { bg: '#F8F9FA', surface: '#FFFFFF', border: '#E5E5EA', textMain: '#111111', textSub: '#888888', danger: '#F43F5E', success: '#10B981', freeze: '#F59E0B', accent: '#3B82F6', strength: ['#4F46E5', '#0E7490'], isDark: false };
-  }
+  return THEMES[m] ?? THEMES.light;
+}
+
+/** The app's themes with something added to each, made once per theme (see THEMES). */
+export function extendTheme<Extra extends object>(extra: (base: Theme, mode: ThemeMode) => Extra): (mode: ThemeMode) => Theme & Extra {
+  const made = new Map<Theme, Theme & Extra>();
+  return (mode) => {
+    const base = getTheme(mode);
+    let theme = made.get(base);
+    if (!theme) made.set(base, theme = { ...base, ...extra(base, mode) });
+    return theme;
+  };
 }
 
 /**
@@ -58,18 +67,6 @@ export function hexToRgba(hex: string, a: number): string {
   const g = parseInt(h.slice(2, 4), 16);
   const b = parseInt(h.slice(4, 6), 16);
   return `rgba(${r},${g},${b},${a})`;
-}
-
-/**
- * Darken a hex color by `amount` (0..1). Used for the active-block progress
- * fill — same family as the slab color, stronger weight.
- */
-export function darken(hex: string, amount: number): string {
-  const h = hex.replace('#', '');
-  const r = Math.max(0, Math.floor(parseInt(h.slice(0, 2), 16) * (1 - amount)));
-  const g = Math.max(0, Math.floor(parseInt(h.slice(2, 4), 16) * (1 - amount)));
-  const b = Math.max(0, Math.floor(parseInt(h.slice(4, 6), 16) * (1 - amount)));
-  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
 
 // Cool-ascent strength scale: indigo (early) → cyan (building) → the "strong" color at

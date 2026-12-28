@@ -14,7 +14,7 @@ export type PactStatus = ReturnType<typeof getPactStatus>;
 export const timeLeftText = ({ allDone, isExpired, daysLeft }: PactStatus) =>
   allDone ? tr('pact|Kept') : isExpired ? tr('Time is up') : daysLeft === 0 ? tr('Ends today') : daysLeft === 1 ? tr('Ends tomorrow') : tr('{daysLeft} days left', { daysLeft });
 
-export function PactCard({ status, theme, onPress }: {
+export const PactCard = React.memo(function PactCard({ status, theme, onPress }: {
   /** Without one: an invitation to start. */
   status: PactStatus | null; theme: Theme; onPress: () => void;
 }) {
@@ -58,7 +58,7 @@ export function PactCard({ status, theme, onPress }: {
       )}
     </TouchableOpacity>
   );
-}
+});
 
 /** One small bar for every completion that was promised. */
 function Steps({ done, of, color, theme }: { done: number; of: number; color: string; theme: Theme }) {

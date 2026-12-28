@@ -8,17 +8,11 @@ import { GREGORIAN_MONTHS_SHORT, SHAMSI_MONTHS, dayMonth } from '../../lib/i18n/
 import { daysSince } from '../../lib/diaryDate';
 import { g2j } from '../../lib/shamsi';
 import { MOOD_ACCENT } from './skyTile';
-import { getTheme as baseTheme, type Theme as BaseTheme, type ThemeMode } from '../../lib/timelineTheme';
+import { extendTheme, hexToRgba, type Theme as BaseTheme, type ThemeMode } from '../../lib/timelineTheme';
+
+export { hexToRgba };
 
 export const artAccent = '#8B5CF6';
-
-export function hexToRgba(hex: string, alpha: number): string {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 // The weekly-review group is saved by the Habits tab under a fixed key; every
 // other group name is the user's own text and is shown untouched.
@@ -27,10 +21,7 @@ export const groupLabel = (group: string) => (group === 'weekly review' ? tr(gro
 export type Theme = BaseTheme & { focusText: string };
 const FOCUS_TEXT: Record<ThemeMode, string> = { light: '#333333', dark: '#DDDDDD', blue: '#D8E6F4', sovereign: '#E2DBEE' };
 /** The app's theme with the violet the Notes tab uses for its accent. */
-export const getTheme = (mode: ThemeMode): Theme => {
-  const base = baseTheme(mode);
-  return { ...base, accent: mode === 'sovereign' ? base.accent : artAccent, focusText: FOCUS_TEXT[mode] };
-};
+export const getTheme = extendTheme((base, mode) => ({ accent: mode === 'sovereign' ? base.accent : artAccent, focusText: FOCUS_TEXT[mode] }));
 
 export const formatDisplayDate = (ms: number, cal: CalendarSystem, withYear = true) => {
   const d = new Date(ms);
@@ -75,8 +66,12 @@ export const moodById = (id?: string | null): MoodOption | undefined => MOOD_OPT
 
 export type Paper = { bg: string; raised: string; soft: string; ink: string; sub: string; faint: string; line: string; accent: string; onAccent: string };
 /** The diary's colors, the same as Dawn's: white and blue-grey by day, navy by night. The sky of each day is the colour. */
-export const paperOf = (dark: boolean): Paper => (dark
-  ? { bg: '#0B1A2B', raised: '#122A40', soft: '#0F2338', ink: '#E8F0F8', sub: '#8FAAC4', faint: '#7F9BB7', line: '#1E3A52', accent: '#82AAFF', onAccent: '#0B1A2B' }
-  : { bg: '#F8F9FA', raised: '#FFFFFF', soft: '#EEF1F5', ink: '#101418', sub: '#5F6B7A', faint: '#646F7F', line: '#E5E7EB', accent: '#2863D0', onAccent: '#FFFFFF' });
+const DARK_PAPER: Paper = { bg: '#0B1A2B', raised: '#122A40', soft: '#0F2338', ink: '#E8F0F8', sub: '#8FAAC4', faint: '#7F9BB7', line: '#1E3A52', accent: '#82AAFF', onAccent: '#0B1A2B' };
+const LIGHT_PAPER: Paper = { bg: '#F8F9FA', raised: '#FFFFFF', soft: '#EEF1F5', ink: '#101418', sub: '#5F6B7A', faint: '#646F7F', line: '#E5E7EB', accent: '#2863D0', onAccent: '#FFFFFF' };
+export const paperOf = (dark: boolean): Paper => (dark ? DARK_PAPER : LIGHT_PAPER);
+
+const asTheme = (C: Paper) => ({ bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub });
+const DARK_SKIN = asTheme(DARK_PAPER);
+const LIGHT_SKIN = asTheme(LIGHT_PAPER);
 /** The same as a theme, for the parts the notes use too. */
-export const paperTheme = (C: Paper) => ({ bg: C.bg, surface: C.raised, border: C.line, textMain: C.ink, textSub: C.sub });
+export const paperTheme = (C: Paper) => (C === DARK_PAPER ? DARK_SKIN : C === LIGHT_PAPER ? LIGHT_SKIN : asTheme(C));

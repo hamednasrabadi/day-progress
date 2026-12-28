@@ -5,6 +5,9 @@ import { getFormatDateStr } from '../../lib/days';
 import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
 
+/** What cannot be taken back is said in this red, in every theme. */
+export const L1_COLOR = '#F43F5E';
+
 /** "Dec 24" / "۴ دی", in the user's calendar. */
 export const dateOf = (ts: number, calSystem: CalendarSystem) => dayLabel(getFormatDateStr(new Date(ts)), calSystem);
 
@@ -20,46 +23,6 @@ export function getDeadMessage(c: Challenge) {
   if (c.current === 0) return { label: tr('Never started'), text: tr('You drew this line and never stepped to it. Not once.'), cause: tr('Never started') };
   const idx = Math.floor(Math.abs(c.createdAt % DEAD_MESSAGES.length));
   return { ...DEAD_MESSAGES[idx] };
-}
-
-// Pace projection — extracted so both the card's deadline subtitle and the
-// full-screen detail view can share the same formatting. Cadence-aware: what
-// "on pace" means differs by how the challenge is meant to be worked.
-export function computePace(challenge: Challenge, theme: { success: string; danger: string; textSub: string }) {
-  if (challenge.current >= challenge.target) return { text: tr('Target reached.'), color: theme.success };
-  const cadence = challenge.cadence ?? 'cumulative';
-  const daysLeft = challenge.deadlineTs
-    ? Math.max(0, Math.ceil((challenge.deadlineTs - Date.now()) / 86400000))
-    : null;
-
-  // One-shot — there's no rate to project; it's done in a single act.
-  if (cadence === 'oneshot') {
-    if (daysLeft === null) return { text: tr('Do it once.'), color: theme.textSub };
-    if (daysLeft === 0) return { text: tr('Last day to do it.'), color: theme.danger };
-    return { text: tr('{daysLeft}d to do it.', { daysLeft }), color: theme.textSub };
-  }
-
-  // Daily — the target IS a day count; pace is "can you still log every
-  // remaining day to the line?" rather than an extrapolated rate.
-  if (cadence === 'daily') {
-    const remaining = Math.max(0, challenge.target - challenge.current);
-    if (daysLeft === null) return { text: tr(remaining === 1 ? '{remaining} day to go.' : '{remaining} days to go.', { remaining }), color: theme.textSub };
-    if (remaining > daysLeft) return { text: tr('Behind · {remaining}d short at one a day.', { remaining: remaining - daysLeft }), color: theme.danger };
-    const slack = daysLeft - remaining;
-    if (slack === 0) return { text: tr('On track · every remaining day counts.'), color: theme.textSub };
-    return { text: tr('On track · {slack}d of slack.', { slack }), color: theme.success };
-  }
-
-  // Cumulative — extrapolate the current rate (the original projection).
-  if (challenge.current === 0) return { text: tr('Awaiting first log.'), color: theme.textSub };
-  const elapsedDays = Math.max(1, (Date.now() - challenge.createdAt) / 86400000);
-  const ratePerDay = challenge.current / elapsedDays;
-  const remaining = challenge.target - challenge.current;
-  const projectedDays = Math.ceil(remaining / ratePerDay);
-  if (daysLeft === null) return { text: tr('~{projectedDays}d remaining at current rate.', { projectedDays }), color: theme.textSub };
-  const buffer = daysLeft - projectedDays;
-  if (buffer >= 0) return { text: tr('Pace optimal · {buffer}d buffer.', { buffer }), color: theme.success };
-  return { text: tr('Off pace · projected {buffer}d late.', { buffer: Math.abs(buffer) }), color: theme.danger };
 }
 
 // ── ROSTER: shared bits ──────────────────────────────────────────────────

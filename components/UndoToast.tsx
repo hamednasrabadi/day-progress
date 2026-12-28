@@ -20,11 +20,11 @@ const STAYS = 6000;
 
 type Look = Pick<Theme, 'bg' | 'textMain'>;
 
-export function UndoToast({ tab, theme, bottom }: { tab: UndoTab; theme: Look; /** Room for what stands at the bottom of this tab. */ bottom: number }) {
+export const UndoToast = React.memo(function UndoToast({ tab, theme, bottom }: { tab: UndoTab; theme: Look; /** Room for what stands at the bottom of this tab. */ bottom: number }) {
   const offer = useUndo(s => (s.offer?.tab === tab ? s.offer : null));
   useFocusEffect(useCallback(() => () => dropUndo(), []));
   return offer ? <Toast key={offer.id} offer={offer} theme={theme} bottom={bottom} /> : null;
-}
+});
 
 function Toast({ offer, theme, bottom }: { offer: UndoOffer; theme: Look; bottom: number }) {
   const onGone = useCallback(() => dropUndo(offer.id), [offer.id]);

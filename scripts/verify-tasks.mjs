@@ -180,7 +180,7 @@ check('what can still go into Today', feedOf(mixed).candidates.map((t) => t.id),
 
 // ─── Rows that say the same stay the same object, so the list leaves them alone ───
 {
-  const { rowKeeper } = await load('lib/taskFeed.ts');
+  const { rowKeeper } = await load('lib/rowKeeper.ts');
   const keep = rowKeeper();
   const home = { id: 'P', name: 'Home', color: '#fff', createdAt: 1, lastTouchedAt: local(TODAY) };
   const list = [...mixed, task('c1', { projectId: 'P', chainId: 'k', chainPos: 0 }), task('c2', { projectId: 'P', chainId: 'k', chainPos: 1 })];

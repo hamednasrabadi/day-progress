@@ -3,7 +3,7 @@
  * is the days that have something in them, newest first. The filters (words, or one mood) and the
  * search work on both: in the skies the days that do not fit are dimmed, in the list they go.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -11,7 +11,7 @@ import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import type { CalendarSystem, Note } from '../../store/useAppStore';
 import { Text, TextInput } from '../../lib/typography';
-import { num, tr } from '../../lib/i18n';
+import { IS_RTL, num, tr } from '../../lib/i18n';
 import { GREGORIAN_MONTHS, SHAMSI_MONTHS, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_MIN_FROM_SATURDAY } from '../../lib/i18n/dates';
 import { partsOf } from '../../lib/diaryDays';
 import { dayToDate } from '../../lib/days';
@@ -20,6 +20,7 @@ import { fieldsOf, isWordless } from '../../lib/noteFields';
 import { withoutMedia } from '../../lib/noteMedia';
 import { dirIcon, inputAlignFor, inputIsRtl } from '../../lib/rtl';
 import { DayRow, firstWords } from './DayRow';
+import { DayToCome, NOTHING_KEPT, type DayLook } from './DaySky';
 import { monthLabel } from './dayLabels';
 import { MOOD_OPTIONS, moodById, type Paper } from './shared';
 import { SkyTile } from './SkyTile';
@@ -28,10 +29,70 @@ type Filter = { kind: 'all' } | { kind: 'words' } | { kind: 'mood'; mood: string
 type Item = { kind: 'month'; day: string; count: number } | { kind: 'day'; day: string };
 type Tab = 'skies' | 'list';
 
-const hasWords = (n: Note) => !isWordless(fieldsOf(n));
+type Month = ReturnType<typeof monthsOfYear>[number];
 
-export function DiaryYear({ today, byDay, calSystem, paper: C, dark, onClose, onOpenDay, initialTab = 'skies' }: {
-  today: string; byDay: Map<string, Note[]>; calSystem: CalendarSystem; paper: Paper; dark: boolean;
+const GAP = 5;
+const SIDE = 22;
+/** Months drawn at once when the year opens; the ones further down follow without holding it up. */
+const FIRST_MONTHS = 3;
+
+const Day = React.memo(function Day({ ymd, label, mood, words, dim, ringed, ink, dark, onOpen }: DayLook & {
+  ymd: string; label: string; dim: boolean; ringed: boolean; ink: string; dark: boolean; onOpen: (ymd: string) => void;
+}) {
+  return (
+    <TouchableOpacity onPress={() => { Haptics.selectionAsync(); onOpen(ymd); }} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label}
+      style={{ flex: 1, aspectRatio: 1, borderRadius: 8, borderWidth: ringed ? 2 : 0, borderColor: ink, padding: ringed ? 1.5 : 0, opacity: dim ? 0.14 : 1 }}>
+      <SkyTile mood={mood} words={words} dark={dark} radius={7} />
+    </TouchableOpacity>
+  );
+});
+
+/** Where the skies of a month stand, for a finger that moves over them. */
+type Grid = { view: View | null; cells: (string | null)[] };
+
+/** One month of skies. `dimmed`: a letter for each of its days, 1 for one that does not fit the search. */
+const MonthSkies = React.memo(function MonthSkies({ month, name, looks, dimmed, written, today, peek, calSystem, paper: C, dark, onOpen, onGrid }: {
+  month: Month; name: string; looks: Map<string, DayLook>; dimmed: string; written: number; today: string;
+  /** The day under the finger, when it is one of this month's. */
+  peek: string | null;
+  calSystem: CalendarSystem; paper: Paper; dark: boolean; onOpen: (ymd: string) => void; onGrid: (month: number, grid: Grid) => void;
+}) {
+  const cells = useMemo(() => {
+    const all: (string | null)[] = [...Array(month.blanks).fill(null), ...month.days];
+    while (all.length % 7) all.push(null);
+    return all;
+  }, [month]);
+  return (
+    <View style={{ paddingHorizontal: SIDE, paddingTop: 18, paddingBottom: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginBottom: 8 }}>
+        <Text style={{ color: C.ink, fontSize: 22, fontWeight: '300' }}>{name}</Text>
+        {written > 0 ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{written === 1 ? tr('1 day written') : tr('{count} days written', { count: written })}</Text> : null}
+      </View>
+      <View ref={(view) => { onGrid(month.month, { view, cells }); }} collapsable={false} style={{ gap: GAP }}>
+        {Array.from({ length: cells.length / 7 }, (_, w) => (
+          <View key={w} style={{ flexDirection: 'row', gap: GAP }}>
+            {cells.slice(w * 7, w * 7 + 7).map((ymd, i) => {
+              if (!ymd) return <View key={i} style={{ flex: 1, aspectRatio: 1 }} />;
+              if (ymd > today) return <DayToCome key={ymd} color={C.line} />;
+              return (
+                <Day
+                  key={ymd} ymd={ymd} label={`${num(partsOf(ymd, calSystem).date)} ${name}`} {...(looks.get(ymd) ?? NOTHING_KEPT)}
+                  dim={dimmed[w * 7 + i - month.blanks] === '1'} ringed={ymd === today || ymd === peek} ink={C.ink} dark={dark} onOpen={onOpen}
+                />
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+});
+
+export function DiaryYear({ today, byDay, looks, calSystem, paper: C, dark, onClose, onOpenDay, initialTab = 'skies' }: {
+  today: string; byDay: Map<string, Note[]>;
+  /** How the days with something in them show. */
+  looks: Map<string, DayLook>;
+  calSystem: CalendarSystem; paper: Paper; dark: boolean;
   onClose: () => void; onOpenDay: (ymd: string) => void;
   /** The tab it opens on. */
   initialTab?: Tab;
@@ -42,42 +103,59 @@ export function DiaryYear({ today, byDay, calSystem, paper: C, dark, onClose, on
   const [tab, setTab] = useState<Tab>(initialTab);
   const [filter, setFilter] = useState<Filter>({ kind: 'all' });
   const [query, setQuery] = useState('');
-  const q = query.trim().toLowerCase();
+  // The letters show as they are typed; the skies follow right behind them.
+  const q = useDeferredValue(query).trim().toLowerCase();
   const filtering = filter.kind !== 'all' || q !== '';
 
   // What each day says, lower-cased once, for the search.
-  const texts = useMemo(() => new Map([...byDay].map(([ymd, entries]) => [ymd, entries.map((n) => `${n.title ?? ''}\n${withoutMedia(n.content)}`).join('\n').toLowerCase()] as const)), [byDay]);
-  const fits = (ymd: string) => {
-    const entries = byDay.get(ymd);
-    if (!entries?.length) return !filtering;
-    if (filter.kind === 'words' && !entries.some(hasWords)) return false;
+  const searching = q !== '';
+  const texts = useMemo(() => (searching ? new Map([...byDay].map(([ymd, entries]) => [ymd, entries.map((n) => `${n.title ?? ''}\n${withoutMedia(n.content)}`).join('\n').toLowerCase()] as const)) : null), [byDay, searching]);
+  // The days that fit the filter and the search, among those with something in them.
+  const fitting = useMemo(() => new Set([...byDay].filter(([ymd, entries]) => {
+    if (!entries.length) return false;
+    if (filter.kind === 'words' && !looks.get(ymd)?.words) return false;
     if (filter.kind === 'mood' && !entries.some((n) => n.mood === filter.mood)) return false;
-    return !q || (texts.get(ymd) ?? '').includes(q);
-  };
-  const look = (ymd: string) => { const e = byDay.get(ymd) ?? []; return { mood: e.find((n) => n.mood)?.mood ?? null, words: e.some(hasWords) }; };
+    return !q || (texts?.get(ymd) ?? '').includes(q);
+  }).map(([ymd]) => ymd)), [byDay, looks, texts, filter, q]);
 
   const names = calSystem === 'shamsi' ? SHAMSI_MONTHS : GREGORIAN_MONTHS;
   const months = useMemo(() => monthsOfYear(year, calSystem), [year, calSystem]);
+  // The page is there at once, and the rest of its months a moment later, in pieces.
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => startTransition(() => setAll(true)));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const items = useMemo<Item[]>(() => {
-    const days = [...byDay.keys()].filter(fits).sort().reverse();
+    if (tab !== 'list') return [];
+    const days = [...fitting].sort().reverse();
     const key = (d: string) => { const p = partsOf(d, calSystem); return `${p.year}-${p.month}`; };
     const counts = new Map<string, number>();
     for (const d of days) counts.set(key(d), (counts.get(key(d)) ?? 0) + 1);
     return days.flatMap((d, i): Item[] => (i === 0 || key(days[i - 1]) !== key(d) ? [{ kind: 'month', day: d, count: counts.get(key(d)) ?? 0 }, { kind: 'day', day: d }] : [{ kind: 'day', day: d }]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [byDay, texts, filter, q, calSystem]);
+  }, [tab, fitting, calSystem]);
 
-  const names5 = calSystem === 'shamsi' ? WEEKDAYS_MIN_FROM_SATURDAY : WEEKDAYS_MIN;
+  const weekdays = calSystem === 'shamsi' ? WEEKDAYS_MIN_FROM_SATURDAY : WEEKDAYS_MIN;
 
   // Press and hold a sky, then drag: the day under the finger is shown in a sheet that stays, with a way in.
-  const tiles = useRef(new Map<string, View>());
-  const rects = useRef<{ ymd: string; x: number; y: number; w: number; h: number }[]>([]);
+  // Each month is measured once, when the finger rests, and its skies are found by counting.
+  const grids = useRef(new Map<number, Grid>());
+  const onGrid = useCallback((month: number, grid: Grid) => { if (grid.view) grids.current.set(month, grid); else grids.current.delete(month); }, []);
+  const rects = useRef<{ cells: (string | null)[]; x: number; y: number; w: number; h: number }[]>([]);
   const peeked = useRef<string | null>(null);
   const [peek, setPeek] = useState<string | null>(null);
-  const measure = () => Promise.all([...tiles.current].map(([ymd, view]) => new Promise<{ ymd: string; x: number; y: number; w: number; h: number }>((done) => view.measureInWindow((x, y, w, h) => done({ ymd, x, y, w, h }))))).then((list) => { rects.current = list; });
+  const measure = () => Promise.all([...grids.current.values()].map(({ view, cells }) => new Promise<(typeof rects.current)[number]>((done) => view!.measureInWindow((x, y, w, h) => done({ cells, x, y, w, h })))))
+    .then((list) => { rects.current = list; });
   const pick = (x: number, y: number) => {
-    const hit = rects.current.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    if (hit && hit.ymd !== peeked.current) { peeked.current = hit.ymd; Haptics.selectionAsync(); setPeek(hit.ymd); }
+    const grid = rects.current.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    if (!grid) return;
+    const step = (grid.w + GAP) / 7;
+    const along = IS_RTL ? grid.x + grid.w - x : x - grid.x;
+    const [col, row] = [Math.floor(along / step), Math.floor((y - grid.y) / step)];
+    // Between two skies is on neither.
+    if (along - col * step > step - GAP || y - grid.y - row * step > step - GAP) return;
+    const ymd = grid.cells[row * 7 + col];
+    if (ymd && ymd <= today && ymd !== peeked.current) { peeked.current = ymd; Haptics.selectionAsync(); setPeek(ymd); }
   };
   const scrub = Gesture.Pan().activateAfterLongPress(300).runOnJS(true)
     .onStart((e) => { measure().then(() => pick(e.absoluteX, e.absoluteY)); })
@@ -95,41 +173,6 @@ export function DiaryYear({ today, byDay, calSystem, paper: C, dark, onClose, on
       <Feather name={dirIcon(icon)} size={20} color={C.sub} />
     </TouchableOpacity>
   );
-
-  const month = ({ item }: { item: typeof months[number] }) => {
-    const cells: (string | null)[] = [...Array(item.blanks).fill(null), ...item.days];
-    while (cells.length % 7) cells.push(null);
-    const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
-    const written = item.days.filter((d) => byDay.has(d) && fits(d)).length;
-    return (
-      <View style={{ paddingHorizontal: 22, paddingTop: 18, paddingBottom: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginBottom: 8 }}>
-          <Text style={{ color: C.ink, fontSize: 22, fontWeight: '300' }}>{names[item.month - 1]}</Text>
-          {written > 0 ? <Text style={{ color: C.faint, fontSize: 12, fontWeight: '700' }}>{written === 1 ? tr('1 day written') : tr('{count} days written', { count: written })}</Text> : null}
-        </View>
-        <View style={{ gap: 5 }}>
-          {weeks.map((week, w) => (
-            <View key={w} style={{ flexDirection: 'row', gap: 5 }}>
-              {week.map((ymd, i) => {
-                if (!ymd) return <View key={i} style={{ flex: 1, aspectRatio: 1 }} />;
-                if (ymd > today) return <View key={ymd} style={{ flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: C.line }} /></View>;
-                const l = look(ymd);
-                const ringed = ymd === today || ymd === peek;
-                return (
-                  <View key={ymd} ref={(view) => { if (view) tiles.current.set(ymd, view); else tiles.current.delete(ymd); }} collapsable={false} style={{ flex: 1, aspectRatio: 1 }}>
-                    <TouchableOpacity onPress={() => { Haptics.selectionAsync(); onOpenDay(ymd); }} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${num(partsOf(ymd, calSystem).date)} ${names[item.month - 1]}`}
-                      style={{ flex: 1, borderRadius: 8, borderWidth: ringed ? 2 : 0, borderColor: C.ink, padding: ringed ? 1.5 : 0, opacity: fits(ymd) ? 1 : 0.14 }}>
-                      <SkyTile mood={l.mood} words={l.words} dark={dark} radius={7} />
-                    </TouchableOpacity>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-  };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -176,9 +219,15 @@ export function DiaryYear({ today, byDay, calSystem, paper: C, dark, onClose, on
           <GestureDetector gesture={scrub}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: peek ? 230 : 120 }}>
               <View style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 22, paddingTop: 2 }}>
-                {names5.map((n, i) => <Text key={i} style={{ flex: 1, textAlign: 'center', color: C.faint, fontSize: 12, fontWeight: '700' }}>{n}</Text>)}
+                {weekdays.map((n, i) => <Text key={i} style={{ flex: 1, textAlign: 'center', color: C.faint, fontSize: 12, fontWeight: '700' }}>{n}</Text>)}
               </View>
-              {months.map((m) => <React.Fragment key={`${year}-${m.month}`}>{month({ item: m })}</React.Fragment>)}
+              {(all ? months : months.slice(0, FIRST_MONTHS)).map((m) => (
+                <MonthSkies
+                  key={`${year}-${m.month}`} month={m} name={names[m.month - 1]} looks={looks} today={today} peek={peek && m.days.includes(peek) ? peek : null}
+                  dimmed={filtering ? m.days.map((d) => (fitting.has(d) ? '0' : '1')).join('') : ''} written={m.days.filter((d) => fitting.has(d)).length}
+                  calSystem={calSystem} paper={C} dark={dark} onOpen={onOpenDay} onGrid={onGrid}
+                />
+              ))}
             </ScrollView>
           </GestureDetector>
         ) : items.length === 0 ? (

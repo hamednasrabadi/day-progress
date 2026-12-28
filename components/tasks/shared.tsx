@@ -6,7 +6,7 @@ import { num, tr } from '../../lib/i18n';
 import { inputAlignFor, textAlignFor } from '../../lib/rtl';
 import { g2j } from '../../lib/shamsi';
 import { lateBy } from '../../lib/taskRules';
-import { getTheme as baseTheme, hexToRgba, type Theme as BaseTheme, type ThemeMode } from '../../lib/timelineTheme';
+import { extendTheme, hexToRgba, type Theme as BaseTheme } from '../../lib/timelineTheme';
 import { Text } from '../../lib/typography';
 import { Sheet, type SheetHandle } from '../motion/Sheet';
 import type { CalendarSystem, Task, UrgencyLevel } from '../../store/useAppStore';
@@ -14,9 +14,7 @@ import type { CalendarSystem, Task, UrgencyLevel } from '../../store/useAppStore
 export { hexToRgba };
 
 export type Theme = BaseTheme & { warning: string };
-export const getTheme = (mode: ThemeMode): Theme => ({
-  ...baseTheme(mode), warning: mode === 'sovereign' ? '#E2B15C' : '#F59E0B',
-});
+export const getTheme = extendTheme((_, mode) => ({ warning: mode === 'sovereign' ? '#E2B15C' : '#F59E0B' }));
 
 // One Persian letter is enough here: task names often start with a Latin word.
 const isRtl = (text?: string) => !!text && /[\u0600-\u06FF]/.test(text);

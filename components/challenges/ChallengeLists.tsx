@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import type { CalendarSystem, Challenge } from '../../store/useAppStore';
@@ -36,7 +37,7 @@ const Tile = ({ icon, title, sub, theme, onPress }: { icon: React.ComponentProps
   </TouchableOpacity>
 );
 
-export function ChallengeLists({ challenges, theme, calSystem, achievements, ledger, unsettled, sweep, onOpen, onHold, onLog, onLedger, onAchievements, onTrash, onSeeWon, onPresets, onAdd, drafts, onStartDraft, jump }: {
+export const ChallengeLists = React.memo(function ChallengeLists({ challenges, theme, calSystem, achievements, ledger, unsettled, sweep, onOpen, onHold, onLog, onLedger, onAchievements, onTrash, onSeeWon, onPresets, onAdd, drafts, onStartDraft, jump }: {
   challenges: Challenge[]; theme: Theme; calSystem: CalendarSystem;
   /** How many were earned. */
   achievements: number;
@@ -44,8 +45,8 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
   ledger: string | null;
   /** Rewards or punishments are still open. */
   unsettled: boolean;
-  /** Changes when the tab is opened: the colours run in again. */
-  sweep: number;
+  /** Counts the openings of the tab: the colours run in again at each. */
+  sweep: SharedValue<number>;
   onOpen: (c: Challenge, place: Place | null) => void; onHold: (c: Challenge) => void; onLog: (c: Challenge) => void;
   onLedger: () => void; onAchievements: () => void; onTrash: () => void; onSeeWon: () => void; onPresets: () => void; onAdd: () => void;
   /** Started from the person's own work; shown while little is running. */
@@ -82,7 +83,7 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
     else if (id === 'buried') { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onTrash(); }
   };
   const cards = (items: Challenge[]) => items.map((c, i) => (
-    <ChallengeCard key={`${c.id}-${sweep}`} challenge={c} theme={theme} calSystem={calSystem} index={i} onOpen={onOpen} onHold={onHold} onLog={onLog} />
+    <ChallengeCard key={c.id} sweep={sweep} challenge={c} theme={theme} calSystem={calSystem} index={i} onOpen={onOpen} onHold={onHold} onLog={onLog} />
   ));
   const ledgerTile = <Tile icon="book" title={tr('The Ledger')} sub={ledger ?? ''} theme={theme} onPress={onLedger} />;
   const tiles = (...shown: React.ReactNode[]) => shown.some(Boolean) ? <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>{shown}</View> : null;
@@ -166,4 +167,4 @@ export function ChallengeLists({ challenges, theme, calSystem, achievements, led
       </ScrollView>
     </View>
   );
-}
+});

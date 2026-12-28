@@ -1,9 +1,7 @@
 /**
  * CalendarPicker — month grid date picker. Supports Gregorian + Shamsi.
  *
- * Originally inlined inside `app/(tabs)/todo.tsx`. Extracted here so Timeline can use it
- * for one-time block scheduling without code duplication. Todo tab still uses its local
- * copy for now; eventual cleanup can unify them.
+ * The one calendar of the app: tasks, challenges, the diary.
  *
  * The theme prop accepts any object with the subset of color tokens this component needs.
  */
@@ -47,9 +45,11 @@ type Props = {
   required?: boolean;
   /** YYYY-MM-DD → color of a dot under that day. */
   marks?: Record<string, string>;
+  /** Today stands out: heavier, with a small dot. */
+  markToday?: boolean;
 };
 
-export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSystem, minDate, allowPast, maxDate, required, marks }) => {
+export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSystem, minDate, allowPast, maxDate, required, marks, markToday }) => {
   const isShamsi = calSystem === 'shamsi';
   const today = new Date();
 
@@ -125,6 +125,7 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
           const beforeMin = !!minDate && thisStr < minDate;
           const afterMax = !!maxDate && thisStr > maxDate;
           const isDisabled = isPast || beforeMin || afterMax;
+          const isToday = !!markToday && new Date(gy, gm - 1, gd).getTime() === now.getTime();
           return (
             <TouchableOpacity
               key={d}
@@ -132,7 +133,8 @@ export const CalendarPicker: React.FC<Props> = ({ value, onChange, theme, calSys
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onChange(sel && !required ? '' : thisStr); }}
               style={{ width: '14.28%', height: 32, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: sel ? theme.textMain : 'transparent', opacity: isDisabled ? 0.2 : 1 }}
             >
-              <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel ? '900' : '600', fontSize: 13 }}>{num(d)}</Text>
+              <Text style={{ color: sel ? theme.bg : theme.textMain, fontWeight: sel || isToday ? '900' : '600', fontSize: 13 }}>{num(d)}</Text>
+              {isToday && !sel ? <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: theme.textMain, marginTop: 1 }} /> : null}
               {marks?.[thisStr] ? <View style={{ position: 'absolute', bottom: 2, width: 5, height: 5, borderRadius: 3, backgroundColor: marks[thisStr] }} /> : null}
             </TouchableOpacity>
           );

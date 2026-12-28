@@ -13,8 +13,11 @@
  *   - Any business logic  →  individual screen files / the tab bar
  */
 
+import { View } from 'react-native';
 import { Tabs } from 'expo-router';
 import AnimatedTabBar from '../../components/AnimatedTabBar';
+import { UntilSeen } from '../../components/TabsAhead';
+import { touched } from '../../lib/quiet';
 import { useAppStore } from '../../store/useAppStore';
 import { getTheme } from '../../lib/timelineTheme';
 import { tr } from '../../lib/i18n';
@@ -28,23 +31,26 @@ export const unstable_settings = {
 export default function TabLayout() {
   const theme = getTheme(useAppStore(s => s.themeMode));
   return (
-    <Tabs
-      tabBar={(props) => <AnimatedTabBar {...props} />}
-      // sceneStyle (RN-nav v7) paints the scene container behind each screen with
-      // the active theme bg, so switching tabs never flashes a mismatched color
-      // while the next screen paints — worst on the slow-mounting Challenges screen.
-      // freezeOnBlur suspends off-screen tab trees (all share one store) so a tab
-      // switch doesn't re-render every other heavy screen — the switch-lag fix.
-      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: theme.bg }, freezeOnBlur: true }}
-    >
-      {/* Hidden index redirect (app/(tabs)/index.tsx) keeps "/" and "/(tabs)" matched. */}
-      <Tabs.Screen name="index" options={{ href: null }} />
+    <View style={{ flex: 1 }} onTouchStart={touched} onTouchEnd={touched}>
+      <Tabs
+        tabBar={(props) => <AnimatedTabBar {...props} />}
+        // sceneStyle (RN-nav v7) paints the scene container behind each screen with
+        // the active theme bg, so switching tabs never flashes a mismatched color
+        // while the next screen paints — worst on the slow-mounting Challenges screen.
+        // freezeOnBlur suspends off-screen tab trees (all share one store) so a tab
+        // switch doesn't re-render every other heavy screen — the switch-lag fix.
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: theme.bg }, freezeOnBlur: true }}
+        screenLayout={({ children }) => <UntilSeen>{children}</UntilSeen>}
+      >
+        {/* Hidden index redirect (app/(tabs)/index.tsx) keeps "/" and "/(tabs)" matched. */}
+        <Tabs.Screen name="index" options={{ href: null }} />
 
-      {/* Order: Habits (hero/anchor) → Tasks → Challenges → Notes (right end) */}
-      <Tabs.Screen name="habits" options={{ title: tr('Habits') }} />
-      <Tabs.Screen name="todo" options={{ title: tr('Tasks') }} />
-      <Tabs.Screen name="challenges" options={{ title: tr('Challenges') }} />
-      <Tabs.Screen name="notes" options={{ title: tr('Notes') }} />
-    </Tabs>
+        {/* Order: Habits (hero/anchor) → Tasks → Challenges → Notes (right end) */}
+        <Tabs.Screen name="habits" options={{ title: tr('Habits') }} />
+        <Tabs.Screen name="todo" options={{ title: tr('Tasks') }} />
+        <Tabs.Screen name="challenges" options={{ title: tr('Challenges') }} />
+        <Tabs.Screen name="notes" options={{ title: tr('Notes') }} />
+      </Tabs>
+    </View>
   );
 }

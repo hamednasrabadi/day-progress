@@ -28,26 +28,22 @@ export function everyMinute(look: () => void): () => void {
   return () => { if (looks.delete(look) && !looks.size) stop(); };
 }
 
-const thisMinute = () => Math.floor(Date.now() / 60000) * 60000;
-
-/** The current minute in ms. */
-export function useMinute(): number {
-  const [minute, setMinute] = useState(thisMinute);
+/** What `read` says now. It is asked again with the clock, and only another answer draws the screen again. `read` stays the same function. */
+export function useFromClock<T extends string | number | boolean>(read: () => T): T {
+  const [value, setValue] = useState(read);
   useEffect(() => {
-    const look = () => setMinute(thisMinute());
+    const look = () => setValue(read());
     look();
     return everyMinute(look);
-  }, []);
-  return minute;
+  }, [read]);
+  return value;
 }
+
+const thisMinute = () => Math.floor(Date.now() / 60000) * 60000;
+const thisDay = () => getFormatDateStr();
+
+/** The current minute in ms. Draws whoever asks every minute: for a part of the day, or the date, ask for just that. */
+export const useMinute = (): number => useFromClock(thisMinute);
 
 /** Today as YYYY-MM-DD. The app can stay open past midnight. */
-export function useToday(): string {
-  const [today, setToday] = useState(() => getFormatDateStr());
-  useEffect(() => {
-    const look = () => setToday(getFormatDateStr());
-    look();
-    return everyMinute(look);
-  }, []);
-  return today;
-}
+export const useToday = (): string => useFromClock(thisDay);

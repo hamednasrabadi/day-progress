@@ -1,31 +1,36 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity, ScrollView, Platform, UIManager, Pressable, Keyboard, useWindowDimensions, Modal, BackHandler, AppState, type ScrollViewProps } from 'react-native';
-import { Text, TextInput } from '../../lib/typography';
+import { StyleSheet, View, ScrollView, Platform, UIManager, Pressable, Keyboard, Modal, BackHandler, AppState, type ScrollViewProps } from 'react-native';
+import { Text } from '../../lib/typography';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IntentPanel } from '../../components/IntentPanel';
 import { DayRatingCheckIn } from '../../components/DayRatingCheckIn';
-import { getTheme, hexToRgba, strengthColor } from '../../lib/timelineTheme';
+import { getTheme, hexToRgba } from '../../lib/timelineTheme';
 import { DateStrip, type DateStripHandle } from '../../components/habits/DateStrip';
+import { CompletionNoteModal } from '../../components/habits/CompletionNoteModal';
 import { HabitCard } from '../../components/habits/HabitCard';
 import { HabitDetail, type CardFace } from '../../components/habits/HabitDetail';
-import { HabitEditor, TIME_BLOCKS } from '../../components/habits/HabitEditor';
+import { HabitEditor } from '../../components/habits/HabitEditor';
+import { ConfirmModal, RetireModal } from '../../components/habits/HabitQuestions';
+import { BlockHead, EmptyDay } from '../../components/habits/HabitRows';
+import { HabitsHeader } from '../../components/habits/HabitsHeader';
 import { HabitStorage, type StorageTab } from '../../components/habits/HabitStorage';
 import { JumpToDay } from '../../components/habits/JumpToDay';
 import { StrengthHistory } from '../../components/habits/StrengthHistory';
 import { PactCard } from '../../components/habits/PactCard';
 import { PactSheet } from '../../components/habits/PactSheet';
 import { HabitChainSheet } from '../../components/habits/HabitChainSheet';
-import { StickerRow } from '../../components/habits/Stickers';
+import { WeekCard } from '../../components/habits/WeekCard';
 import { WeeklyReview } from '../../components/habits/WeeklyReview';
 import { useReviewWindow } from '../../components/habits/useReviewWindow';
-import { dayToDate, diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
+import { diffInDays, getFormatDateStr, isEditableDay } from '../../lib/days';
 import { getPactQuestion, getPactStatus } from '../../lib/pactRules';
-import { chainPlaces, keepChains } from '../../lib/habitChains';
+import { keepChains } from '../../lib/habitChains';
+import { habitRows, habitsDue, isDayDone, type HabitRow } from '../../lib/habitFeed';
+import { rowKeeper } from '../../lib/rowKeeper';
 import { playSfx } from '../../lib/sounds';
 import { DeadlineCheck } from '../../components/DeadlineCheck';
-import { ReorderButton, ReorderSheet } from '../../components/ReorderSheet';
+import { ReorderSheet } from '../../components/ReorderSheet';
 import { countRatings, type ReviewDraft } from '../../lib/weeklyReview';
-import { persianSafeInputStyle } from '../../lib/rtl';
 import { openProfile } from '../../lib/profileSheet';
 import { WhisperToast } from '../../components/WhisperToast';
 import { CirclesView, SpaceSwitch, type Space } from '../../components/circles/CirclesView';
@@ -44,7 +49,6 @@ import notifee from '@notifee/react-native';
 import * as Haptics from 'expo-haptics';
 import Feather from '@expo/vector-icons/Feather';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { useFocusEffect } from 'expo-router';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -52,47 +56,57 @@ import { useShallow } from 'zustand/react/shallow';
 import { BottomSheetModal, BottomSheetModalProvider, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { habitRemindersBroken, notificationsAllowed } from '../../lib/reminders';
-import { EmptyState } from '../../components/EmptyState';
 import { useAppStore, Habit, TimeBlock } from '../../store/useAppStore';
-import { calculateGlobalStrength, calculateStreak, calculateStrengthScore, scoreDay } from '../../lib/habitScore';
+import { calculateGlobalStrength, calculateStrengthScore } from '../../lib/habitScore';
 import { FEATURE_IDS, useIsUnlocked } from '../../lib/unlocks';
 import { Eclipse_Horizon } from '../../components/DayConqueredVariations';
-import { LIST_SEPARATOR, num, percentText, ratio, tr } from '../../lib/i18n';
-import { dayLabel, fullDay } from '../../lib/i18n/dates';
+import { LIST_SEPARATOR, ratio, tr } from '../../lib/i18n';
+import { dayLabel } from '../../lib/i18n/dates';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch(e){}
+  try { UIManager.setLayoutAnimationEnabledExperimental(true); } catch {}
 }
 
-const JS_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-// Strength Score — implementation lives in `lib/habitScore.ts` so the
-// Challenges-tab unlock can read it without dragging this whole file in.
-
-// --- UI COMPONENTS ---
-const CustomConfirmModal = ({ visible, title, message, destructiveLabel = tr('Delete'), onCancel, onConfirm, theme }: any) => (
-  <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-    <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-      <View style={{ backgroundColor: theme.surface, width: '100%', maxWidth: 340, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-        <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: hexToRgba(theme.danger, 0.15), justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
-          <Feather name="alert-triangle" size={24} color={theme.danger} />
-        </View>
-        <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 8 }}>{title}</Text>
-        <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, marginBottom: 24 }}>{message}</Text>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <TouchableOpacity onPress={onCancel} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
-            <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Cancel')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={onConfirm} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.danger }}>
-            <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{destructiveLabel}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </View>
-  </Modal>
-);
-
 const habitsIn = (habits: Habit[], block: TimeBlock) => habits.filter(h => h.status === 'active' && h.timeBlock === block);
+
+const LIST_PADDING = { paddingHorizontal: 16, paddingBottom: 48 };
+
+const LOOK_AFTER = 400;
+/** Says at most one thing the habits have come to show: a return after days away, or one that has held. */
+function sayWhatShows(habits: Habit[]) {
+  const todayStr = getFormatDateStr();
+  const activeHabits = habits.filter(h => h.status === 'active');
+  if (activeHabits.length === 0) return;
+  const tryFire = (key: string, line: string, delay = 1500) => whisperOnce(key, line, delay - LOOK_AFTER);
+
+  // Ghost Mode — returning after absence
+  const lastDate = activeHabits.reduce((last, h) => h.history.reduce((a, d) => (d > a ? d : a), last), '');
+  if (lastDate) {
+    const gap = diffInDays(lastDate, todayStr);
+    if (gap >= 5 && tryFire('ghost_long', tr('Absence logged. The system waited.'), 1200)) return;
+    if (gap >= 3 && tryFire('ghost_short', tr('You came back. That is being noted.'), 1200)) return;
+  }
+
+  // Identity whispers — sustained habits at milestones
+  for (const h of activeHabits) {
+    const created = new Date(h.createdAt);
+    const daysActive = diffInDays(getFormatDateStr(created), todayStr);
+    const score = calculateStrengthScore(h, todayStr);
+
+    if (daysActive >= 90 && score >= 80 && tryFire('identity_90', tr('Ninety days. This is not a habit. This is identity.'))) return;
+    if (daysActive >= 60 && score >= 85 && tryFire('identity_60', tr('Sixty days at eighty-five. The work is no longer effortful.'))) return;
+    if (daysActive >= 30 && score >= 80 && tryFire('identity_30', tr('Thirty days. The pattern is holding.'))) return;
+  }
+
+  // Global strength 80%+ across 2+ habits. The plain mean must clear the bar too: the
+  // weighted number barely counts a new habit, so alone it wouldn't be "across the board".
+  const scores = activeHabits.map(h => calculateStrengthScore(h, todayStr));
+  const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  const overall = calculateGlobalStrength(habits, todayStr);
+  if (avg >= 80 && overall >= 80 && activeHabits.length >= 2) {
+    tryFire('strength_global_80', tr('{avg}% across the board. That is not chance.', { avg: overall }));
+  }
+}
 
 // Keeps the intent being typed above the keyboard.
 const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function KeyboardList(props, ref) {
@@ -102,8 +116,6 @@ const KeyboardList = React.forwardRef<ScrollView, ScrollViewProps>(function Keyb
 // ─── MAIN ENGINE ───
 export default function HabitsScreen() {
   const insets = useSafeAreaInsets();
-  // Room for the title, "Back to today" and three icons on one line.
-  const narrow = useWindowDimensions().width < 400;
 
   const {
     habits, isDarkMode, themeMode, calendarType, toggleCalendar,
@@ -155,7 +167,8 @@ export default function HabitsScreen() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   // Habit pending retirement — drives the Keep-or-Vanish prompt.
   const [retireTarget, setRetireTarget] = useState<Habit | null>(null);
-  const [noteModal, setNoteModal] = useState<{ habitId: string; dateStr: string; text: string } | null>(null);
+  // The note of a completion; `opened` counts, so every opening starts from what is saved.
+  const [noteModal, setNoteModal] = useState({ opened: 0, visible: false, habitId: '', dateStr: '', text: '' });
   const [noteDeleteTarget, setNoteDeleteTarget] = useState<{ habitId: string; dateStr: string } | null>(null);
 
   // Clean up old pact schema + self-heal orphaned habit refs. A habit deleted
@@ -169,6 +182,7 @@ export default function HabitsScreen() {
     if (live.length !== pact.habits.length) {
       setPact(live.length === 0 ? undefined : { ...pact, habits: live, level: Math.max(1, live.length) });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for what an older version left behind
   }, []);
   const [detailHabit, setDetailHabit] = useState<Habit | null>(null);
   // The card the page opened from, and goes back into.
@@ -231,47 +245,21 @@ export default function HabitsScreen() {
   const closedWeek = weeklyReflections[reviewWindow.anchor];
   const reviewCounts = useMemo(() => countRatings(reviewWindow.anchor, dayLog), [reviewWindow.anchor, dayLog]);
 
+  const openReview = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setWeeklyReviewOpen(true); }, []);
+
   // Notification permission verification on tab focus
   const [notifCompromised, setNotifCompromised] = useState(false);
 
-  // Focus-triggered whispers — each key fires exactly ONCE, ever. No per-session repetition.
+  // Whispers — each key fires exactly ONCE, ever. No per-session repetition. Looked for a moment after
+  // the tab opens or a habit changes, out of the way of the tap that changed it.
   useFocusEffect(useCallback(() => {
-    const todayStr = getFormatDateStr();
-    const activeHabits = habits.filter(h => h.status === 'active');
-    if (activeHabits.length === 0) return;
-    const tryFire = (key: string, line: string, delay = 1500) => whisperOnce(key, line, delay);
-
-    // Ghost Mode — returning after absence
-    const lastDate = activeHabits.reduce((last, h) => h.history.reduce((a, d) => (d > a ? d : a), last), '');
-    if (lastDate) {
-      const gap = diffInDays(lastDate, todayStr);
-      if (gap >= 5 && tryFire('ghost_long', tr('Absence logged. The system waited.'), 1200)) return;
-      if (gap >= 3 && tryFire('ghost_short', tr('You came back. That is being noted.'), 1200)) return;
-    }
-
-    // Identity whispers — sustained habits at milestones
-    for (const h of activeHabits) {
-      const created = new Date(h.createdAt);
-      const daysActive = diffInDays(getFormatDateStr(created), todayStr);
-      const score = calculateStrengthScore(h, todayStr);
-
-      if (daysActive >= 90 && score >= 80 && tryFire('identity_90', tr('Ninety days. This is not a habit. This is identity.'))) return;
-      if (daysActive >= 60 && score >= 85 && tryFire('identity_60', tr('Sixty days at eighty-five. The work is no longer effortful.'))) return;
-      if (daysActive >= 30 && score >= 80 && tryFire('identity_30', tr('Thirty days. The pattern is holding.'))) return;
-    }
-
-    // Global strength 80%+ across 2+ habits. The plain mean must clear the bar too: the
-    // weighted number barely counts a new habit, so alone it wouldn't be "across the board".
-    const scores = activeHabits.map(h => calculateStrengthScore(h, todayStr));
-    const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-    const overall = calculateGlobalStrength(habits, todayStr);
-    if (avg >= 80 && overall >= 80 && activeHabits.length >= 2) {
-      tryFire('strength_global_80', tr('{avg}% across the board. That is not chance.', { avg: overall }));
-    }
+    const timer = setTimeout(() => sayWhatShows(habits), LOOK_AFTER);
+    return () => clearTimeout(timer);
   }, [habits]));
 
   // Checked when the tab opens, when the app comes back (from the phone's settings) and after an
   // edit of a reminder; a tick changes none of them.
+  const archivedCount = habits.filter(h => h.status === 'archived').length;
   const reminders = habits.filter(h => h.status === 'active' && h.hasReminder).map(h => `${h.id} ${h.reminderTime} ${!!h.reminderAlarm}`).join();
   useFocusEffect(useCallback(() => {
     if (!reminders) { setNotifCompromised(false); return; }
@@ -301,9 +289,6 @@ export default function HabitsScreen() {
   const closeStorage = useCallback(() => {
     storageSheetRef.current?.dismiss();
   }, []);
-
-  // --- DATA PREP ---
-  const selectedJsDayName = JS_DAYS[dayToDate(selectedDateStr).getDay()];
 
   // ── Day rollover ──────────────────────────────────────────────────────────
   // The selected day is captured once at mount and only changes on a chip tap, so
@@ -337,72 +322,16 @@ export default function HabitsScreen() {
     return () => sub.remove();
   }, [rollToTodayIfTracking]);
 
-  const scheduledHabits = useMemo(() => habits.filter((h: Habit) => {
-    if (h.status !== 'active') return false;
-    // A habit only exists from its creation day forward — a freshly-made habit
-    // shouldn't appear on past dates in the window (mirrors the createdAt guard
-    // in wasDayConquered). Future dates are fine.
-    if (getFormatDateStr(new Date(h.createdAt)) > selectedDateStr) return false;
-    if (h.scheduleType === 'interval') {
-       if (!h.startDate) return false;
-       const diff = diffInDays(h.startDate, selectedDateStr); return diff >= 0 && diff % (h.intervalDays || 1) === 0;
-    }
-    return h.frequency.length === 0 || h.frequency.includes(selectedJsDayName);
-  }), [habits, selectedDateStr, selectedJsDayName]);
-
-  // Compute streak + status once here so renderFlashListItem doesn't recompute per render
-  const flashListData = useMemo(() => {
-    const data: any[] = [];
-    const strengthDay = scoreDay(selectedDateStr, todayStr);
-    const chains = chainPlaces(scheduledHabits, selectedDateStr);
-    TIME_BLOCKS.forEach(block => {
-      const blockHabits = keepChains(scheduledHabits.filter((h: Habit) => h.timeBlock === block.id));
-      if (blockHabits.length > 0) {
-        const completed = blockHabits.filter((h: Habit) => {
-          const todayCount = h.history.filter((d: string) => d === selectedDateStr).length;
-          return h.skippedDays?.includes(selectedDateStr) || h.restDays?.includes(selectedDateStr) || todayCount >= h.targetCount;
-        }).length;
-        
-        const blockStrength = calculateGlobalStrength(blockHabits, strengthDay);
-        data.push({ type: 'header', id: `header-${block.id}`, block, total: blockHabits.length, completed, blockStrength, canReorder: habitsIn(habits, block.id).length > 1 });
-
-        blockHabits.forEach((h: Habit, i) => {
-          // Pre-compute all derived values here — renderFlashListItem just reads them
-          const todayCount = h.history.filter((d: string) => d === selectedDateStr).length;
-          let currentStatus = 'pending';
-          if (h.skippedDays?.includes(selectedDateStr)) currentStatus = 'skipped';
-          else if (h.restDays?.includes(selectedDateStr)) currentStatus = 'rest';
-          else if (todayCount >= h.targetCount) currentStatus = 'done';
-          const currentStreak = calculateStreak(h, todayStr);
-          const strengthScore = calculateStrengthScore(h, strengthDay);
-
-          const place = chains.get(h.id);
-          data.push({
-            type: 'habit', id: h.id, habit: h, todayCount, currentStatus, currentStreak, strengthScore,
-            chain: place && ratio(place.pos, place.total),
-            isNext: !!place?.isNext && selectedDateStr === todayStr,
-            joinsNext: !!place && blockHabits[i + 1]?.chainId === h.chainId,
-          });
-        });
-      }
-    });
-
-    if (data.length === 0) data.push({ type: 'empty', id: 'empty', noHabits: !habits.some(h => h.status === 'active') });
-    return data;
-  }, [habits, scheduledHabits, selectedDateStr, todayStr]);
+  const due = useMemo(() => habitsDue(habits, selectedDateStr), [habits, selectedDateStr]);
+  // A row that says the same stays the same object, so a tick draws its own card and not the others.
+  const [keep] = useState(() => rowKeeper<HabitRow>());
+  const rows = useMemo(() => keep(habitRows(habits, due, selectedDateStr, todayStr)), [keep, habits, due, selectedDateStr, todayStr]);
 
   // ─── THE ECLIPSE LOGIC ───
   const eclipseFiredForDate = useRef<string | null>(null);
 
-  // isAllDone derived from already-memoized scheduledHabits
-  const isAllDone = useMemo(() => {
-    // Eclipse only fires for TODAY — not past, not future
-    if (selectedDateStr !== todayStr) return false;
-    return scheduledHabits.length > 0 && scheduledHabits.every((h: Habit) => {
-      const todayCount = h.history.filter((d: string) => d === selectedDateStr).length;
-      return h.skippedDays?.includes(selectedDateStr) || h.restDays?.includes(selectedDateStr) || todayCount >= h.targetCount;
-    });
-  }, [scheduledHabits, selectedDateStr, todayStr]);
+  // Only for TODAY — not past, not future.
+  const isAllDone = useMemo(() => selectedDateStr === todayStr && isDayDone(due, selectedDateStr), [due, selectedDateStr, todayStr]);
 
   useEffect(() => {
     // Fire once per calendar day. The in-memory ref guards within a session;
@@ -427,8 +356,7 @@ export default function HabitsScreen() {
       const h = useAppStore.getState().habits.find(hb => hb.id === id);
       if (h) {
         // Recovery whisper — fires exactly once ever (first time user returns after 3+ day gap)
-        const sorted = [...h.history].sort().reverse();
-        const lastDone = sorted[0];
+        const lastDone = h.history.reduce((last, d) => (d > last ? d : last), '');
         if (lastDone && diffInDays(lastDone, dateStr) >= 3) whisperOnce('recovery', tr('You missed. You returned. The record continues.'), 1000);
         // Past-completion whisper — fires exactly once ever
         const gap = diffInDays(dateStr, todayStr);
@@ -457,61 +385,31 @@ export default function HabitsScreen() {
     if (!isEditableDay(dateStr, getFormatDateStr())) { handleLocked(dateStr); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const habit = useAppStore.getState().habits.find(h => h.id === habitId);
-    setNoteModal({ habitId, dateStr, text: habit?.completionNotes?.[dateStr] || '' });
+    setNoteModal(m => ({ opened: m.opened + 1, visible: true, habitId, dateStr, text: habit?.completionNotes?.[dateStr] || '' }));
   }, [handleLocked]);
 
-  const saveCompletionNote = useCallback(() => {
-    if (!noteModal) return;
-    setHabitCompletionNote(noteModal.habitId, noteModal.dateStr, noteModal.text);
-    setNoteModal(null);
+  const closeNote = () => setNoteModal(m => ({ ...m, visible: false }));
+  const saveCompletionNote = (text: string) => {
+    setHabitCompletionNote(noteModal.habitId, noteModal.dateStr, text);
+    closeNote();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  }, [noteModal, setHabitCompletionNote]);
+  };
 
-  const renderFlashListItem = useCallback(({ item }: any) => {
-    if (item.type === 'empty') {
-      if (item.noHabits) return <EmptyState scene="sprout" title={tr('No habits yet.')} body={tr('Start with one small enough to do on a bad day.')} theme={theme} action={{ label: tr('Pick a ready-made one'), onPress: () => openEditor(undefined, true) }} />;
-      const emptyLines = [
-        tr('Nothing scheduled. The day is an open field.'),
-        tr('No habits today. Rest is part of the system.'),
-        tr('Blank slate. What you do next is up to you.'),
-        tr('The schedule is clear. Use it wisely.'),
-        tr("No demands today. That's rare."),
-        tr('Empty day. Not every day needs a mission.'),
-        tr("Nothing here. Sometimes that's the point."),
-      ];
-      const msg = emptyLines[new Date().getDay() % emptyLines.length];
-      return <EmptyState scene="field" title={msg} theme={theme} />;
-    }
-    if (item.type === 'header') {
-      const isBlockDone = item.completed === item.total;
-      const accentColor = isBlockDone ? theme.success : theme.textSub;
-      return (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14, marginTop: 20, paddingHorizontal: 4, gap: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Feather name={item.block.icon as any} size={13} color={accentColor} style={{ opacity: 0.7 }} />
-            <Text style={{ color: accentColor, fontSize: 11, fontWeight: '800', letterSpacing: 1.5, textTransform: 'uppercase', opacity: 0.7 }}>{item.block.label}</Text>
-          </View>
-          <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
-          <Text style={{ color: theme.textSub, fontSize: 10, fontWeight: '800', opacity: 0.5 }}>{percentText(item.blockStrength)}</Text>
-          <View style={{ width: 1, height: 10, backgroundColor: theme.border, marginHorizontal: 4 }} />
-          <Text style={{ color: accentColor, fontSize: 11, fontWeight: '900', opacity: 0.6 }}>{ratio(item.completed, item.total)}</Text>
-          {item.canReorder && <View style={{ marginLeft: 4 }}><ReorderButton theme={theme} onPress={() => setReorderBlock(item.block.id)} /></View>}
-        </View>
-      );
-    }
-
-    // All values pre-computed in flashListData memo — zero work here
+  const pickReadyMade = useCallback(() => openEditor(undefined, true), [openEditor]);
+  const renderRow = useCallback(({ item }: { item: HabitRow }) => {
+    if (item.type === 'empty') return <EmptyDay noHabits={item.noHabits} theme={theme} onPickOne={pickReadyMade} />;
+    if (item.type === 'header') return <BlockHead row={item} theme={theme} onReorder={setReorderBlock} />;
     return (
       <HabitCard
         habit={item.habit}
         selectedDateStr={selectedDateStr}
-        todayCount={item.todayCount}
-        currentStatus={item.currentStatus}
-        currentStreak={item.currentStreak}
+        todayCount={item.count}
+        currentStatus={item.status}
+        currentStreak={item.streak}
         // Strength % chip is gated by passing 0 when locked — the card
         // already hides the chip at 0, so no extra prop needed.
-        strengthScore={strengthScoreUnlocked ? item.strengthScore : 0}
-        chain={item.chain}
+        strengthScore={strengthScoreUnlocked ? item.strength : 0}
+        chain={item.chain && ratio(item.chain.pos, item.chain.total)}
         isNext={item.isNext}
         joinsNext={item.joinsNext}
         theme={theme}
@@ -525,7 +423,7 @@ export default function HabitsScreen() {
         notesUnlocked={completionNotesUnlocked}
       />
     );
-  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked, openEditor]);
+  }, [selectedDateStr, theme, handleHabitAction, handleOpenDetail, handleLocked, handleNotePress, strengthScoreUnlocked, completionNotesUnlocked, pickReadyMade]);
 
   const globalStrength = useMemo(() => {
     // The ONE grade number, shared with the chart modal and the Challenges gate so
@@ -571,6 +469,11 @@ export default function HabitsScreen() {
     for (const { habit, days } of pactQuestion) for (const day of days) tickHabit(habit.id, day, true);
   }, [pact, pactQuestion, setPact, tickHabit]);
 
+  const openPact = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (pactQuestion) setPactQuestionOpen(true); else setPactOpen(true);
+  }, [pactQuestion]);
+
   // When a Pact is over the card says so and leads to the choices: nothing opens by itself.
   useFocusEffect(useCallback(() => {
     if (!pactQuestion || pactQuestionPutOff.current) return;
@@ -595,6 +498,10 @@ export default function HabitsScreen() {
     handleDateSelect(day);
     strip.current?.show(day);
   }, [handleDateSelect]);
+  const backToToday = useCallback(() => goToDay(getFormatDateStr()), [goToDay]);
+  const openJump = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setJumpOpen(true); }, []);
+  const closeJump = useCallback(() => setJumpOpen(false), []);
+  const openStrength = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowStrengthHistory(true); }, []);
   // Leaving the tab puts the strip back on the chosen day, so that is what you return to.
   const selectedRef = useRef(selectedDateStr);
   useEffect(() => { selectedRef.current = selectedDateStr; }, [selectedDateStr]);
@@ -603,7 +510,7 @@ export default function HabitsScreen() {
   useFocusEffect(useCallback(() => () => strip.current?.show(selectedRef.current, false), []));
 
   // A new intent pushes the field it was typed in down: the list moves along with it.
-  const listRef = useRef<FlashListRef<any>>(null);
+  const listRef = useRef<FlashListRef<HabitRow>>(null);
   const followComposer = useCallback((by: number) => {
     const list = listRef.current;
     if (list && Keyboard.isVisible()) list.scrollToOffset({ offset: list.getAbsoluteLastScrollOffset() + by, animated: true });
@@ -615,10 +522,12 @@ export default function HabitsScreen() {
   const inCircles = space === 'circles';
   const invited = useIsInvited('habit');
   useEffect(() => { if (invited && hasCloud) setSpace('circles'); }, [invited]);
-  const newCircle = () => { if (isSignedOut()) openProfile('profile'); else setStartingCircle('create'); };
+  const add = useCallback(() => {
+    if (!inCircles) openEditor(); else if (isSignedOut()) openProfile('profile'); else setStartingCircle('create');
+  }, [inCircles, openEditor]);
 
-  const tappedRows = useRef(flashListData);
-  useEffect(() => { tappedRows.current = flashListData; }, [flashListData]);
+  const tappedRows = useRef(rows);
+  useEffect(() => { tappedRows.current = rows; }, [rows]);
   // A tapped reminder: today's list, moved to the habit, where it can be ticked. The Pact opens its sheet.
   useTappedItem('/habits', (item) => {
     closeEditor(); setDetailHabit(null); storageSheetRef.current?.dismiss();
@@ -627,7 +536,7 @@ export default function HabitsScreen() {
     if (item === 'pact') { setPactOpen(true); return; }
     // Once the list for today is there.
     setTimeout(() => {
-      const row = tappedRows.current.findIndex(r => r.type === 'habit' && r.habit?.id === item);
+      const row = tappedRows.current.findIndex(r => r.type === 'habit' && r.id === item);
       if (row >= 0) listRef.current?.scrollToIndex({ index: row, viewPosition: 0.3, animated: true });
     }, 350);
   });
@@ -645,73 +554,25 @@ export default function HabitsScreen() {
           </Modal>
 
           <View style={{ flex: 1 }}>
-            <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <Text style={{ fontSize: 32, fontWeight: '900', color: theme.textMain, letterSpacing: -1 }}>{tr('Habits.')}</Text>
-                  {!inCircles && (selectedDateStr !== todayStr || !todayVisible) && (
-                    <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
-                      <TouchableOpacity onPress={() => goToDay(todayStr)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back to today')} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}>
-                        <Text style={{ color: theme.textMain, fontSize: 11, fontWeight: '800' }}>{narrow ? tr('Today') : tr('Back to today')}</Text>
-                      </TouchableOpacity>
-                    </Animated.View>
-                  )}
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
-                  <TouchableOpacity
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setJumpOpen(true); }}
-                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 6 }}
-                    accessibilityRole="button"
-                    accessibilityHint={tr('Go to a day')}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-                  >
-                    <Feather name="calendar" size={12} color={theme.textMain} />
-                    <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700' }}>{dayLabel(selectedDateStr, calendarType, { weekday: true })}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={toggleCalendar} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-                    <Text style={{ fontSize: 9, color: theme.textSub, opacity: 0.5, fontWeight: '900', letterSpacing: 0.5 }}>• {calendarType === 'shamsi' ? tr('SHAMSI') : tr('GREGORIAN')}</Text>
-                  </TouchableOpacity>
-                  {globalStrength !== null && strengthScoreUnlocked && (
-                    <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowStrengthHistory(true); }} hitSlop={10} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: hexToRgba(strengthColor(globalStrength, theme, theme.success), 0.15) }}>
-                      <Text style={{ fontSize: 10, fontWeight: '900', color: strengthColor(globalStrength, theme, theme.success) }}>{percentText(globalStrength)}</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
-                {/* The profile, and the app's only way into the settings. */}
-                <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); openProfile('profile'); }} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} accessibilityRole="button" accessibilityLabel={tr('Profile and settings')}>
-                  <Feather name="user" size={20} color={theme.textMain} />
-                </TouchableOpacity>
-                {/* Storage/archive — always available (ungated). Count is an absolute
-                    superscript so a changing archived total never reflows the row. */}
-                <TouchableOpacity onPress={openStorage} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-                  <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
-                    <Feather name="archive" size={20} color={theme.textMain} />
-                    {habits.filter(h => h.status === 'archived').length > 0 && (
-                      <Text style={{ position: 'absolute', top: -7, right: -9, color: theme.textSub, fontSize: 10, fontWeight: '700', opacity: 0.5, fontVariant: ['tabular-nums'] }}>{num(habits.filter(h => h.status === 'archived').length)}</Text>
-                    )}
-                  </View>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => (inCircles ? newCircle() : openEditor())} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-                  <Feather name="plus-circle" size={22} color={theme.textMain} />
-                </TouchableOpacity>
-              </View>
-            </View>
+            <HabitsHeader
+              day={selectedDateStr} calendar={calendarType} strength={strengthScoreUnlocked ? globalStrength : null} archived={archivedCount}
+              showBack={!inCircles && (selectedDateStr !== todayStr || !todayVisible)} theme={theme}
+              onToday={backToToday} onJump={openJump} onCalendar={toggleCalendar} onStrength={openStrength} onStorage={openStorage} onAdd={add}
+            />
 
             {hasCloud && <SpaceSwitch value={space} onChange={setSpace} theme={theme} />}
             <View style={{ flex: 1 }}>
               <FlashList
                 ref={listRef}
                 renderScrollComponent={KeyboardList}
-                data={flashListData}
+                data={rows}
                 keyExtractor={(item) => item.id}
-                renderItem={renderFlashListItem}
-                // @ts-ignore
-                estimatedItemSize={100}
+                renderItem={renderRow}
+                // A cell keeps to its kind: a time block's head never turns into a habit, or it would be built anew.
+                getItemType={(item) => item.type}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+                contentContainerStyle={LIST_PADDING}
                 ListHeaderComponent={
                   <>
                     {notifCompromised && (
@@ -737,23 +598,7 @@ export default function HabitsScreen() {
                     {/* WEEKLY REVIEW — "close the week", in-content during its 30h
                         window (6pm end-of-week day → end of next day). Tapping
                         opens the review page; the saved review lands in Notes. */}
-                    {reviewShown && (
-                      <TouchableOpacity
-                        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setWeeklyReviewOpen(true); }}
-                        activeOpacity={0.85}
-                        accessibilityRole="button"
-                        style={{ marginBottom: 16, borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: closedWeek ? theme.border : hexToRgba(theme.freeze, 0.35) }}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.textMain, fontSize: 14, fontWeight: '900', letterSpacing: -0.2 }}>{closedWeek ? tr('This week is closed') : tr('Close the week')}</Text>
-                          <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', lineHeight: 18, marginTop: 3 }}>
-                            {closedWeek ? tr('It is in Notes, under Weekly review. Tap to change it.')
-                              : reviewCounts.strong + reviewCounts.ok + reviewCounts.rough ? tr('{strong} Strong · {ok} Steady · {rough} Off', reviewCounts) : tr('How was this week?')}
-                          </Text>
-                        </View>
-                        {closedWeek?.stickers?.length ? <StickerRow ids={closedWeek.stickers.slice(0, 3)} size={38} /> : <Feather name={closedWeek ? 'check' : 'feather'} size={16} color={closedWeek ? theme.textSub : theme.freeze} />}
-                      </TouchableOpacity>
-                    )}
+                    {reviewShown && <WeekCard closed={closedWeek} counts={reviewCounts} theme={theme} onPress={openReview} />}
 
                     {/* INTENT — "what is today for?", rehomed from the Timeline.
                         Sits right under the day strip so picking a day shows that
@@ -772,10 +617,7 @@ export default function HabitsScreen() {
                       <PactCard
                         status={pactStatus}
                         theme={theme}
-                        onPress={() => {
-                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          if (pactQuestion) setPactQuestionOpen(true); else setPactOpen(true);
-                        }}
+                        onPress={openPact}
                       />
                     )}
                   </>
@@ -819,7 +661,7 @@ export default function HabitsScreen() {
 
           {linkingHabits && <HabitChainSheet theme={theme} onClose={() => setLinkingHabits(false)} />}
 
-          <JumpToDay visible={jumpOpen} selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={() => setJumpOpen(false)} />
+          <JumpToDay visible={jumpOpen} selected={selectedDateStr} today={todayStr} calendar={calendarType} theme={theme} onPick={goToDay} onClose={closeJump} />
 
           {weeklyReviewOpen && (
             <WeeklyReview
@@ -844,11 +686,11 @@ export default function HabitsScreen() {
                   ? tr('This habit is part of your Level {level} Pact. Deleting it drops the Pact to Level {level2} (the other habits carry on). The habit and its history are erased.', { level: pact!.level, level2: pact!.level - 1 })
                   : tr('Are you sure? This will permanently delete this habit and erase all its history.');
             return (
-              <CustomConfirmModal
+              <ConfirmModal
                 visible={!!deleteConfirmId}
                 title={title}
                 message={message}
-                destructiveLabel={tr('Purge')} theme={theme}
+                label={tr('Purge')} theme={theme}
                 onCancel={() => setDeleteConfirmId(null)}
                 onConfirm={() => {
                   detailPage.current?.leave();
@@ -859,36 +701,11 @@ export default function HabitsScreen() {
             );
           })()}
 
-          {/* RETIRE MODAL — honor a finished habit. "Keep" freezes its score as a
-              trophy that can lift the grade but never lower it; "Vanish" drops it
-              from both the Retired screen and the grade. */}
           {retireTarget && (
-            <Modal visible transparent animationType="fade" onRequestClose={() => setRetireTarget(null)}>
-              <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-                <View style={{ backgroundColor: theme.surface, width: '100%', maxWidth: 360, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: hexToRgba(retireTarget.color, 0.15), justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
-                    <Feather name="award" size={24} color={retireTarget.color} />
-                  </View>
-                  <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 8 }}>{tr('Retire this habit?')}</Text>
-                  <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, marginBottom: 22 }}>{tr('It leaves your active list, but the strength it earned stays in your grade — that effort happened. Keep it as a trophy, or set it down quietly.')}</Text>
-                  <TouchableOpacity
-                    onPress={() => { const id = retireTarget.id; setRetireTarget(null); detailPage.current?.leave(); retireHabit(id, true, getFormatDateStr()); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
-                    style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: retireTarget.color, marginBottom: 10 }}
-                  >
-                    <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{tr('Keep as a trophy')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => { const id = retireTarget.id; setRetireTarget(null); detailPage.current?.leave(); retireHabit(id, false, getFormatDateStr()); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }}
-                    style={{ paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border, marginBottom: 10 }}
-                  >
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Vanish it')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => setRetireTarget(null)} style={{ paddingVertical: 10, alignItems: 'center' }}>
-                    <Text style={{ color: theme.textSub, fontWeight: '700', fontSize: 13 }}>{tr('Cancel')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </Modal>
+            <RetireModal
+              habit={retireTarget} theme={theme} onClose={() => setRetireTarget(null)}
+              onRetire={(asTrophy) => { setRetireTarget(null); detailPage.current?.leave(); retireHabit(retireTarget.id, asTrophy, getFormatDateStr()); }}
+            />
           )}
 
           {/* ── STRENGTH HISTORY MODAL ── */}
@@ -902,62 +719,21 @@ export default function HabitsScreen() {
             />
           </Sheet>
 
-          {/* ── NOTE DELETE CONFIRMATION ── */}
-          <Modal visible={!!noteDeleteTarget} transparent animationType="fade" onRequestClose={() => setNoteDeleteTarget(null)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-              <View style={{ backgroundColor: theme.surface, width: '100%', maxWidth: 340, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: hexToRgba(theme.danger, 0.15), justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
-                  <Feather name="alert-triangle" size={24} color={theme.danger} />
-                </View>
-                <Text style={{ color: theme.textMain, fontSize: 20, fontWeight: '900', marginBottom: 8 }}>{tr('Delete Note')}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 14, lineHeight: 22, marginBottom: 24 }}>{tr('Remove this completion note? This cannot be undone.')}</Text>
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <TouchableOpacity onPress={() => setNoteDeleteTarget(null)} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.border }}>
-                    <Text style={{ color: theme.textMain, fontWeight: '800', fontSize: 14 }}>{tr('Cancel')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => {
-                    if (noteDeleteTarget) {
-                      setHabitCompletionNote(noteDeleteTarget.habitId, noteDeleteTarget.dateStr, '');
-                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                    }
-                    setNoteDeleteTarget(null);
-                  }} style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', backgroundColor: theme.danger }}>
-                    <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14 }}>{tr('Delete')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </Modal>
+          <ConfirmModal
+            visible={!!noteDeleteTarget} title={tr('Delete Note')} message={tr('Remove this completion note? This cannot be undone.')} label={tr('Delete')} dim={0.75} theme={theme}
+            onCancel={() => setNoteDeleteTarget(null)}
+            onConfirm={() => {
+              if (noteDeleteTarget) {
+                setHabitCompletionNote(noteDeleteTarget.habitId, noteDeleteTarget.dateStr, '');
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              }
+              setNoteDeleteTarget(null);
+            }}
+          />
 
-          {/* ── COMPLETION NOTE MODAL ── */}
-          <Modal visible={!!noteModal} transparent animationType="fade" onRequestClose={() => setNoteModal(null)}>
-            <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 24 }} onPress={() => setNoteModal(null)}>
-              <Pressable onPress={() => {}} style={{ backgroundColor: theme.surface, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: theme.border }}>
-                <Text style={{ color: theme.textMain, fontSize: 18, fontWeight: '900', marginBottom: 4 }}>{tr('Completion Note')}</Text>
-                <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginBottom: 16 }}>{noteModal ? fullDay(noteModal.dateStr, calendarType) : ''}</Text>
-                <View style={{ backgroundColor: theme.bg, borderRadius: 14, borderWidth: 1, borderColor: theme.border, padding: 16, minHeight: 100, marginBottom: 20 }}>
-                  <TextInput
-                    value={noteModal?.text || ''}
-                    onChangeText={(t) => setNoteModal(prev => prev ? { ...prev, text: t } : null)}
-                    placeholder={tr('How did it go?')}
-                    placeholderTextColor={theme.textSub + '80'}
-                    style={[{ color: theme.textMain, fontSize: 15, fontWeight: '500', lineHeight: 24, textAlignVertical: 'top', textAlign: (noteModal?.text && /[\u0600-\u06FF]/.test(noteModal.text)) ? 'right' : 'auto' }, persianSafeInputStyle]}
-                    multiline
-                    maxLength={200}
-                    autoFocus
-                  />
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }}>
-                  <Pressable onPress={() => setNoteModal(null)} style={{ paddingHorizontal: 20, paddingVertical: 12, borderRadius: 100 }}>
-                    <Text style={{ color: theme.textSub, fontWeight: '800', fontSize: 14 }}>{tr('Cancel')}</Text>
-                  </Pressable>
-                  <Pressable onPress={saveCompletionNote} style={{ paddingHorizontal: 20, paddingVertical: 12, borderRadius: 100, backgroundColor: theme.textMain }}>
-                    <Text style={{ color: theme.bg, fontWeight: '900', fontSize: 14 }}>{tr('Save')}</Text>
-                  </Pressable>
-                </View>
-              </Pressable>
-            </Pressable>
-          </Modal>
+          {noteModal.opened > 0 && (
+            <CompletionNoteModal key={noteModal.opened} visible={noteModal.visible} day={noteModal.dateStr} note={noteModal.text} calendar={calendarType} theme={theme} onClose={closeNote} onSave={saveCompletionNote} />
+          )}
 
           {/* ── GORHOM STORAGE SHEET ── */}
           <BottomSheetModal ref={storageSheetRef} animationConfigs={SHEET} snapPoints={snapPoints} enableDynamicSizing={false} index={0} topInset={insets.top} onChange={setStorageIndex} backdropComponent={renderBackdrop} backgroundStyle={{ backgroundColor: theme.bg, borderRadius: 32 }} handleIndicatorStyle={{ backgroundColor: theme.border, width: 40, height: 5 }}>
