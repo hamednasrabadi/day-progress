@@ -4,7 +4,7 @@
  * works offline. Starting, joining and leaving a circle need the server and wait for it.
  */
 import { create } from 'zustand';
-import { enqueue, keepSame, settle, withPending, type Circle, type GroupTask, type Kind, type Mode, type Pending, type ProjectLook, type TaskPatch, type Work } from './rules';
+import { enqueue, keepSame, settle, withPending, type Circle, type GroupProject, type GroupTask, type Kind, type Mode, type Pending, type ProjectLook, type ProjectState, type Role, type TaskPatch, type Work, templateOf } from './rules';
 
 /** The server will never take this one: sending it again is no use. */
 export class Refused extends Error {}
@@ -15,6 +15,8 @@ export type Remote = {
   say(me: string, message: { id: string; circleId: string; body: string; at: number }): Promise<void>;
   /** Something about a project or one of its tasks. */
   work(op: Work): Promise<void>;
+  /** Whether a person only looks or also writes. Only the owner may, and only with a connection. */
+  setRole(circleId: string, userId: string, role: Role): Promise<void>;
   /** The copy of a person's name in all their circles. */
   rename(me: string, name: string): Promise<void>;
   create(title: string, days: number, today: string, name: string, mode: Mode, kind: Kind): Promise<string>;
@@ -128,6 +130,27 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
     addProject(circleId: string, look: ProjectLook): string { const id = newId(); add({ kind: 'project', circleId, id, ...look, name: look.name.trim(), at: now() }); return id; },
     editProject(circleId: string, id: string, look: ProjectLook) { add({ kind: 'projectEdit', circleId, id, patch: { ...look, name: look.name.trim() } }); },
     removeProject(circleId: string, id: string) { add({ kind: 'projectGone', circleId, id }); },
+    /** Out of the way, kept as a template to start others from, or back in use when `state` is empty. */
+    setProjectState(circleId: string, id: string, state: ProjectState | null) { add({ kind: 'projectEdit', circleId, id, patch: { state } }); },
+    /**
+     * A new project with the separators and tasks of another one of the circle, nothing of it done. They keep the order they had here.
+     */
+    copyProject(circleId: string, from: GroupProject, look: ProjectLook): string {
+      const id = newId();
+      const { sections, tasks } = templateOf(from);
+      const t = now();
+      const total = sections.length + tasks.length;
+      add({ kind: 'project', circleId, id, ...look, name: look.name.trim(), at: t - total - 1 });
+      const made = new Map<string, string>();
+      sections.forEach((s, i) => { const sid = newId(); made.set(s.id, sid); add({ kind: 'section', circleId, projectId: id, id: sid, name: s.name, at: t - total + i }); add({ kind: 'sectionEdit', circleId, projectId: id, id: sid, pos: i }); });
+      tasks.forEach((task, i) => {
+        const tid = newId();
+        add({ kind: 'task', circleId, projectId: id, id: tid, body: task.body, assigneeId: null, at: t - tasks.length + i, ...(task.sectionId ? { sectionId: made.get(task.sectionId) ?? null } : {}) });
+        // `pos` too: the server holds `at` back to its own clock, which a phone ahead of it would turn into a tie.
+        add({ kind: 'edit', circleId, projectId: id, id: tid, patch: { pos: i, ...(task.notes ? { notes: task.notes } : {}), ...(task.steps.length ? { steps: task.steps.map((text) => ({ id: newId(), text, done: false })) } : {}) } });
+      });
+      return id;
+    },
     addTask(circleId: string, projectId: string, text: string, assigneeId: string | null, sectionId: string | null = null) {
       const body = text.trim();
       if (body) add({ kind: 'task', circleId, projectId, id: newId(), body, assigneeId, at: now(), ...(sectionId ? { sectionId } : {}) });
@@ -142,6 +165,15 @@ export function createCircles({ storage, remote, name, isOffline, newId, now = D
       add({ kind: 'turn', circleId, projectId, id, done: doneAt === null, at: Math.max(now(), turnedAt + 1) });
     },
     removeTask(circleId: string, projectId: string, id: string) { add({ kind: 'taskGone', circleId, projectId, id }); },
+    /** Where a separator stands among the others. */
+    placeSection(circleId: string, projectId: string, id: string, pos: number) { add({ kind: 'sectionEdit', circleId, projectId, id, pos }); },
+    addComment(circleId: string, projectId: string, taskId: string, text: string) {
+      const body = text.trim();
+      if (body) add({ kind: 'comment', circleId, projectId, taskId, id: newId(), body, at: now() });
+    },
+    removeComment(circleId: string, projectId: string, taskId: string, id: string) { add({ kind: 'commentGone', circleId, projectId, taskId, id }); },
+    /** Throws when there is no connection or the server says no. */
+    async setRole(circleId: string, userId: string, role: Role) { await remote.setRole(circleId, userId, role); await refresh(); },
     async create(title: string, days: number, today: string, as: string, mode: Mode, kind: Kind = 'habit') { const id = await remote.create(title.trim(), days, today, as, mode, kind); await refresh(); return id; },
     async join(code: string, today: string, as: string) { const id = await remote.join(code, today, as); await refresh(); return id; },
     async leave(circle: Circle) {

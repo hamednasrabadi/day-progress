@@ -441,4 +441,78 @@ if (failures.length) { console.error(`FAIL — circles: ${failures.length}`); pr
   same('a separator that goes keeps its tasks', [work(y).sections.length, work(y).tasks.map((t) => t.sectionId ?? null)], [0, [null, null]]);
 }
 
+// ─── PHASE TWO: ORDER, COMMENTS, ARCHIVE, TEMPLATES, ROLES ───
+{
+  const { SEPARATOR, activityOf, canWrite, inUse, keptOf, partsOf, placement, settle, sharedMine, templateOf } = await import('../lib/circles/rules.ts');
+  const T = (id, more = {}) => ({ id, body: id, assigneeId: null, at: Number(id.slice(1)) * 10, doneAt: null, doneBy: null, turnedAt: 0, ...more });
+  const P = (more = {}) => ({ id: 'p', name: 'P', madeBy: 'a', at: 1, sections: [{ id: 's1', name: 'Design', at: 30 }, { id: 's2', name: 'Launch', at: 70 }], tasks: [T('t1'), T('t2', { sectionId: 's1' }), T('t3', { sectionId: 's2' }), T('t5', { sectionId: 's1' }), T('t6', { sectionId: 's1' })], ...more });
+  // The order: where it was dragged to, else when it was written.
+  same('a dragged task stands by its place, the others by when they were written', tasksOf(P({ tasks: [T('t1'), T('t2'), T('t3', { pos: -1 })] })).open.map((t) => t.id), ['t3', 't1', 't2']);
+  same('the same place: by id', tasksOf(P({ tasks: [T('tb', { pos: 5 }), T('ta', { pos: 5 })] })).open.map((t) => t.id), ['ta', 'tb']);
+  same('separators follow their place too', partsOf(P({ sections: [{ id: 's1', name: 'A', at: 30, pos: 99 }, { id: 's2', name: 'B', at: 70 }] }), []).map((x) => x.section?.name ?? '-'), ['-', 'B', 'A']);
+  // What a drop changes.
+  const project = P();
+  same('into the middle of a part: between the two', placement(project, ['t1', SEPARATOR + 's1', 't2', 't6', 't5', SEPARATOR + 's2', 't3'], 't6'), { task: { id: 't6', patch: { pos: 35 } } });
+  same('first of its part: just before the next', placement(project, ['t1', SEPARATOR + 's1', 't6', 't2', 't5', SEPARATOR + 's2', 't3'], 't6'), { task: { id: 't6', patch: { pos: 19 } } });
+  same('last of its part: just after the previous', placement(project, ['t1', SEPARATOR + 's1', 't5', 't6', 't2', SEPARATOR + 's2', 't3'], 't2'), { task: { id: 't2', patch: { pos: 61 } } });
+  same('across a separator: its new separator comes with it', placement(project, [SEPARATOR + 's1', 't2', 't5', 't6', SEPARATOR + 's2', 't1', 't3'], 't1'), { task: { id: 't1', patch: { pos: 29, sectionId: 's2' } } });
+  same('above every separator: none, and alone there it keeps its place', placement(project, ['t2', SEPARATOR + 's1', 't1', 't5', 't6', SEPARATOR + 's2', 't3'], 't2'), { task: { id: 't2', patch: { pos: 20, sectionId: null } } });
+  same('dropped into another part, between two there', placement(project, ['t1', SEPARATOR + 's1', SEPARATOR + 's2', 't3', 't2', 't5', 't6'], 't2'), { task: { id: 't2', patch: { pos: 40, sectionId: 's2' } } });
+  same('a separator goes between the ones around it', placement(project, [SEPARATOR + 's2', 't3', SEPARATOR + 's1', 't2'], SEPARATOR + 's2'), { section: { id: 's2', pos: 29 } });
+  same('a separator to the end', placement(project, ['t2', SEPARATOR + 's2', 't3', SEPARATOR + 's1'], SEPARATOR + 's1').section.pos, 71);
+  same('what is not there is not placed', [placement(project, ['t1'], 'zz'), placement(project, ['t1', 'zz'], 'zz')], [null, null]);
+  {
+    // Two writing at once on the same key still end with one order, which is the same on every phone.
+    const tied = P({ tasks: [T('t1', { pos: 5 }), T('t2', { pos: 5 }), T('t3', { pos: 5 })] });
+    const move = placement(tied, ['t1', 't3', 't2'], 't3');
+    ok('between equals: after the first', move.task.patch.pos > 5);
+  }
+  // The queue.
+  const base = { circleId: 'c', projectId: 'p' };
+  same('a name and a place for a separator are one request', enqueue([{ kind: 'sectionEdit', ...base, id: 's1', name: 'New' }, { kind: 'task', ...base, id: 'x', body: 'x', assigneeId: null, at: 1 }], { kind: 'sectionEdit', ...base, id: 's1', pos: 3 }), [{ kind: 'sectionEdit', ...base, id: 's1', name: 'New', pos: 3 }, { kind: 'task', ...base, id: 'x', body: 'x', assigneeId: null, at: 1 }]);
+  const word = { kind: 'comment', ...base, taskId: 't1', id: 'k1', body: 'hello', at: 5 };
+  same('a comment taken back before it was sent: only the taking back is left', enqueue([word], { kind: 'commentGone', ...base, taskId: 't1', id: 'k1' }).map((o) => o.kind), ['commentGone']);
+  same('a task that goes takes the comments waiting on it', enqueue([word, { ...word, id: 'k2', taskId: 't2' }], { kind: 'taskGone', ...base, id: 't1' }).map((o) => [o.kind, o.id]), [['comment', 'k2'], ['taskGone', 't1']]);
+  // Comments before the server has them.
+  const circ = circle({ projects: [P({ tasks: [T('t1', { comments: [{ id: 'k0', userId: 'b', body: 'old', at: 1 }] })] })], members: [member('a'), member('b')] });
+  const shown = (queue) => withPending([circ], queue, 'a')[0].projects[0].tasks[0].comments.map((k) => [k.id, k.userId, !!k.waiting]);
+  same('a comment waiting is shown as waiting, after the others', shown([word]), [['k0', 'b', false], ['k1', 'a', true]]);
+  same('sent twice it is one', shown([word, word]), [['k0', 'b', false], ['k1', 'a', true]]);
+  same('taken back, an old one goes at once', shown([{ kind: 'commentGone', ...base, taskId: 't1', id: 'k0' }]), []);
+  same('the server has taken it: no longer waiting', settle([circ], word, 'a')[0].projects[0].tasks[0].comments.map((k) => [k.id, !!k.waiting]), [['k0', false], ['k1', false]]);
+  same('a place sent but not yet answered', withPending([circ], [{ kind: 'edit', ...base, id: 't1', patch: { pos: 3 } }, { kind: 'sectionEdit', ...base, id: 's1', pos: 4 }], 'a')[0].projects[0].tasks[0].pos, 3);
+  // Archive and templates.
+  const kept = [P({ id: 'u', name: 'Use' }), P({ id: 'ar', name: 'Old', state: 'archived', at: 3 }), P({ id: 'te', name: 'Tpl', state: 'template' }), P({ id: 'ar2', name: 'Older', state: 'archived', at: 2 })];
+  const cw = circle({ kind: 'tasks', projects: kept });
+  same('in use, and kept: templates first, then the newest archived', [inUse(cw).map((x) => x.id), keptOf(cw).map((x) => x.id)], [['u'], ['te', 'ar', 'ar2']]);
+  same('nothing is asked of anyone in an archived project or a template', sharedMine([circle({ kind: 'tasks', projects: [P({ id: 'u', tasks: [T('t1', { assigneeId: 'a' })] }), P({ id: 'ar', state: 'archived', tasks: [T('t2', { assigneeId: 'a' })] }), P({ id: 'te', state: 'template', tasks: [T('t3', { assigneeId: 'a' })] })] })], 'a').map((m) => m.id), ['t1']);
+  same('a state change waits in the queue and shows', withPending([cw], [{ kind: 'projectEdit', circleId: 'c', id: 'u', patch: { state: 'archived' } }], 'a')[0].projects.map((x) => x.state ?? null), ['archived', 'archived', 'template', 'archived']);
+  same('nothing is asked of someone who only looks', sharedMine([circle({ kind: 'tasks', members: [{ ...member('a'), role: 'viewer' }], projects: [P({ tasks: [T('t1', { assigneeId: 'a' })] })] })], 'a'), []);
+  // Roles.
+  const roles = circle({ members: [{ ...member('a') }, { ...member('b'), role: 'viewer' }, { ...member('c'), role: 'member' }] });
+  same('who writes: owners, members, those from before roles, and a list that is not read yet', [canWrite(roles, 'a'), canWrite(roles, 'b'), canWrite(roles, 'c'), canWrite(roles, null)], [true, false, true, true]);
+  // What a copy takes.
+  const done = P({ tasks: [T('t2', { sectionId: 's1', doneAt: 9, doneBy: 'a', assigneeId: 'b', dueOn: '2027-01-01', status: 'blocked', steps: [{ id: 'x', text: 'one', done: true }], notes: 'n' }), T('t1', { sectionId: 'gone', pos: -1 }), T('t3', { sectionId: 's2' })] });
+  same('a template keeps the words, the steps and the notes, in order, and nothing of who and when', templateOf(done), { sections: [{ id: 's1', name: 'Design' }, { id: 's2', name: 'Launch' }], tasks: [{ body: 't1', sectionId: null, steps: [], notes: null }, { body: 't2', sectionId: 's1', steps: ['one'], notes: 'n' }, { body: 't3', sectionId: 's2', steps: [], notes: null }] });
+  {
+    const sent = [];
+    let n = 0;
+    const app = createCircles({ storage: { getString: () => undefined, set() {} }, remote: { feed: async () => [], work: async (o) => { sent.push(o); }, check: async () => {}, say: async () => {}, rename: async () => {}, create: async () => 'x', join: async () => 'x', leave: async () => {}, remove: async () => {}, setRole: async () => {} }, name: () => 'me', isOffline: () => false, newId: () => `id${++n}`, now: () => 1000 });
+    app.signedInAs('me');
+    const id = app.copyProject('c', done, { name: 'Copy', icon: null, color: '#000000' });
+    await app.refresh();
+    same('a copy: the project, each separator with its place, each task with its place', sent.map((o) => `${o.kind}${o.kind === 'edit' ? ':' + o.patch.pos : o.kind === 'sectionEdit' ? ':' + o.pos : ''}`), ['project', 'section', 'sectionEdit:0', 'section', 'sectionEdit:1', 'task', 'edit:0', 'task', 'edit:1', 'task', 'edit:2']);
+    const tasks = sent.filter((o) => o.kind === 'task');
+    const sections = sent.filter((o) => o.kind === 'section');
+    same('the tasks stand in the new separators, nobody has them', [id, tasks.map((o) => [o.body, o.sectionId ?? null, o.assigneeId, o.projectId === id]), sent.find((o) => o.patch?.steps)?.patch.steps.map((x) => x.done)], [id, [['t1', null, null, true], ['t2', sections[0].id, null, true], ['t3', sections[1].id, null, true]], [false]]);
+    same('the notes come along', sent.find((o) => o.kind === 'edit' && o.patch.notes)?.patch.notes, 'n');
+    app.addComment('c', 'p', 't1', '  hello '); app.addComment('c', 'p', 't1', '   ');
+    same('a comment is trimmed, an empty one is nothing', app.use.getState().queue.map((o) => o.kind === 'comment' ? o.body : o.kind).slice(-1), ['hello']);
+  }
+  // What happened.
+  const act = (id, at) => ({ id, kind: 'done', userId: 'a', otherId: null, taskId: 't1', body: 'x', at });
+  same('newest first, as many as asked', activityOf(P({ activity: [act('a', 1), act('b', 3), act('c', 2)] }), 2).map((x) => x.id), ['b', 'c']);
+  same('none yet', activityOf(P()), []);
+}
+
 console.log('PASS — circles: days, codes, progress, projects, tools for tasks, separate workspaces, the queue, and 150 random runs.');

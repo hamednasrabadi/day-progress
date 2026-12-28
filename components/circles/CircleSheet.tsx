@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { circles } from '../../lib/circles';
 import { circleProblem } from '../../lib/circles/problem';
-import { MESSAGE_LENGTH, dayOf, linkFor, logOf, spellCode, type Circle, type LogEntry } from '../../lib/circles/rules';
+import { MESSAGE_LENGTH, dayOf, linkFor, logOf, spellCode, type Circle, type LogEntry, type Member } from '../../lib/circles/rules';
 import { addDays } from '../../lib/days';
 import { LIST_SEPARATOR, tr } from '../../lib/i18n';
 import { clockTime, dayLabel } from '../../lib/i18n/dates';
@@ -26,6 +26,41 @@ function deedText({ kind, member, also }: LogEntry, me: string): string {
   if (kind === 'started') return member.id === me ? tr('You started the circle') : tr('{name} started the circle', { name });
   if (kind === 'joined') return member.id === me ? tr('You joined') : tr('{name} joined', { name });
   return member.id === me ? tr('You did your part') : tr('{name} did their part', { name });
+}
+
+/** The people of a circle for tasks: who only looks, and for the owner a way to change it. It needs a connection, and says so when there is none. */
+function People({ circle, me, theme }: { circle: Circle; me: string; theme: Theme }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const owner = circle.ownerId === me;
+  const change = async (m: Member) => {
+    Haptics.selectionAsync();
+    setBusy(m.id);
+    setProblem(null);
+    try { await circles.setRole(circle.id, m.id, m.role === 'viewer' ? 'member' : 'viewer'); } catch (error) { setProblem(circleProblem(error)); }
+    setBusy(null);
+  };
+  const members = [...circle.members].sort((a, b) => Number(b.id === circle.ownerId) - Number(a.id === circle.ownerId));
+  return (
+    <View style={{ paddingHorizontal: 24, paddingTop: 26 }}>
+      <Text style={{ color: theme.textMain, fontSize: 15, fontWeight: '800', marginBottom: 4 }}>{tr('People')}</Text>
+      {members.map((m) => (
+        <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50 }}>
+          <Avatar name={m.name} color={colorOf(circle, m)} size={28} theme={theme} />
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: theme.textMain, fontSize: 14.5, fontWeight: '700', textAlign: 'left' }}>{m.id === me ? tr('You') : m.name}</Text>
+            <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', textAlign: 'left' }}>{m.id === circle.ownerId ? tr('Owner') : m.role === 'viewer' ? tr('Can only look and comment') : tr('Can edit')}</Text>
+          </View>
+          {owner && m.id !== circle.ownerId ? (
+            <TouchableOpacity onPress={() => change(m)} disabled={busy !== null} accessibilityRole="button" style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', opacity: busy === m.id ? 0.5 : 1 }}>
+              <Text style={{ color: theme.textMain, fontSize: 12.5, fontWeight: '700' }}>{m.role === 'viewer' ? tr('Let them edit') : tr('Only look')}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ))}
+      {problem ? <Text accessibilityLiveRegion="polite" style={{ color: theme.danger, fontSize: 13, fontWeight: '700', lineHeight: 20, marginTop: 6, textAlign: 'left' }}>{problem}</Text> : null}
+    </View>
+  );
 }
 
 function LogRow({ entry, color, me, theme }: { entry: LogEntry; color: string; me: string; theme: Theme }) {
@@ -129,6 +164,8 @@ export function CircleSheet({ circle, me, today, theme, onClose }: { circle: Cir
             {iconButton('share-2', tr('Share the invite'), share)}
           </View>
         </View>
+
+        {forTasks && circle.members.length > 1 ? <People circle={circle} me={me} theme={theme} /> : null}
 
         <View style={{ paddingHorizontal: 24, paddingTop: 26 }}>
           <Text style={{ color: theme.textMain, fontSize: 15, fontWeight: '800', marginBottom: 4 }}>{tr('Huddle')}</Text>

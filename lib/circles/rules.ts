@@ -4,13 +4,20 @@
  */
 import { diffInDays, getFormatDateStr } from '../days';
 
-export type Member = { id: string; name: string; joinedOn: string; joinedAt: number; /** Day, and when it was ticked. */ checks: Record<string, number> };
+/** A member writes; a viewer reads and comments. The owner of a circle is always a member. */
+export type Role = 'member' | 'viewer';
+export type Member = { id: string; name: string; joinedOn: string; joinedAt: number; /** Missing in a list saved before there were roles. */ role?: Role; /** Day, and when it was ticked. */ checks: Record<string, number> };
 export type Message = { id: string; userId: string; body: string; at: number; /** Not sent yet. */ waiting?: boolean };
 /** How the challenge shows its progress: one bar that everyone fills, or a bar for each person. */
 export type Mode = 'team' | 'each';
 /** No status is "to do"; done is the tick, not a status. */
 export type TaskStatus = 'doing' | 'blocked';
 export type Step = { id: string; text: string; done: boolean };
+/** A word on a task. `waiting`: not sent yet. */
+export type Comment = { id: string; userId: string; body: string; at: number; waiting?: boolean };
+/** What happened in a project. `userId` is empty once that person has left. */
+export type ActivityKind = 'added' | 'done' | 'reopened' | 'assigned' | 'blocked' | 'commented' | 'archived' | 'restored';
+export type Activity = { id: string; kind: ActivityKind; userId: string | null; otherId: string | null; taskId: string | null; body: string; at: number };
 /**
  * `assigneeId`: whose it is, or nobody's in particular. `turnedAt`: when it was last ticked or taken back.
  * What comes after is optional: a list saved on a phone before these existed, or a task written by an older app, lacks it.
@@ -19,13 +26,16 @@ export type GroupTask = {
   id: string; body: string; assigneeId: string | null; at: number; doneAt: number | null; doneBy: string | null; turnedAt: number;
   status?: TaskStatus | null; /** What it waits on, while it is blocked. */ blockedNote?: string | null; /** YYYY-MM-DD */ dueOn?: string | null;
   priority?: 'high' | null; notes?: string | null; steps?: Step[]; /** The separator it stands under; none when empty. */ sectionId?: string | null;
+  /** Where it stands among the others of its part; when it was written if empty. */ pos?: number | null; comments?: Comment[];
 };
 /** A separator that splits a project into parts. */
-export type GroupSection = { id: string; name: string; at: number };
+export type GroupSection = { id: string; name: string; at: number; pos?: number | null };
 /** How a project looks: a folder like the ones of one's own. Without an icon or a colour it is the plain one. */
 export type ProjectLook = { name: string; icon?: string | null; color?: string | null };
 /** Tasks the people of a circle share. `madeBy` is empty once they have left. */
-export type GroupProject = ProjectLook & { id: string; madeBy: string | null; at: number; tasks: GroupTask[]; sections?: GroupSection[] };
+/** In use when empty. An archived project is out of the way; a template is kept to start others from. */
+export type ProjectState = 'archived' | 'template';
+export type GroupProject = ProjectLook & { id: string; madeBy: string | null; at: number; tasks: GroupTask[]; sections?: GroupSection[]; state?: ProjectState | null; activity?: Activity[] };
 /** What it was made for: a daily challenge (Habits), or projects with shared tasks (Tasks). */
 export type Kind = 'habit' | 'tasks';
 export type Circle = { id: string; /** Missing in a list saved before there were two. */ kind?: Kind; title: string; days: number; startsOn: string; code: string; ownerId: string; mode: Mode; members: Member[]; messages: Message[]; projects: GroupProject[] };
@@ -38,17 +48,19 @@ export type Pending =
 /** The part of it that is about projects and their tasks. */
 export type Work =
   | ({ kind: 'project'; circleId: string; id: string; at: number } & ProjectLook)
-  | { kind: 'projectEdit'; circleId: string; id: string; patch: Partial<ProjectLook> }
+  | { kind: 'projectEdit'; circleId: string; id: string; patch: Partial<ProjectLook> & { state?: ProjectState | null } }
   | { kind: 'projectGone'; circleId: string; id: string }
   | { kind: 'task'; circleId: string; projectId: string; id: string; body: string; assigneeId: string | null; at: number; sectionId?: string | null }
   | { kind: 'section'; circleId: string; projectId: string; id: string; name: string; at: number }
-  | { kind: 'sectionEdit'; circleId: string; projectId: string; id: string; name: string }
+  | { kind: 'sectionEdit'; circleId: string; projectId: string; id: string; name?: string; pos?: number }
   | { kind: 'sectionGone'; circleId: string; projectId: string; id: string }
   | { kind: 'edit'; circleId: string; projectId: string; id: string; patch: TaskPatch }
   | { kind: 'turn'; circleId: string; projectId: string; id: string; done: boolean; at: number }
+  | { kind: 'comment'; circleId: string; projectId: string; taskId: string; id: string; body: string; at: number }
+  | { kind: 'commentGone'; circleId: string; projectId: string; taskId: string; id: string }
   | { kind: 'taskGone'; circleId: string; projectId: string; id: string };
 /** `projectId`: the project of the same circle it moves to. */
-export type TaskPatch = Partial<Pick<GroupTask, 'body' | 'assigneeId' | 'status' | 'blockedNote' | 'dueOn' | 'priority' | 'notes' | 'steps' | 'sectionId'>> & { projectId?: string };
+export type TaskPatch = Partial<Pick<GroupTask, 'body' | 'assigneeId' | 'status' | 'blockedNote' | 'dueOn' | 'priority' | 'notes' | 'steps' | 'sectionId' | 'pos'>> & { projectId?: string };
 
 // The lengths and limits are also in supabase/migrations.
 export const TITLE_LENGTH = 60;
@@ -63,6 +75,9 @@ export const STEP_LENGTH = 100;
 export const TASK_LENGTH = 200;
 export const PROJECTS_PER_CIRCLE = 20;
 export const TASKS_PER_PROJECT = 200;
+export const COMMENT_LENGTH = 500;
+export const COMMENTS_PER_TASK = 100;
+export const ACTIVITY_SHOWN = 12;
 export const CIRCLE_DAYS = [7, 14, 30, 60, 100];
 /** A circle for tasks has no end; the server's column still wants a length. */
 export const TASK_CIRCLE_DAYS = 365;
@@ -76,8 +91,8 @@ function replaces(op: Pending, before: Pending): boolean {
   switch (op.kind) {
     case 'check': return before.kind === 'check' && before.day === op.day;
     case 'turn': return before.kind === 'turn' && before.id === op.id;
-    case 'taskGone': return 'projectId' in before && before.id === op.id;
-    case 'sectionEdit': return before.kind === 'sectionEdit' && before.id === op.id;
+    case 'taskGone': return 'projectId' in before && (before.id === op.id || ('taskId' in before && before.taskId === op.id));
+    case 'commentGone': return before.kind === 'comment' && before.id === op.id;
     case 'sectionGone': return (before.kind === 'section' || before.kind === 'sectionEdit') && before.id === op.id;
     case 'projectGone': return 'projectId' in before ? before.projectId === op.id : (before.kind === 'project' || before.kind === 'projectEdit') && before.id === op.id;
   }
@@ -90,6 +105,11 @@ export function enqueue(queue: Pending[], op: Pending): Pending[] {
     queue = queue.map((o) => (o.kind === 'task' && o.sectionId === op.id ? { ...o, sectionId: null }
       : o.kind === 'edit' && o.patch.sectionId === op.id ? { ...o, patch: { ...o.patch, sectionId: null } } : o));
   }
+  // A name and a place for one separator are one request, where the first one stood.
+  if (op.kind === 'sectionEdit') {
+    const at = queue.findIndex((o) => o.kind === 'sectionEdit' && o.id === op.id && o.circleId === op.circleId);
+    if (at >= 0) return queue.map((o, i) => (i === at ? { ...(o as typeof op), ...(op.name !== undefined ? { name: op.name } : {}), ...(op.pos !== undefined ? { pos: op.pos } : {}) } : o));
+  }
   // Several changes to one task in a row (a step ticked, then another) are one request.
   const last = queue[queue.length - 1];
   if (op.kind === 'edit' && last?.kind === 'edit' && last.id === op.id && last.circleId === op.circleId) return [...queue.slice(0, -1), { ...last, patch: { ...last.patch, ...op.patch } }];
@@ -98,17 +118,19 @@ export function enqueue(queue: Pending[], op: Pending): Pending[] {
 }
 
 function withWork(projects: GroupProject[], op: Work, me: string): GroupProject[] {
-  if (op.kind === 'project') return projects.some((p) => p.id === op.id) ? projects : [{ id: op.id, name: op.name, icon: op.icon, color: op.color, madeBy: me, at: op.at, tasks: [] }, ...projects];
+  if (op.kind === 'project') return projects.some((p) => p.id === op.id) ? projects : [{ id: op.id, name: op.name, icon: op.icon, color: op.color, madeBy: me, at: op.at, tasks: [], state: null }, ...projects];
   if (op.kind === 'projectEdit') return projects.map((p) => (p.id === op.id ? { ...p, ...op.patch } : p));
   if (op.kind === 'projectGone') return projects.filter((p) => p.id !== op.id);
   if (op.kind === 'section') return projects.map((p) => (p.id !== op.projectId || (p.sections ?? []).some((s) => s.id === op.id) ? p : { ...p, sections: [...(p.sections ?? []), { id: op.id, name: op.name, at: op.at }] }));
-  if (op.kind === 'sectionEdit') return projects.map((p) => (p.id === op.projectId ? { ...p, sections: (p.sections ?? []).map((s) => (s.id === op.id ? { ...s, name: op.name } : s)) } : p));
+  if (op.kind === 'sectionEdit') return projects.map((p) => (p.id === op.projectId ? { ...p, sections: (p.sections ?? []).map((s) => (s.id === op.id ? { ...s, ...(op.name !== undefined ? { name: op.name } : {}), ...(op.pos !== undefined ? { pos: op.pos } : {}) } : s)) } : p));
   if (op.kind === 'sectionGone') return projects.map((p) => (p.id !== op.projectId ? p : { ...p, sections: (p.sections ?? []).filter((s) => s.id !== op.id), tasks: p.tasks.map((t) => (t.sectionId === op.id ? { ...t, sectionId: null } : t)) }));
   // By its own id, like the server: somebody may have moved the task to another project meanwhile.
-  const task = projects.flatMap((p) => p.tasks).find((t) => t.id === op.id);
+  const task = projects.flatMap((p) => p.tasks).find((t) => t.id === (op.kind === 'comment' || op.kind === 'commentGone' ? op.taskId : op.id));
   const change = (tasks: (tasks: GroupTask[], project: GroupProject) => GroupTask[]) => projects.map((p) => ({ ...p, tasks: tasks(p.tasks, p) }));
   if (op.kind === 'task') return task ? projects : change((tasks, p) => (p.id === op.projectId ? [...tasks, { id: op.id, body: op.body, assigneeId: op.assigneeId, at: op.at, doneAt: null, doneBy: null, turnedAt: 0, ...(op.sectionId ? { sectionId: op.sectionId } : {}) }] : tasks));
   if (!task) return projects;
+  if (op.kind === 'comment') return change((tasks) => tasks.map((t) => (t !== task || (t.comments ?? []).some((c) => c.id === op.id) ? t : { ...t, comments: [...(t.comments ?? []), { id: op.id, userId: me, body: op.body, at: op.at, waiting: true }] })));
+  if (op.kind === 'commentGone') return change((tasks) => tasks.map((t) => (t === task ? { ...t, comments: (t.comments ?? []).filter((c) => c.id !== op.id) } : t)));
   if (op.kind === 'taskGone') return change((tasks) => tasks.filter((t) => t !== task));
   let now = task;
   if (op.kind === 'edit') {
@@ -141,7 +163,12 @@ export function withPending(circles: Circle[], queue: Pending[], me: string | nu
 
 /** The same for one the server has taken: it is part of the circles from now on, also if the next answer never comes. */
 export const settle = (circles: Circle[], op: Pending, me: string): Circle[] =>
-  withPending(circles, [op], me).map((c) => (op.kind === 'message' && c.id === op.circleId ? { ...c, messages: c.messages.map(({ waiting, ...m }) => m) } : c));
+  withPending(circles, [op], me).map((c) => {
+    if (op.kind === 'message' && c.id === op.circleId) return { ...c, messages: c.messages.map(({ waiting, ...m }) => m) };
+    if (op.kind !== 'comment' || c.id !== op.circleId) return c;
+    const sent = ({ waiting, ...rest }: Comment) => rest;
+    return { ...c, projects: c.projects.map((p) => ({ ...p, tasks: p.tasks.map((t) => (t.id === op.taskId && t.comments?.some((k) => k.id === op.id) ? { ...t, comments: t.comments.map((k) => (k.id === op.id ? sent(k) : k)) } : t)) })) };
+  });
 
 /** The answer of the server with every circle that is as it was still the same object, or the old list when all of them are: nothing is drawn or saved again for it. */
 export function keepSame(before: Circle[], now: Circle[]): Circle[] {
@@ -176,11 +203,15 @@ export function shortStandings(circle: Circle, me: string, limit: number) {
   return all.length <= limit || !mine || first.includes(mine) ? first : [...first.slice(0, -1), mine];
 }
 
-/** A project's tasks: to do in the order they were written, done with the latest on top. With `settled`, only those of the done ones are there already; the others still stand where they were. */
+/** Where something stands among the others of its part: the place it was dragged to, else when it was written. */
+export const keyOf = (x: { pos?: number | null; at: number }) => x.pos ?? x.at;
+export const byPlace = (a: { id: string; pos?: number | null; at: number }, b: { id: string; pos?: number | null; at: number }) => keyOf(a) - keyOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A project's tasks: to do in the order they were written or dragged to, done with the latest on top. With `settled`, only those of the done ones are there already; the others still stand where they were. */
 export function tasksOf({ tasks }: GroupProject, settled?: ReadonlySet<string>) {
   const isDone = (t: GroupTask) => t.doneAt !== null && (!settled || settled.has(t.id));
   return {
-    open: tasks.filter((t) => !isDone(t)).sort((a, b) => a.at - b.at),
+    open: tasks.filter((t) => !isDone(t)).sort(byPlace),
     done: tasks.filter(isDone).sort((a, b) => b.doneAt! - a.doneAt!),
   };
 }
@@ -193,7 +224,11 @@ export function sharedMine(circles: Circle[], me: string | null): SharedMine[] {
   const mine: SharedMine[] = [];
   for (const circle of circles) {
     if (!belongsIn('tasks', circle)) continue;
+    // Someone who only looks has nothing to do in it, whatever was given to them before.
+    if (!canWrite(circle, me)) continue;
     for (const project of circle.projects) {
+      // Out of the way: nothing in an archived project or a template is asked of anyone.
+      if (project.state) continue;
       for (const task of project.tasks) {
         if (task.doneAt === null && task.assigneeId === me) mine.push({ id: task.id, circleId: circle.id, circleTitle: circle.title, projectId: project.id, projectName: project.name, color: project.color ?? null, task });
       }
@@ -205,6 +240,55 @@ export function sharedMine(circles: Circle[], me: string | null): SharedMine[] {
 export const newlyGiven = (mine: SharedMine[], known: ReadonlySet<string> | null): SharedMine[] => (known ? mine.filter((m) => !known.has(m.id)) : []);
 
 /** Which of a circle's tasks to show. */
+/** Whether `me` may change things in the circle. A circle from before there were roles lets everyone. */
+export const canWrite = (circle: Circle, me: string | null): boolean => circle.members.find((m) => m.id === me)?.role !== 'viewer';
+/** The projects in use, and those kept out of the way. */
+export const inUse = (circle: Circle) => circle.projects.filter((p) => !p.state);
+export const keptOf = (circle: Circle) => circle.projects.filter((p) => !!p.state).sort((a, b) => (a.state === b.state ? b.at - a.at : a.state === 'template' ? -1 : 1));
+/** The comments of a task, oldest first. */
+export const commentsOf = (t: GroupTask): Comment[] => [...(t.comments ?? [])].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+
+/** A separator in the list that is dragged: the id of the row. */
+export const SEPARATOR = 'separator:';
+/**
+ * What a drop on the dragged list changes. `ids` is the list as it is now: tasks, with a separator row before the tasks that stand
+ * under it. A task lands between its neighbours in its part, under the separator above it; a separator between the ones around it.
+ */
+export function placement(project: GroupProject, ids: string[], moved: string): { task: { id: string; patch: { pos: number; sectionId?: string | null } } } | { section: { id: string; pos: number } } | null {
+  const at = ids.indexOf(moved);
+  if (at < 0) return null;
+  const between = (before: number | undefined, after: number | undefined, own: number) => (before !== undefined && after !== undefined ? (before >= after ? before + 1e-6 : (before + after) / 2) : before !== undefined ? before + 1 : after !== undefined ? after - 1 : own);
+  if (moved.startsWith(SEPARATOR)) {
+    const sections = new Map((project.sections ?? []).map((s) => [SEPARATOR + s.id, s]));
+    const own = sections.get(moved);
+    if (!own) return null;
+    const around = (step: number) => { for (let i = at + step; i >= 0 && i < ids.length; i += step) { const s = sections.get(ids[i]); if (s) return keyOf(s); } return undefined; };
+    return { section: { id: own.id, pos: between(around(-1), around(1), keyOf(own)) } };
+  }
+  const task = project.tasks.find((t) => t.id === moved);
+  if (!task) return null;
+  const tasks = new Map(project.tasks.map((t) => [t.id, t]));
+  // The neighbour in its own part, which ends at a separator.
+  const near = (step: number) => { const id = ids[at + step]; const t = id === undefined || id.startsWith(SEPARATOR) ? undefined : tasks.get(id); return t ? keyOf(t) : undefined; };
+  let section: string | null = null;
+  for (let i = at - 1; i >= 0; i--) if (ids[i].startsWith(SEPARATOR)) { section = ids[i].slice(SEPARATOR.length); break; }
+  const was = (project.sections ?? []).some((s) => s.id === task.sectionId) ? task.sectionId! : null;
+  return { task: { id: task.id, patch: { pos: between(near(-1), near(1), keyOf(task)), ...(section !== was ? { sectionId: section } : {}) } } };
+}
+
+/** What starting a project from another one takes with it: the separators and the tasks with their steps and notes, none of it done, given or dated. */
+export function templateOf(project: GroupProject): { sections: { id: string; name: string }[]; tasks: { body: string; sectionId: string | null; steps: string[]; notes: string | null }[] } {
+  const sections = [...(project.sections ?? [])].sort(byPlace);
+  const known = new Set(sections.map((s) => s.id));
+  return {
+    sections: sections.map(({ id, name }) => ({ id, name })),
+    tasks: [...project.tasks].sort(byPlace).map((t) => ({ body: t.body, sectionId: t.sectionId && known.has(t.sectionId) ? t.sectionId : null, steps: stepsOf(t).map((x) => x.text), notes: t.notes ?? null })),
+  };
+}
+
+/** What happened in a project, newest first. */
+export const activityOf = (project: GroupProject, limit = ACTIVITY_SHOWN): Activity[] => [...(project.activity ?? [])].sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, limit);
+
 export type TaskFilter = 'all' | 'mine' | 'overdue' | 'blocked';
 export const isOverdue = (t: GroupTask, today: string) => t.doneAt === null && !!t.dueOn && t.dueOn < today;
 export const stepsOf = (t: GroupTask): Step[] => t.steps ?? [];
@@ -224,7 +308,7 @@ export function countsOf(projects: GroupProject[], me: string, today: string): R
  * it was made. A task whose separator is gone stands with the first. An empty separator is there only when `keepEmpty`.
  */
 export function partsOf(project: GroupProject, open: GroupTask[], keepEmpty = true): { section: GroupSection | null; tasks: GroupTask[] }[] {
-  const sections = [...(project.sections ?? [])].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  const sections = [...(project.sections ?? [])].sort(byPlace);
   const known = new Set(sections.map((s) => s.id));
   const loose = open.filter((t) => !t.sectionId || !known.has(t.sectionId));
   const parts = sections.map((section) => ({ section: section as GroupSection | null, tasks: open.filter((t) => t.sectionId === section.id) }));

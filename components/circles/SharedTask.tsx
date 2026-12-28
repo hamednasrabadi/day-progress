@@ -6,7 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { circles } from '../../lib/circles';
-import { TASK_LENGTH, isOverdue, stepsOf, type Circle, type GroupProject, type GroupTask } from '../../lib/circles/rules';
+import { TASK_LENGTH, canWrite, inUse, isOverdue, stepsOf, type Circle, type GroupProject, type GroupTask } from '../../lib/circles/rules';
 import { addDays, getFormatDateStr } from '../../lib/days';
 import { DOT, num, tr } from '../../lib/i18n';
 import { clockTime, dayLabel } from '../../lib/i18n/dates';
@@ -21,6 +21,7 @@ import { FolderIcon, folderChip } from '../tasks/FolderMark';
 import { hexToRgba, type Theme } from '../tasks/shared';
 import { IntoView } from './CirclesFrame';
 import { TaskDetails } from './TaskDetails';
+import { TaskComments } from './TaskComments';
 import { START, colorOf, isolate } from './shared';
 
 export const TICK = 24;
@@ -55,7 +56,8 @@ export function Meta({ task, theme }: { task: GroupTask; theme: Theme }) {
   const steps = stepsOf(task);
   const late = isOverdue(task, today);
   const note = task.status === 'blocked' && task.blockedNote ? task.blockedNote : null;
-  if (!task.status && !task.dueOn && task.priority !== 'high' && !steps.length && !task.notes) return null;
+  const said = task.comments?.length ?? 0;
+  if (!task.status && !task.dueOn && task.priority !== 'high' && !steps.length && !task.notes && !said) return null;
   return (
     <View style={{ marginTop: 3 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginStart: -6 }}>
@@ -65,6 +67,7 @@ export function Meta({ task, theme }: { task: GroupTask; theme: Theme }) {
         {task.priority === 'high' ? <MetaChip icon="flag" text={tr('High')} color={theme.warning} theme={theme} /> : null}
         {steps.length ? <MetaChip icon="check-square" text={`${num(steps.filter((x) => x.done).length)}/${num(steps.length)}`} color={theme.textSub} theme={theme} /> : null}
         {task.notes ? <MetaChip icon="align-left" color={theme.textSub} theme={theme} /> : null}
+        {said ? <MetaChip icon="message-circle" text={num(said)} color={theme.textSub} theme={theme} /> : null}
       </View>
       {note ? <Text numberOfLines={2} style={{ color: theme.textSub, fontSize: 12, fontWeight: '600', marginTop: 2, textAlign: 'left', writingDirection: isRtl(note) ? 'rtl' : 'ltr' }}>{tr('Waiting on: {note}', { note })}</Text> : null}
     </View>
@@ -78,12 +81,12 @@ const nobody = (size: number, theme: Theme) => (
 );
 
 /** Whose it is, at the end of the line: a face with a name, or an empty place. A tap opens the people under the line. */
-export function PersonPill({ circle, me, value, color, open, onPress, theme }: { circle: Circle; me: string; value: string | null; color: string; open: boolean; onPress: () => void; theme: Theme }) {
+export function PersonPill({ circle, me, value, color, open, onPress, disabled = false, theme }: { circle: Circle; me: string; value: string | null; color: string; open: boolean; onPress: () => void; /** For someone who only looks. */ disabled?: boolean; theme: Theme }) {
   const person = circle.members.find((m) => m.id === value);
   const mine = value === me;
   return (
     <TouchableOpacity
-      onPress={() => { Haptics.selectionAsync(); onPress(); }} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} activeOpacity={0.7}
+      onPress={() => { Haptics.selectionAsync(); onPress(); }} disabled={disabled} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} activeOpacity={0.7}
       accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityHint={tr('Who does it?')}
       accessibilityLabel={person ? tr('For {name}', { name: mine ? tr('You') : isolate(person.name) }) : tr('For anyone')}
     >
@@ -132,7 +135,7 @@ function BodyField({ body, onKeep, onDone, theme }: { body: string; onKeep: (bod
 function Folders({ circle, project, onPick, theme }: { circle: Circle; project: GroupProject; onPick: (id: string) => void; theme: Theme }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-      {circle.projects.map((p) => {
+      {inUse(circle).map((p) => {
         const here = p.id === project.id;
         return (
           <TouchableOpacity key={p.id} disabled={here} onPress={() => onPick(p.id)} accessibilityRole="radio" accessibilityState={{ checked: here }} accessibilityLabel={tr('In {name}', { name: isolate(p.name) })} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: here ? theme.textMain : theme.border }}>
@@ -152,6 +155,7 @@ export function SharedTask({ circle, project, task, me, settled, opened, onOpen,
   const { body, doneAt } = task;
   const done = doneAt !== null;
   const doer = circle.members.find((m) => m.id === task.doneBy);
+  const writer = canWrite(circle, me);
 
   const turn = () => {
     if (done) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); else Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -177,33 +181,35 @@ export function SharedTask({ circle, project, task, me, settled, opened, onOpen,
   return (
     <View style={{ borderBottomWidth: 1, borderBottomColor: theme.border }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54 }}>
-        <TouchableOpacity onPress={turn} hitSlop={{ top: 15, bottom: 15, left: 18, right: 8 }} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={body}><Tick done={done} theme={theme} /></TouchableOpacity>
-        {opened === 'words' && !done ? <BodyField body={body} onKeep={(words) => edit({ body: words })} onDone={() => onOpen(null)} theme={theme} /> : (
+        <TouchableOpacity onPress={turn} disabled={!writer} hitSlop={{ top: 15, bottom: 15, left: 18, right: 8 }} accessibilityRole="checkbox" accessibilityState={{ checked: done, disabled: !writer }} accessibilityLabel={body}><Tick done={done} theme={theme} /></TouchableOpacity>
+        {opened === 'words' && !done && writer ? <BodyField body={body} onKeep={(words) => edit({ body: words })} onDone={() => onOpen(null)} theme={theme} /> : (
           <TouchableOpacity onPress={() => { Haptics.selectionAsync(); onOpen(opened === 'words' ? null : 'words'); }} activeOpacity={0.6} accessibilityRole="button" accessibilityState={{ expanded: opened === 'words' }} style={{ flex: 1, paddingVertical: 11 }}>
             <Text style={{ color: done ? theme.textSub : theme.textMain, fontSize: 15, fontWeight: '600', lineHeight: 21, textAlign: 'left', writingDirection: isRtl(body) ? 'rtl' : 'ltr', textDecorationLine: done ? 'line-through' : 'none' }}>{body}</Text>
             {settled ? <Text style={{ color: theme.textSub, fontSize: 11.5, fontWeight: '600', marginTop: 2, textAlign: 'left' }}>{START + [doer && (doer.id === me ? tr('You') : isolate(doer.name)), when()].filter(Boolean).join(DOT)}</Text> : null}
             {settled || done ? null : <Meta task={task} theme={theme} />}
           </TouchableOpacity>
         )}
-        {settled ? null : <PersonPill circle={circle} me={me} value={task.assigneeId} color={project.color ?? DEFAULT_COLOR} open={opened === 'people'} onPress={() => onOpen(opened === 'people' ? null : 'people')} theme={theme} />}
+        {settled ? null : <PersonPill circle={circle} me={me} value={task.assigneeId} color={project.color ?? DEFAULT_COLOR} open={opened === 'people'} onPress={() => onOpen(opened === 'people' ? null : 'people')} disabled={!writer} theme={theme} />}
       </View>
-      {opened === 'people' && !done ? (
+      {opened === 'people' && !done && writer ? (
         <IntoView style={{ paddingBottom: 12 }}>
           <People circle={circle} me={me} value={task.assigneeId} onPick={(assigneeId) => { onOpen(null); if (assigneeId !== task.assigneeId) edit({ assigneeId }); }} theme={theme} />
         </IntoView>
       ) : null}
       {opened === 'words' ? (
         <IntoView style={{ paddingTop: 4, paddingBottom: 12, gap: 16 }}>
-          {done ? null : <TaskDetails project={project} task={task} color={project.color ?? DEFAULT_COLOR} onEdit={edit} onDone={turn} theme={theme} />}
-          {circle.projects.length > 1 && !done ? (
+          {done ? <TaskComments circle={circle} project={project} task={task} me={me} theme={theme} /> : <TaskDetails circle={circle} project={project} task={task} me={me} readOnly={!writer} color={project.color ?? DEFAULT_COLOR} onEdit={edit} onDone={turn} theme={theme} />}
+          {writer && inUse(circle).length > 1 && !done ? (
             <View>
               <Text style={{ color: theme.textSub, fontSize: 9, fontWeight: '900', letterSpacing: 1.3, marginBottom: 8, textAlign: 'left' }}>{tr('PROJECT')}</Text>
               <Folders circle={circle} project={project} onPick={(projectId) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); playSfx('tap'); onOpen(null); edit({ projectId }); }} theme={theme} />
             </View>
           ) : null}
-          <TouchableOpacity onPress={remove} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
-            <Text style={{ color: sure ? theme.danger : theme.textSub, fontSize: 13, fontWeight: '700' }}>{sure ? tr('Delete for everyone?') : tr('Delete')}</Text>
-          </TouchableOpacity>
+          {writer ? (
+            <TouchableOpacity onPress={remove} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
+              <Text style={{ color: sure ? theme.danger : theme.textSub, fontSize: 13, fontWeight: '700' }}>{sure ? tr('Delete for everyone?') : tr('Delete')}</Text>
+            </TouchableOpacity>
+          ) : null}
         </IntoView>
       ) : null}
     </View>

@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
-import { BLOCKED_NOTE_LENGTH, NOTES_LENGTH, STEPS_PER_TASK, STEP_LENGTH, stepsOf, type GroupProject, type GroupTask, type Step, type TaskPatch, type TaskStatus } from '../../lib/circles/rules';
+import { BLOCKED_NOTE_LENGTH, NOTES_LENGTH, STEPS_PER_TASK, STEP_LENGTH, stepsOf, type Circle, type GroupProject, type GroupTask, type Step, type TaskPatch, type TaskStatus } from '../../lib/circles/rules';
 import { addDays, getFormatDateStr } from '../../lib/days';
 import { tr } from '../../lib/i18n';
 import { dayLabel } from '../../lib/i18n/dates';
@@ -13,6 +13,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { CalendarPicker } from '../CalendarPicker';
 import { GlidePills } from '../motion/GlidePills';
 import type { Theme } from '../tasks/shared';
+import { TaskComments } from './TaskComments';
 import { isolate } from './shared';
 
 type Where = 'todo' | 'doing' | 'blocked' | 'done';
@@ -89,7 +90,29 @@ function Steps({ steps, onChange, color, theme }: { steps: Step[]; onChange: (st
   );
 }
 
-export function TaskDetails({ project, task, color, onEdit, onDone, theme }: { project: GroupProject; task: GroupTask; color: string; onEdit: (patch: TaskPatch) => void; /** The "Done" of the row of states is the tick. */ onDone: () => void; theme: Theme }) {
+/** For someone who only looks: the notes and the steps as they are, and the comments, which are theirs to write. */
+function Looking({ circle, project, task, me, color, theme }: { circle: Circle; project: GroupProject; task: GroupTask; me: string; color: string; theme: Theme }) {
+  const steps = stepsOf(task);
+  return (
+    <View style={{ gap: 16 }}>
+      {task.notes ? <View><Label text={tr('NOTES')} theme={theme} /><Text selectable style={{ color: theme.textMain, fontSize: 14, fontWeight: '500', lineHeight: 20, textAlign: 'left', writingDirection: inputIsRtl(task.notes) ? 'rtl' : 'ltr' }}>{task.notes}</Text></View> : null}
+      {steps.length ? (
+        <View>
+          <Label text={tr('STEPS')} theme={theme} />
+          {steps.map((step) => (
+            <View key={step.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 34 }}>
+              <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: color, backgroundColor: step.done ? color : 'transparent', opacity: step.done ? 0.55 : 1, alignItems: 'center', justifyContent: 'center' }}>{step.done ? <Feather name="check" size={11} color="#FFF" /> : null}</View>
+              <Text style={{ flex: 1, color: step.done ? theme.textSub : theme.textMain, fontSize: 14, fontWeight: '600', textAlign: 'left', textDecorationLine: step.done ? 'line-through' : 'none' }}>{step.text}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View><Label text={tr('COMMENTS')} theme={theme} /><TaskComments circle={circle} project={project} task={task} me={me} theme={theme} /></View>
+    </View>
+  );
+}
+
+export function TaskDetails({ circle, project, task, me, readOnly = false, color, onEdit, onDone, theme }: { circle: Circle; project: GroupProject; task: GroupTask; me: string; /** Someone who only looks. */ readOnly?: boolean; color: string; onEdit: (patch: TaskPatch) => void; /** The "Done" of the row of states is the tick. */ onDone: () => void; theme: Theme }) {
   const calendar = useAppStore((s) => s.calendarType);
   const [picking, setPicking] = useState(false);
   const today = getFormatDateStr();
@@ -99,6 +122,7 @@ export function TaskDetails({ project, task, color, onEdit, onDone, theme }: { p
   const due = task.dueOn ?? '';
   const other = !!due && due !== today && due !== tomorrow;
   const setDue = (dueOn: string | null) => { setPicking(false); if (dueOn !== (task.dueOn ?? null)) onEdit({ dueOn }); };
+  if (readOnly) return <Looking circle={circle} project={project} task={task} me={me} color={color} theme={theme} />;
   return (
     <View style={{ gap: 16 }}>
       <View>
@@ -154,6 +178,11 @@ export function TaskDetails({ project, task, color, onEdit, onDone, theme }: { p
           </ScrollView>
         </View>
       ) : null}
+
+      <View>
+        <Label text={tr('COMMENTS')} theme={theme} />
+        <TaskComments circle={circle} project={project} task={task} me={me} theme={theme} />
+      </View>
     </View>
   );
 }
