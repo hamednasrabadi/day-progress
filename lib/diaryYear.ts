@@ -50,3 +50,26 @@ export const firstWeeksDays = (first: string | null, today: string): string[] =>
 
 /** Morning, the middle of the day, or evening: what Today puts first. */
 export const periodOf = (hour: number): 'morning' | 'day' | 'evening' => (hour < 12 ? 'morning' : hour < 17 ? 'day' : 'evening');
+
+/** The words of `text` around the first place `query` is found, or its start when it is not found. `width` is how many characters it keeps. */
+export function excerpt(text: string, query: string, width = 80): string {
+  const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  if (at < 0 || at < width / 2) return text;
+  return `…${text.slice(at - 20)}`;
+}
+
+/** `text` cut into pieces, the ones that are `query` marked: for showing why a day was found. Case does not matter. */
+export function highlight(text: string, query: string): { text: string; hit: boolean }[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [{ text, hit: false }];
+  const lower = text.toLowerCase();
+  const out: { text: string; hit: boolean }[] = [];
+  let from = 0;
+  for (let at = lower.indexOf(q); at >= 0; at = lower.indexOf(q, from)) {
+    if (at > from) out.push({ text: text.slice(from, at), hit: false });
+    out.push({ text: text.slice(at, at + q.length), hit: true });
+    from = at + q.length;
+  }
+  if (from < text.length) out.push({ text: text.slice(from), hit: false });
+  return out.length ? out : [{ text, hit: false }];
+}

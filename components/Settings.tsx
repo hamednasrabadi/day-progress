@@ -24,7 +24,7 @@ import { exportBackup, pickAndReadBackup, applyBackup, ALL_KEYS } from '../lib/b
 import { videosLeftOutText } from '../lib/noteFiles';
 import { notificationsAllowed, turnOnNotifications } from '../lib/reminders';
 import { playSfx } from '../lib/sounds';
-import { LANG, errorText, setLanguage, tr } from '../lib/i18n';
+import { LANG, errorText, num, setLanguage, tr } from '../lib/i18n';
 import { dirIcon } from '../lib/rtl';
 
 const THEMES = ['light', 'dark', 'blue', 'sovereign'] as const;
@@ -34,6 +34,27 @@ const THEME_FACES: Record<(typeof THEMES)[number], { label: string; icon: keyof 
   blue: { label: tr('Navy'), icon: 'droplet' },
   sovereign: { label: tr('Sovereign'), icon: 'hexagon' },
 };
+
+/** The evening for the diary's question, half an hour at a time, from six to half past eleven. */
+const DIARY_TIMES = Array.from({ length: 12 }, (_, n) => `${18 + Math.floor(n / 2)}:${n % 2 ? '30' : '00'}`);
+
+function DiaryTimeStepper({ theme, value, onChange }: { theme: Theme; value: string; onChange: (time: string) => void }) {
+  const at = Math.max(0, DIARY_TIMES.indexOf(value));
+  const step = (by: -1 | 1) => { Haptics.selectionAsync(); onChange(DIARY_TIMES[Math.max(0, Math.min(DIARY_TIMES.length - 1, at + by))]); };
+  const button = (by: -1 | 1, icon: 'chevron-left' | 'chevron-right', enabled: boolean) => (
+    <TouchableOpacity onPress={() => step(by)} disabled={!enabled} hitSlop={6} accessibilityRole="button" accessibilityLabel={by < 0 ? tr('days|Earlier') : tr('days|Later')}
+      style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface, opacity: enabled ? 1 : 0.35 }}>
+      <Feather name={dirIcon(icon)} size={18} color={theme.textMain} />
+    </TouchableOpacity>
+  );
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      {button(-1, 'chevron-left', at > 0)}
+      <Text style={{ color: theme.textMain, fontSize: 16, fontWeight: '700', minWidth: 52, textAlign: 'center' }}>{num(DIARY_TIMES[at].padStart(5, '0'))}</Text>
+      {button(1, 'chevron-right', at < DIARY_TIMES.length - 1)}
+    </View>
+  );
+}
 
 /** Export, and import with its question. Held by the sheet, because the question is drawn over all of it. */
 export function useBackup() {
@@ -249,7 +270,7 @@ export const SettingsRows = React.memo(function SettingsRows({ theme, exportAll,
         {diaryReminder ? (
           <>
             <Row theme={theme} title={tr('Alert time')}>
-              <TimeInput required value={diaryReminderTime} onChange={setDiaryReminderTime} theme={theme} fill={theme.surface} label={tr('Alert time')} />
+              <DiaryTimeStepper theme={theme} value={diaryReminderTime} onChange={setDiaryReminderTime} />
             </Row>
             <SwitchRow theme={theme} title={tr('Show my plan on the lock screen')} note={tr('Off: the lock screen only asks how it was. On: it also names the first open item of your plan.')} on={diaryReminderPlan} onChange={setDiaryReminderPlan} />
           </>

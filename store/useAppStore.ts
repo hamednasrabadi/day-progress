@@ -947,6 +947,8 @@ export interface AppState {
   updateIntentLabel: (id: string, label: string) => void;
   deleteIntent: (id: string) => void;
   pushIntentToTomorrow: (id: string) => void;
+  /** Takes back one push to tomorrow (the diary's undo for «not today»). */
+  pullIntentBack: (id: string) => void;
   carryIntentToToday: (id: string) => void;
   /** The last day whose open past intents were brought to today. */
   intentsRolledOn?: string;
@@ -1603,6 +1605,14 @@ export const useAppStore = create<AppState>()(
           pushCount: (i.pushCount ?? 0) + 1,
           pushedFromDate: i.pushedFromDate ?? i.date,
         } : i),
+      })),
+      pullIntentBack: (id) => set((s) => ({
+        intents: s.intents.map(i => (i.id === id && (i.pushCount ?? 0) > 0 ? {
+          ...i,
+          date: addDays(i.date, -1),
+          pushCount: i.pushCount - 1,
+          pushedFromDate: i.pushCount - 1 === 0 ? undefined : i.pushedFromDate,
+        } : i)),
       })),
       // Only once the day's target is reached: one glass of three doesn't finish the intent.
       autoCheckIntentsForHabit: (habitId, dateStr) => set((s) => {

@@ -141,7 +141,7 @@ export async function habitRemindersBroken(): Promise<boolean> {
   return [...plan()].some(([id, r]) => r.kind === 'habit' && !have.has(id));
 }
 
-const SOURCES = ['habits', 'pact', 'streakRemindersEnabled', 'eveningReminderTime', 'tasks', 'projects', 'challenges', 'notes', 'intents', 'diaryReminder', 'diaryReminderTime', 'diaryReminderPlan'] as const;
+const SOURCES = ['habits', 'pact', 'streakRemindersEnabled', 'eveningReminderTime', 'tasks', 'projects', 'challenges', 'notes', 'intents', 'diaryReminder', 'diaryReminderTime', 'diaryReminderPlan', 'calendarType'] as const;
 
 /** Keeps reminders in step for as long as the app lives. Returns how to stop. */
 export function watchReminders(): () => void {

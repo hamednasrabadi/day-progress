@@ -6,12 +6,14 @@
  */
 import type { AppState, Challenge, Habit, Task } from '../store/useAppStore';
 import { entryDateOf, toYmd } from './diaryDate';
+import { partsOf } from './diaryDays';
 import { getUnlockMoment } from './capsule';
 import type { SharedMine } from './circles/rules';
 import { momentOf, readTime } from './clockTime';
 import { addDays, diffInDays, getFormatDateStr } from './days';
 import { calculateStreak, isHabitScheduledOn } from './habitScore';
 import { DOT, LIST_SEPARATOR, num, tr } from './i18n';
+import { GREGORIAN_MONTHS, SHAMSI_MONTHS } from './i18n/dates';
 import { completionsOn, getPactStatus } from './pactRules';
 import { upcomingReminders } from './taskRules';
 
@@ -21,7 +23,7 @@ export type Reminder = {
   /** Rings as an alarm (lib/alarms.ts), in this colour, where the phone can do that. */
   alarm?: string;
 };
-export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'> & Partial<Pick<AppState, 'intents' | 'diaryReminder' | 'diaryReminderTime' | 'diaryReminderPlan'>> & {
+export type ReminderSource = Pick<AppState, 'habits' | 'pact' | 'streakRemindersEnabled' | 'eveningReminderTime' | 'tasks' | 'projects' | 'challenges' | 'notes'> & Partial<Pick<AppState, 'intents' | 'diaryReminder' | 'diaryReminderTime' | 'diaryReminderPlan' | 'calendarType'>> & {
   /** Tasks given to me in the shared projects of a circle. */
   shared?: SharedMine[];
 };
@@ -32,6 +34,9 @@ export const DAYS_PLANNED = 14;
 const EVENING = '20:00';
 const MORNING = '08:00';
 const DIARY_TIME = '21:00';
+const CHAPTER_TIME = '09:00';
+/** A month with fewer days written than this makes no chapter. */
+const CHAPTER_MIN_DAYS = 3;
 /** A run shorter than this isn't worth a nudge. */
 const STREAK_WORTH_KEEPING = 3;
 
@@ -158,6 +163,26 @@ function* diaryNudges(s: ReminderSource, days: string[], today: string): Generat
 }
 
 /**
+ * On the first day of a month, the diary says the chapter of the month that has just ended is made, when that
+ * month has days in it. Nothing is said of what is in it: only the month's name reaches the lock screen.
+ */
+function* chapterNudges(s: ReminderSource, days: string[]): Generator<[string, Reminder]> {
+  if (!s.diaryReminder) return;
+  const calendar = s.calendarType === 'gregorian' ? 'gregorian' : 'shamsi';
+  const written = s.notes.filter((n) => n.kind === 'diary' && n.status !== 'trash').map((n) => toYmd(entryDateOf(n)));
+  const names = calendar === 'shamsi' ? SHAMSI_MONTHS : GREGORIAN_MONTHS;
+  for (const day of days) {
+    const here = partsOf(day, calendar);
+    if (here.date !== 1) continue;
+    const [year, month] = here.month === 1 ? [here.year - 1, 12] : [here.year, here.month - 1];
+    const count = new Set(written.filter((d) => { const p = partsOf(d, calendar); return p.year === year && p.month === month; })).size;
+    const at = momentOf(day, CHAPTER_TIME);
+    if (at === null || count < CHAPTER_MIN_DAYS) continue;
+    yield [`diary_chapter_${year}-${month}`, { kind: 'diary', at, title: tr('The chapter of {month} is made', { month: names[month - 1] }), body: '' }];
+  }
+}
+
+/**
  * Everything to schedule from `now` on, by id, the soonest `limit` of it: phones refuse
  * more than a few hundred. An id carries the day and the text, so an edit makes a new
  * one and no id is ever used twice.
@@ -171,6 +196,7 @@ export function planReminders(s: ReminderSource, now: number, limit: number): Ma
     ...habitReminders(habits, days),
     ...(s.streakRemindersEnabled ? streakNudges(habits, days, s.eveningReminderTime) : []),
     ...diaryNudges(s, days, today),
+    ...chapterNudges(s, days),
     ...pactReminders(s.pact, s.habits, today),
     ...s.tasks.filter(t => !t.projectId || !hiddenProjects.has(t.projectId)).flatMap(t => [...taskReminders(t, now, now + DAYS_PLANNED * DAY_MS)]),
     ...(s.shared ? [...sharedReminders(s.shared)] : []),

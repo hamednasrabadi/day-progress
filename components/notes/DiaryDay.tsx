@@ -29,6 +29,7 @@ import { MoodRow } from './MoodRow';
 import { moodById, paperTheme, type Paper } from './shared';
 import { SkyTile } from './SkyTile';
 import type { DayLook } from './WeekGrid';
+import type { CreateOpts } from './MoodDiaryComposer';
 import { VideoBlock } from './VideoBlock';
 
 const PREVIEW_LINES = 6;
@@ -106,7 +107,7 @@ export function Entry({ note, paper: C, player, search, onOpen, onLongPress }: {
   );
 }
 
-export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, player, search, look, since, onOpen, onLongPress, onCreate, onMood, onYesterday, onOpenDay, onYear }: {
+export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, player, search, look, since, yesterday, onOpen, onLongPress, onCreate, onLine, onMood, onYesterday, onOpenDay, onYear }: {
   day: string; today: string; entries: Note[]; calSystem: CalendarSystem; paper: Paper; dark: boolean; player: PlayerState;
   /** Found words are marked, and entries are shown whole. */
   search: string;
@@ -116,7 +117,12 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, playe
   since: string | null;
   onOpen: (note: Note) => void;
   onLongPress: (note: Note) => void;
-  onCreate: () => void;
+  /** Write about this day, beginning as `opts` says. */
+  onCreate: (opts?: CreateOpts) => void;
+  /** Keep one line of words as an entry of this day. */
+  onLine: (text: string) => void;
+  /** Yesterday's entries, for the morning. */
+  yesterday: Note[];
   /** Keep a mood for this day, in `entry` when it is only a mood so far. Null takes it back. */
   onMood: (mood: string | null, entry: Note | null) => void;
   /** Go to yesterday's page. */
@@ -138,7 +144,7 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, playe
     const words = only ? [] : entries;
     return (
       <View style={{ paddingBottom: 26 }}>
-        <DiaryToday day={day} today={today} first={since} mood={held?.mood ?? null} calSystem={calSystem} paper={C} dark={dark} onMood={(mood) => onMood(mood, held)} look={look} onCreate={onCreate} onYesterday={onYesterday} onOpenDay={onOpenDay} onYear={onYear} />
+        <DiaryToday day={day} today={today} first={since} mood={held?.mood ?? null} calSystem={calSystem} paper={C} dark={dark} onMood={(mood) => onMood(mood, held)} look={look} yesterday={yesterday} onCreate={onCreate} onLine={onLine} onYesterday={onYesterday} onOpenDay={onOpenDay} onYear={onYear} />
         {words.length ? (
           <View style={{ gap: 26, paddingHorizontal: 24, paddingTop: 28 }}>
             {words.map((note) => <Entry key={note.id} note={note} paper={C} player={player} search={search} onOpen={() => onOpen(note)} onLongPress={() => onLongPress(note)} />)}
@@ -156,7 +162,7 @@ export function DiaryDay({ day, today, entries, calSystem, paper: C, dark, playe
           <Text style={{ color: C.sub, fontSize: 12, fontWeight: '600', marginTop: 1 }}>{ago > 1 ? monthLabel(day, today, calSystem) : WEEKDAYS[dayToDate(day).getDay()]}</Text>
         </View>
         {asking || search ? null : (
-          <TouchableOpacity onPress={tap(onCreate)} hitSlop={6} accessibilityRole="button" accessibilityLabel={ago === 0 ? tr('Add another moment') : tr('Write about this day')} style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.raised }}>
+          <TouchableOpacity onPress={tap(() => onCreate())} hitSlop={6} accessibilityRole="button" accessibilityLabel={ago === 0 ? tr('Add another moment') : tr('Write about this day')} style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.raised }}>
             <Feather name="plus" size={17} color={C.sub} />
           </TouchableOpacity>
         )}

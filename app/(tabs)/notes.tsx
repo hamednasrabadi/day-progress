@@ -5,7 +5,7 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 import { useFocusEffect, useNavigation } from "expo-router";
 import { ConfirmModal, type ConfirmRequest } from "../../components/notes/ConfirmModal";
 import { DiaryView } from "../../components/notes/DiaryView";
-import { MoodDiaryComposer } from "../../components/notes/MoodDiaryComposer";
+import { MoodDiaryComposer, type CreateOpts } from "../../components/notes/MoodDiaryComposer";
 import { NoteCardFace } from "../../components/notes/NoteCardFace";
 import { NoteContent } from "../../components/notes/NoteContent";
 import { EmptyState } from '../../components/EmptyState';
@@ -253,6 +253,11 @@ function keepMood(day: number, mood: string | null, entry: Note | null) {
   if (entry && !mood && !entry.stickers?.length) { deleteNotesForever([entry.id]); return; }
   const target = { id: entry?.id ?? Date.now().toString(), diary: true, locked: false };
   saveNote(target, { ...(entry ? fieldsOf(entry) : emptyFields(DEFAULT_COLOR)), mood, entryDate: entry ? entryDateOf(entry) : day });
+}
+
+/** A line written on Today is an entry of its own, about that day. */
+function keepLine(day: number, text: string) {
+  saveNote({ id: Date.now().toString(), diary: true, locked: false }, { ...emptyFields(DEFAULT_COLOR), content: text, entryDate: day });
 }
 
 /**
@@ -601,10 +606,10 @@ export default function NotesScreen() {
   // The page a diary entry is written on (components/notes/MoodDiaryComposer). Only
   // reachable in diary mode, which has asked for the lock already. `note` null is a new
   // entry, about `day` or today.
-  const [moodComposer, setMoodComposer] = useState<{ key: number; open: boolean; note: Note | null; day?: number } | null>(null);
-  const openMoodComposer = useCallback((note: Note | null, day?: number) => {
+  const [moodComposer, setMoodComposer] = useState<{ key: number; open: boolean; note: Note | null; day?: number; opts?: CreateOpts } | null>(null);
+  const openMoodComposer = useCallback((note: Note | null, day?: number, opts?: CreateOpts) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setMoodComposer({ key: Date.now(), open: true, note, day });
+    setMoodComposer({ key: Date.now(), open: true, note, day, opts });
   }, []);
   // An entry whose day is being changed from its long-press menu.
   const [redating, setRedating] = useState<Note | null>(null);
@@ -831,7 +836,8 @@ export default function NotesScreen() {
                 calSystem={calendarType}
                 onOpen={(n) => openMoodComposer(n)}
                 onLongPress={openDiaryActionsFor}
-                onCreate={(day) => openMoodComposer(null, day)}
+                onCreate={(day, opts) => openMoodComposer(null, day, opts)}
+                onLine={keepLine}
                 onMood={keepMood}
                 player={{ activeAudioUri, setActiveAudioUri }}
                 searchQuery={searchQuery}
@@ -964,7 +970,7 @@ export default function NotesScreen() {
 
           {moodComposer && (
             <MoodDiaryComposer
-              key={moodComposer.key} visible={moodComposer.open} note={moodComposer.note} forDay={moodComposer.day} marks={diaryMarks}
+              key={moodComposer.key} visible={moodComposer.open} note={moodComposer.note} forDay={moodComposer.day} opts={moodComposer.opts} marks={diaryMarks}
               isDark={isDarkMode} calSystem={calendarType}
               onClosed={() => setMoodComposer((prev) => prev && { ...prev, open: false })}
             />

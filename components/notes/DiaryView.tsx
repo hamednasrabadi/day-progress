@@ -30,6 +30,7 @@ import { DiaryDay } from './DiaryDay';
 import { DayRow } from './DayRow';
 import { DiaryDayScreen } from './DiaryDayScreen';
 import { DiaryYear } from './DiaryYear';
+import type { CreateOpts } from './MoodDiaryComposer';
 import type { PlayerState } from './MediaBlock';
 import { paperOf, type Paper } from './shared';
 import type { DayLook } from './WeekGrid';
@@ -70,14 +71,16 @@ function Memories({ notes, paper: C, onOpen }: { notes: Note[]; paper: Paper; on
   );
 }
 
-export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, onCreate, onMood, player, searchQuery }: {
+export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, onCreate, onLine, onMood, player, searchQuery }: {
   notes: Note[];
   isDarkMode: boolean;
   calSystem: CalendarSystem;
   onOpen: (note: Note) => void;
   onLongPress: (note: Note) => void;
-  /** Write about a day. */
-  onCreate: (entryDate: number) => void;
+  /** Write about a day, beginning as `opts` says. */
+  onCreate: (entryDate: number, opts?: CreateOpts) => void;
+  /** Keep one line of words as an entry of a day. */
+  onLine: (entryDate: number, text: string) => void;
   /** Keep a mood for a day, in `entry` when it is only a mood so far. Null takes it back. */
   onMood: (entryDate: number, mood: string | null, entry: Note | null) => void;
   player: PlayerState;
@@ -154,7 +157,8 @@ export function DiaryView({ notes, isDarkMode, calSystem, onOpen, onLongPress, o
       <DiaryDay
         key={item.day} day={item.day} today={today} entries={item.entries} calSystem={calSystem} paper={C} dark={isDarkMode} player={player} search={search} look={look} since={since}
         onYesterday={() => openDay(addDays(today, -1))} onOpenDay={openDay} onYear={openYear}
-        onOpen={onOpen} onLongPress={onLongPress} onCreate={() => onCreate(momentOf(item.day))} onMood={(mood, entry) => onMood(momentOf(item.day), mood, entry)}
+        onOpen={onOpen} onLongPress={onLongPress} onCreate={(opts) => onCreate(momentOf(item.day), opts)} onLine={(text) => onLine(momentOf(item.day), text)} onMood={(mood, entry) => onMood(momentOf(item.day), mood, entry)}
+        yesterday={byDay.get(addDays(today, -1)) ?? []}
       />
     );
   };

@@ -8,7 +8,7 @@
  * It saves the entry itself. Every way out keeps the words: Close and Back save quietly,
  * and a draft covers the app being closed mid-sentence. A mood without words is an entry too. Mount it with a new `key` for every opening.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardProvider, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { Text } from '../../lib/typography';
@@ -50,11 +50,16 @@ export const PROMPTS: Record<string, string[]> = {
   _none:        [tr('What’s on your mind?'), tr('How was today?'), tr('Anything you want to keep from today?'), tr('What did you learn today?')],
 };
 
-export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, marks, onClosed }: {
+/** How a new page begins: with words already typed, or with the camera or the microphone open. */
+export type CreateOpts = { text?: string; start?: 'camera' | 'voice' };
+
+export function MoodDiaryComposer({ visible, note, forDay, opts, isDark, calSystem, marks, onClosed }: {
   visible: boolean;
   note: Note | null;       // null = new entry
   /** The day a new entry is about. Today unless a past day was picked. */
   forDay?: number;
+  /** For a new entry: the words it begins with, or what opens first. */
+  opts?: CreateOpts;
   isDark: boolean;
   calSystem: CalendarSystem;
   marks?: Record<string, string>; // days with entries, for the date picker
@@ -63,7 +68,7 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
   const [target] = useState<NoteTarget>(() => ({ id: note?.id ?? Date.now().toString(), diary: true, locked: false }));
   const [initial] = useState<NoteFields>(() => (note
     ? { ...fieldsOf(note), content: openBody(note.content, note), entryDate: entryDateOf(note) }
-    : { ...emptyFields(DEFAULT_COLOR), entryDate: forDay ?? Date.now() }));
+    : { ...emptyFields(DEFAULT_COLOR), content: opts?.text ?? '', entryDate: forDay ?? Date.now() }));
   const page = useNoteDoc(() => ({ title: initial.title, content: initial.content, imageUris: initial.imageUris, audio: initial.audio, videos: initial.videos }));
   const [mood, setMood] = useState(initial.mood);
   // Kept as they are; none can be added.
@@ -118,7 +123,14 @@ export function MoodDiaryComposer({ visible, note, forDay, isDark, calSystem, ma
   const step = (move: () => void) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); move(); };
   // The page opens with the keyboard up when there are no words yet; an old entry opens to be read.
   const [shown, setShown] = useState(false);
-  useWriteOnOpen(page, shown && isWordless(initial));
+  useWriteOnOpen(page, shown && isWordless(initial) && !opts?.start);
+  // Opened from the camera or the microphone of Today: that is what starts, once.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!shown || started.current || !opts?.start || note) return;
+    started.current = true;
+    if (opts.start === 'camera') media.addPhotos('camera'); else media.toggleRecording();
+  }, [shown, opts, note, media]);
   return (
     <Modal visible={visible} animationType="slide" onShow={() => setShown(true)} onRequestClose={() => commit(false)} statusBarTranslucent>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>

@@ -379,4 +379,22 @@ stopChallenges();
   check('its time has passed: from tomorrow', days(asks({}, momentOf(TODAY, '22:00')))[0], day(1));
 }
 
+// The chapter of a month that has ended, said on the first morning of the next one, by the month's name alone.
+{
+  const chapters = (data, now) => plan({ diaryReminder: true, ...data }, now).filter(([id]) => id.startsWith('diary_chapter_'));
+  const written = (...ds) => ds.map((d) => ({ id: `w${d}`, kind: 'diary', status: 'active', createdAt: 1, entryDate: momentOf(d, '12:00') }));
+  const eve = momentOf('2027-01-20', '12:00');
+  const dey = written('2026-12-23', '2026-12-24', '2026-12-25');
+  const one = chapters({ notes: dey, calendarType: 'shamsi' }, eve);
+  check('Dey is over on 21 January: its chapter at nine that morning, with nothing but the name', one.map(([, r]) => [r.title, r.body, r.at === momentOf('2027-01-21', '09:00')]), [['The chapter of Dey is made', '', true]]);
+  check('two days written make no chapter', chapters({ notes: dey.slice(0, 2), calendarType: 'shamsi' }, eve), []);
+  check('a day written twice counts once', chapters({ notes: [...dey.slice(0, 2), ...written('2026-12-24').map((n) => ({ ...n, id: 'again' }))], calendarType: 'shamsi' }, eve), []);
+  check('the diary reminder off: no chapter', chapters({ notes: dey, calendarType: 'shamsi', diaryReminder: false }, eve), []);
+  check('Gregorian: January ends on 31 January', chapters({ notes: written('2027-01-03', '2027-01-04', '2027-01-05'), calendarType: 'gregorian' }, momentOf('2027-01-30', '12:00')).map(([, r]) => r.title), ['The chapter of January is made']);
+  check('the end of a year says December', chapters({ notes: written('2026-12-03', '2026-12-04', '2026-12-05'), calendarType: 'gregorian' }, momentOf('2026-12-30', '12:00')).map(([, r]) => r.title), ['The chapter of December is made']);
+  check('a bin entry does not count', chapters({ notes: dey.map((n) => ({ ...n, status: 'trash' })), calendarType: 'shamsi' }, eve), []);
+}
+
+check('the diary notifications are about the diary', ['diary_day_2026-12-24_ab12', 'diary_chapter_1405-9_ab12', 'habit_day_x_2026-12-24_ab'].map(notificationItem), ['diary', 'diary', 'x']);
+
 process.exit(failures.length ? 1 : 0);

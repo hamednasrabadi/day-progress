@@ -33,6 +33,7 @@ import { todayStr, EMPTY_APP_STATE_FOR_UNLOCKS, useDaysSinceInstall, useIsUnlock
 import { useUnlockTriggers } from '../lib/unlockTriggers';
 import { listenForTaps, openTapsWith } from '../lib/notificationTaps';
 import { showTapped } from '../lib/tappedItem';
+import { useNotesMode } from '../lib/notesMode';
 import { autoSweep, wakeRestingTasks } from '../lib/taskActions';
 import { watchChallenges } from '../lib/challengeActions';
 import { watchIntents } from '../lib/intentRollover';
@@ -87,6 +88,8 @@ export default function RootLayout() {
       // The full-screen timer would hide the tab; it goes on in its strip.
       closeDeepWork();
       router.navigate(target);
+      // The diary's question opens the diary itself, unless a lock stands in front of it: that is asked for in the Notes tab.
+      if (target === '/notes' && item === 'diary') { if (!useAppStore.getState().diaryLocked) useNotesMode.getState().setDiary(true); return; }
       if (item) showTapped({ target, item });
     });
   }, [canNavigate]);

@@ -17,6 +17,7 @@ const PREFIXES: [string, NotificationTarget][] = [
 
 /** What the notification is about, when its tab can show that: a habit, a task, a challenge, or "pact". */
 const ITEMS: RegExp[] = [
+  /^(diary)_(?:day|chapter)_/,
   /^habit_day_(.+)_\d{4}-\d\d-\d\d_[^_]+$/,
   /^habit_(pact)_deadline_/,
   /^task_(.+)_\d+_[^_]+$/,

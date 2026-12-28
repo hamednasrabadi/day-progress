@@ -381,7 +381,7 @@ check('the calm day sits on the horizon', SKY.cloud.cy, HORIZON);
 check('the colour halfway', mixColors('#000000', '#FFFFFF'), '#808080');
 
 // The year: twelve months, each starting where the calendar says, the whole year's days once.
-const { monthStart, monthsOfYear, yearOf, firstYear, firstWeeksDay, firstWeeksDays, periodOf } = await load('lib/diaryYear.ts');
+const { monthStart, monthsOfYear, yearOf, firstYear, firstWeeksDay, firstWeeksDays, periodOf, excerpt, highlight } = await load('lib/diaryYear.ts');
 check('1 Dey 1405 is 22 Dec 2026', monthStart(1405, 10, 'shamsi'), '2026-12-22');
 check('a Gregorian month starts on the 1st', monthStart(2028, 2, 'gregorian'), '2028-02-01');
 const y1405 = monthsOfYear(1405, 'shamsi');
@@ -399,6 +399,9 @@ check('and never later than this year', firstYear([], 1405, 'shamsi'), 1405);
 check('the first day, and a diary with nothing in it', [firstWeeksDay('2026-12-28', '2026-12-28'), firstWeeksDay(null, '2026-12-28')], [1, 1]);
 check('day 21, day 29, then the weeks take over', [firstWeeksDay('2026-12-01', '2026-12-21'), firstWeeksDay('2026-12-01', '2026-12-29'), firstWeeksDay('2026-12-01', '2026-12-30')], [21, 29, null]);
 check('21 days from the first one', [firstWeeksDays('2026-12-28', '2026-12-30').length, firstWeeksDays('2026-12-28', '2026-12-30')[20], firstWeeksDays(null, '2026-12-30')[0]], [21, '2027-01-17', '2026-12-30']);
+check('found words are marked, whatever the case', highlight('A walk, then a Walk again', 'walk'), [{ text: 'A ', hit: false }, { text: 'walk', hit: true }, { text: ', then a ', hit: false }, { text: 'Walk', hit: true }, { text: ' again', hit: false }]);
+check('nothing to find, nothing marked', [highlight('a walk', ''), highlight('a walk', 'zzz')], [[{ text: 'a walk', hit: false }], [{ text: 'a walk', hit: false }]]);
+check('an excerpt starts near the match', [excerpt('short line with walk', 'walk'), excerpt(`${'x'.repeat(100)} walk`, 'walk').startsWith('…'), excerpt('abc', 'zzz')], ['short line with walk', true, 'abc']);
 check('morning, day and evening', [0, 11, 12, 16, 17, 23].map(periodOf), ['morning', 'morning', 'day', 'day', 'evening', 'evening']);
 
 process.exit(failures.length ? 1 : 0);
