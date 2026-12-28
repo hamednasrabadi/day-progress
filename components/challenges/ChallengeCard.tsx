@@ -74,11 +74,10 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
   }, [pct, fill, index, still]);
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.value * 0.02 }] }));
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
-  const ghostStyle = useAnimatedStyle(() => ({
-    width: Math.max(0, want - fill.value) * barW,
-    left: IS_RTL ? undefined : fill.value * barW,
-    right: IS_RTL ? fill.value * barW : undefined,
-  }), [want, barW]);
+  // A row, so it starts at the bar's own end in either direction: left and right are swapped by the
+  // platform in Persian, and a physical offset would end up on the wrong side.
+  const gapStyle = useAnimatedStyle(() => ({ width: fill.value * barW }), [barW]);
+  const ghostStyle = useAnimatedStyle(() => ({ width: Math.max(0, want - fill.value) * barW }), [want, barW]);
   const pctProps = useAnimatedProps(() => { const text = percentText(Math.round(fill.value * 100)); return { text, defaultValue: text } as any; });
 
   return (
@@ -94,7 +93,12 @@ export const ChallengeCard = React.memo(function ChallengeCard({ challenge: c, t
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', transformOrigin: IS_RTL ? 'right' : 'left' }, fillStyle]}>
           <LinearGradient colors={[hexToRgba(color, 0.06), hexToRgba(color, over ? 0.16 : theme.isDark ? 0.42 : 0.34)] as [string, string]} start={{ x: IS_RTL ? 1 : 0, y: 0 }} end={{ x: IS_RTL ? 0 : 1, y: 0 }} style={StyleSheet.absoluteFill} />
         </Animated.View>
-        {want > 0 ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, backgroundColor: hexToRgba(color, 0.15) }, ghostStyle]} /> : null}
+        {want > 0 ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' }}>
+            <Animated.View style={gapStyle} />
+            <Animated.View style={[{ backgroundColor: hexToRgba(color, 0.15) }, ghostStyle]} />
+          </View>
+        ) : null}
 
         <View style={{ flex: 1 }}>
           <Text numberOfLines={2} style={{ color: theme.textMain, fontSize: 16, fontWeight: '800', letterSpacing: -0.2, opacity: titleDim ? 0.35 : over ? 0.75 : 1, textAlign: textAlignFor(rtl), writingDirection: rtl ? 'rtl' : 'ltr' }}>{c.title}</Text>

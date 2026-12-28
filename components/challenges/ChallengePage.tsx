@@ -131,10 +131,11 @@ export function ChallengePage({ page, from, challenge: c, habits, theme, calSyst
     const ceiling = Math.max(floor, areaH.value - topH.value - bigSize * 0.95 - 14);
     return { bottom: Math.min(ceiling, Math.max(floor, level.value * areaH.value + 10)) };
   }, [bigSize]);
+  // One band to a unit while that is a few; ten of them beyond that. A challenge that ended has none.
   const bands = useMemo(() => {
-    const n = c.target > 60 ? 10 : c.target;
-    return area && n > 1 ? Array.from({ length: n - 1 }, (_, i) => ((i + 1) / n) * area) : [];
-  }, [c.target, area]);
+    const n = c.target > 24 ? 10 : c.target;
+    return area && n > 1 && (running || achieved) ? Array.from({ length: n - 1 }, (_, i) => ((i + 1) / n) * area) : [];
+  }, [c.target, area, running, achieved]);
   const showBig = running || achieved;
 
   const milestones = c.milestones ?? [];
@@ -230,12 +231,14 @@ export function ChallengePage({ page, from, challenge: c, habits, theme, calSyst
                 <Svg height={3} width="100%" style={{ position: 'absolute', top: -1 }}>
                   <Line x1={0} y1={1.5} x2="100%" y2={1.5} stroke={hexToRgba(color, 0.7)} strokeWidth={1.5} strokeDasharray="6 5" />
                 </Svg>
-                <View style={{ position: 'absolute', top: -10, end: 14, paddingHorizontal: 8, paddingVertical: 1, borderRadius: 7, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}>
-                  <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>{tr('Today')}</Text>
+                <View style={{ position: 'absolute', top: -10, left: 0, right: 0, paddingHorizontal: 14, flexDirection: 'row', justifyContent: 'flex-end' }}>
+                  <View style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 7, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.bg }}>
+                    <Text style={{ color: theme.textSub, fontSize: 11, fontWeight: '800' }}>{tr('Today')}</Text>
+                  </View>
                 </View>
               </Animated.View>
             ) : null}
-            {bands.map((y, i) => <View key={i} style={{ position: 'absolute', left: 0, right: 0, bottom: y, height: StyleSheet.hairlineWidth * 1.5, backgroundColor: hexToRgba(theme.textMain, 0.1) }} />)}
+            {bands.map((y, i) => <View key={i} style={{ position: 'absolute', left: 0, right: 0, bottom: y, height: StyleSheet.hairlineWidth * 1.5, backgroundColor: hexToRgba(theme.textMain, 0.07) }} />)}
           </View>
 
           <SafeAreaView style={{ flex: 1 }} edges={['top']}>
